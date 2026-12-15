@@ -1,7 +1,7 @@
 // Neurotica component library. Every tracker builds from these.
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { X, Check, Star, Camera, FlaskConical, Smartphone, ImageOff } from 'lucide-react';
-import { useToasts } from '../store/store';
+import { useToasts, dismissToast } from '../store/store';
 import { savePhoto, usePhoto } from '../services/photos';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -185,7 +185,7 @@ export function Toasts() {
   const toasts = useToasts();
   return (
     <div className="fixed z-[95] inset-x-0 top-0 safe-top pointer-events-none flex flex-col items-center gap-2 px-4 pt-3" aria-live="polite">
-      {toasts.map((t) => <div key={t.id} className={cx('pointer-events-auto max-w-md w-full rounded-2xl px-4 py-3 font-semibold shadow-cozy border-2 animate-up', t.tone === 'bad' ? 'bg-[#fbe3e0] border-bad/40 text-[#7a2a2a]' : t.tone === 'warn' ? 'bg-[#fbeed8] border-warn/40 text-[#6b4510]' : t.tone === 'good' ? 'bg-[#e6f1df] border-good/40 text-[#2f4f25]' : 'bg-surface border-line')}>{t.text}</div>)}
+      {toasts.map((t) => <div key={t.id} className={cx('pointer-events-auto max-w-md w-full rounded-2xl px-4 py-3 font-semibold shadow-cozy border-2 animate-up', t.tone === 'bad' ? 'bg-[#fbe3e0] border-bad/40 text-[#7a2a2a]' : t.tone === 'warn' ? 'bg-[#fbeed8] border-warn/40 text-[#6b4510]' : t.tone === 'good' ? 'bg-[#e6f1df] border-good/40 text-[#2f4f25]' : 'bg-surface border-line', t.action && 'flex items-center gap-3')}><span className="flex-1">{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); dismissToast(t.id); }} className="shrink-0 rounded-full border-2 border-current px-3 min-h-9 text-sm font-bold">{t.action.label}</button>}</div>)}
     </div>
   );
 }

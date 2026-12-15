@@ -136,7 +136,7 @@ export function SimplicityBanner() {
   const P = usePersonal();
   if (!P.simplicity) return null;
   return (
-    <div className="fixed z-30 left-1/2 -translate-x-1/2 bottom-3 mb-[env(safe-area-inset-bottom)] rounded-full bg-surface border-2 border-accent shadow-cozy pl-4 pr-1 py-1 flex items-center gap-2 text-sm">
+    <div className="simp-pill fixed z-30 left-1/2 -translate-x-1/2 bottom-3 mb-[env(safe-area-inset-bottom)] rounded-full bg-surface border-2 border-accent shadow-cozy pl-4 pr-1 py-1 flex items-center gap-2 text-sm">
       <span className="whitespace-nowrap">🫖 Simplicity mode</span>
       <Button size="sm" onClick={() => setSimplicity('off')}>End</Button>
     </div>

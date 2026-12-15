@@ -12,6 +12,7 @@ import { readPrefs } from './personal';
 import { Onboarding } from './personal/Onboarding';
 import { SimplicityBanner } from './personal/Settings';
 import { AssistantButton } from './assistant/Assistant';
+import { StrucDoist } from './planner/StrucDoist';
 
 setPhotoErrorHandler((t) => toast(t, 'bad'));
 
@@ -46,7 +47,7 @@ export default function App() {
   return (
     <div className="h-full">
       {r.view === 'home' && <div className="h-[100dvh]"><Bedroom /></div>}
-      {r.view === 'category' && <CategoryPage cat={r.cat} />}
+      {r.view === 'category' && (r.cat === 'planning' ? <StrucDoist /> : <CategoryPage cat={r.cat} />)}
       {r.view === 'tracker' && <TrackerPage cat={r.cat} tracker={r.tracker} param={r.param} openDev={() => setDev(true)} />}
       {s.settings.devPanel && r.view === 'home' && <button onClick={() => setDev(true)} aria-label="Open test panel" className="fixed z-40 right-3 bottom-3 h-11 w-11 rounded-full bg-surface border-2 border-line grid place-items-center text-muted shadow-cozy mb-[env(safe-area-inset-bottom)]"><Wrench size={18} /></button>}
       {store.ready && !prefs.onboardingCompleted && <Onboarding />}

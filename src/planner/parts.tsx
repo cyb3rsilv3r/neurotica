@@ -1,0 +1,195 @@
+// Shared StrucDoist pieces: item rows, the editor sheet, quick add.
+import { useEffect, useState } from 'react';
+import { Flag, Lock, Repeat, Clock, Trash2, CalendarClock } from 'lucide-react';
+import { act, getState, now as clock, toast, useApp } from '../store/store';
+import * as A from '../core/actions';
+import { Button, CheckCircle, Field, Segmented, Sheet, askConfirm, cx } from '../ui/kit';
+import { ColorPicker, RecurrenceEditor } from '../ui/forms';
+import { dateKey, fmtTime, toMin, fromMin, relDay } from '../core/time';
+import { uid } from '../core/ids';
+import type { DateKey, Priority, Task } from '../core/types';
+import { takeDate, takeTime } from '../assistant/parse';
+import { dragSource, type Payload } from './dnd';
+import { sections, taskSection, eventSection, type Item, type Undo } from './model';
+
+export const undoToast = (label: string, undo: Undo) => toast(label, 'info', { label: 'Undo', run: undo });
+
+/** Tick an item off (same completion record the rest of the app uses). */
+export function toggleDone(i: Item) {
+  const was = !!getState().completions[i.key];
+  act(A.toggleKey, i.key, !was);
+  if (!was) undoToast(`Done: ${i.title}`, () => act(A.toggleKey, i.key, false));
+}
+
+export function ItemRow({ item, from, onOpen, dim, compact, showDate }: { item: Item; from: Payload['from']; onOpen?: (i: Item) => void; dim?: boolean; compact?: boolean; showDate?: boolean }) {
+  const s = useApp(); const today = dateKey(clock()); const tf = s.settings.timeFormat;
+  const est = item.kind === 'task' ? (s.tasks.find((t) => t.id === item.id)?.estMin) : undefined;
+  const dur = item.start && item.end ? toMin(item.end) - toMin(item.start) : est ?? 30;
+  const src = dragSource(() => ({ item, dur, from }), { onTap: () => onOpen?.(item) });
+  const late = item.overdue || (item.due && item.due < today && !item.done);
+  return (
+    <div {...src} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen?.(item)}
+      className={cx('group flex items-center gap-2.5 rounded-2xl bg-surface border-2 border-line pl-1.5 pr-2.5 touch-pan-y select-none cursor-grab active:cursor-grabbing transition-opacity', compact ? 'py-1 min-h-11' : 'py-1.5 min-h-12', dim && 'opacity-35', item.done && 'opacity-60')}
+      style={{ ...src.style, borderLeft: `6px solid ${item.color}` }}>
+      <span data-nodrag onPointerDown={(e) => e.stopPropagation()}>
+        <CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={compact ? 24 : 28} />
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className={cx('truncate font-semibold leading-tight', compact ? 'text-sm' : 'text-[15px]', item.done && 'line-through')}>{item.title}</div>
+        {!compact && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted mt-0.5">
+            {showDate && item.date && <span>{relDay(item.date, today)}</span>}
+            {item.start && <span className="inline-flex items-center gap-0.5 whitespace-nowrap"><Clock size={11} />{fmtTime(item.start, tf)}{item.end && `–${fmtTime(item.end, tf)}`}</span>}
+            {item.due && (item.kind === 'task') && <span className={cx('inline-flex items-center gap-0.5 whitespace-nowrap', late ? 'text-bad font-semibold' : '')}><CalendarClock size={11} />due {relDay(item.due, today).toLowerCase()}{item.dueTime && ` ${fmtTime(item.dueTime, tf)}`}</span>}
+            {est && !item.start && <span>~{est}m</span>}
+            {item.recurring && <Repeat size={11} aria-label="repeats" />}
+            {item.locked && item.kind !== 'bill' && <Lock size={11} aria-label="fixed" />}
+          </div>
+        )}
+      </div>
+      {item.priority === 'high' && item.kind === 'task' && <Flag size={14} className="text-bad shrink-0" aria-label="high priority" />}
+    </div>
+  );
+}
+
+// ── quick add: "dentist call fri 3pm !! #errands ~20m" ─────────
+export function parseQuick(text: string, today: DateKey, defaultSection: string) {
+  let rest = ` ${text} `;
+  let priority: Priority = 'medium';
+  if (/\s(!!!|p1)\s/i.test(rest) || /\s!!\s/.test(rest)) priority = 'high'; else if (/\s(p3|!low)\s/i.test(rest)) priority = 'low';
+  rest = rest.replace(/\s(!!!|!!|!low|p[123])(?=\s)/gi, ' ');
+  let est: number | undefined;
+  const m = rest.match(/\s~(\d+)\s?(m|min|h|hr)?\b/i);
+  if (m) { est = Number(m[1]) * (/h/i.test(m[2] ?? '') ? 60 : 1); rest = rest.replace(m[0], ' '); }
+  let sectionId = defaultSection;
+  const tag = rest.match(/\s#([\w-]+)/);
+  if (tag) {
+    const hit = sections(getState()).find((x) => x.name.toLowerCase().replace(/\s+/g, '').startsWith(tag[1].toLowerCase()) || x.id === tag[1].toLowerCase());
+    if (hit && !['bills', 'shopping', 'wishlist'].includes(hit.id)) sectionId = hit.id;
+    rest = rest.replace(tag[0], ' ');
+  }
+  const d = takeDate(rest.trim(), today);
+  const t = takeTime(d.rest);
+  const title = t.rest.replace(/\s+(by|on|at|due)$/i, '').trim();
+  return { title: title ? title[0].toUpperCase() + title.slice(1) : '', due: d.date ?? (t.time ? today : undefined), dueTime: t.time, priority, estMin: est, sectionId };
+}
+
+export function QuickAdd({ sectionId, onSection, accent }: { sectionId: string; onSection: (id: string) => void; accent: string }) {
+  const s = useApp(); const [text, setText] = useState('');
+  const today = dateKey(clock());
+  const add = () => {
+    const q = parseQuick(text, today, sectionId);
+    if (!q.title) return;
+    const id = uid('tk');
+    const t: Task = { id, title: q.title, kind: 'todo', priority: q.priority, due: q.due, dueTime: q.dueTime, estMin: q.estMin, subtasks: [], createdAt: clock(), sectionId: q.sectionId === 'inbox' ? undefined : q.sectionId };
+    act(A.upsert, 'tasks', t);
+    setText('');
+    undoToast(`Added “${q.title}”${q.due ? ` · due ${relDay(q.due, today).toLowerCase()}` : ''}`, () => act(A.remove, 'tasks', id));
+  };
+  const opts = sections(s).filter((x) => !x.hidden && !['bills', 'shopping', 'wishlist', 'appointments', 'outings'].includes(x.builtin ?? ''));
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); add(); }} className="rounded-3xl border-2 bg-surface p-2" style={{ borderColor: accent }} data-noswipe>
+      <div className="flex gap-2">
+        <label className="sr-only" htmlFor="sd-quick">Add a task</label>
+        <input id="sd-quick" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task… e.g. “call vet fri 3pm !! ~15m”" className="flex-1 rounded-2xl border-0 bg-transparent px-2 min-h-11 text-base outline-none" autoComplete="off" enterKeyHint="done" />
+        <button type="submit" disabled={!text.trim()} className="rounded-2xl px-4 min-h-11 font-bold text-white disabled:opacity-40" style={{ background: accent }}>Add</button>
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-1.5 px-1">
+        {opts.map((x) => (
+          <button key={x.id} type="button" onClick={() => onSection(x.id)} aria-pressed={sectionId === x.id}
+            className={cx('shrink-0 rounded-full px-2.5 min-h-8 text-xs font-bold border-2 whitespace-nowrap', sectionId === x.id ? 'text-white' : 'bg-bg')} style={sectionId === x.id ? { background: x.color, borderColor: x.color } : { borderColor: x.color + '66' }}>
+            {x.icon} {x.name}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-muted px-2 mt-1">Dates & times are understood. <b>!!</b> = high priority, <b>~20m</b> = estimate, <b>#errands</b> = section. Use your keyboard’s mic to talk.</p>
+    </form>
+  );
+}
+
+// ── editor ───────────────────────────────────────────────────
+export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () => void }) {
+  const s = useApp();
+  const task = item?.kind === 'task' ? s.tasks.find((t) => t.id === item.id) : undefined;
+  const ev = item?.kind === 'event' ? s.events.find((e) => e.id === item.id) : undefined;
+  const [d, setD] = useState<Task | undefined>(task);
+  useEffect(() => setD(task ? structuredClone(task) : undefined), [item?.id]); // eslint-disable-line
+  if (!item) return null;
+
+  if (item.kind !== 'task' || !d) {
+    const go = () => { onClose(); if (item.kind === 'bill') act(A.go, { view: 'tracker', cat: 'wallet', tracker: 'bills', param: item.id }); else if (item.kind === 'routine') act(A.go, { view: 'tracker', cat: 'routines', tracker: 'routines' }); else act(A.go, { view: 'tracker', cat: 'planning', tracker: 'events', param: item.id }); };
+    return (
+      <Sheet open onClose={onClose} title={item.title}>
+        {ev && (
+          <div className="space-y-3">
+            <Field label="Section"><SectionSelect value={eventSection(s, ev).id} onChange={(v) => act((st) => { const e = st.events.find((x) => x.id === ev.id); if (e) e.sectionId = v; })} events /></Field>
+            <Field label="Colour"><ColorPicker value={ev.color ?? eventSection(s, ev).color} onChange={(c) => act((st) => { const e = st.events.find((x) => x.id === ev.id); if (e) e.color = c; })} /></Field>
+            {item.recurring && <p className="text-sm text-muted">This repeats, so its time is changed from the Calendar.</p>}
+          </div>
+        )}
+        <Button block className="mt-4" onClick={go}>Open in {item.kind === 'bill' ? 'Bills' : item.kind === 'routine' ? 'Routines' : 'Calendar'}</Button>
+      </Sheet>
+    );
+  }
+
+  const set = (p: Partial<Task>) => setD({ ...d, ...p });
+  const plan = d.plan;
+  const save = () => {
+    const before = structuredClone(task!);
+    const next = { ...d, title: d.title.trim() || before.title };
+    if (next.plan && !next.plan.date) delete next.plan;
+    act(A.upsert, 'tasks', next);
+    onClose();
+    undoToast('Saved', () => act(A.upsert, 'tasks', before));
+  };
+  const del = () => askConfirm(`Delete “${d.title}”?`, () => { const before = structuredClone(task!); act(A.remove, 'tasks', d.id); onClose(); undoToast('Deleted', () => act(A.upsert, 'tasks', before)); });
+  const sec = taskSection(s, d);
+
+  return (
+    <Sheet open onClose={onClose} title="Edit task">
+      <div className="space-y-3">
+        <Field label="Title"><input value={d.title} onChange={(e) => set({ title: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Section"><SectionSelect value={sec.id} onChange={(v) => set({ sectionId: v === 'inbox' ? undefined : v })} /></Field>
+          <Field label="Priority"><Segmented size="sm" value={d.priority} onChange={(v) => set({ priority: v })} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Med' }, { value: 'high', label: 'High' }]} /></Field>
+        </div>
+        <div className="rounded-2xl border-2 border-line p-3">
+          <div className="text-sm font-bold mb-2">⚑ Deadline <span className="font-normal text-muted">(when it’s due)</span></div>
+          <div className="grid grid-cols-2 gap-2">
+            <input type="date" aria-label="Due date" value={d.due ?? ''} onChange={(e) => set({ due: e.target.value || undefined })} />
+            <input type="time" aria-label="Due time" value={d.dueTime ?? ''} onChange={(e) => set({ dueTime: e.target.value || undefined })} />
+          </div>
+        </div>
+        <div className="rounded-2xl border-2 border-line p-3">
+          <div className="text-sm font-bold mb-2">🗓️ Plan <span className="font-normal text-muted">(when you’ll do it)</span></div>
+          <div className="grid grid-cols-3 gap-2">
+            <input type="date" aria-label="Planned day" value={plan?.date ?? ''} onChange={(e) => set({ plan: e.target.value ? { ...(plan ?? {}), date: e.target.value } : undefined })} />
+            <input type="time" aria-label="Start time" step={900} value={plan?.start ?? ''} disabled={!plan?.date} onChange={(e) => set({ plan: { ...plan!, start: e.target.value || undefined } })} />
+            <select aria-label="Duration" value={plan?.dur ?? d.estMin ?? 30} disabled={!plan?.date} onChange={(e) => set({ plan: { ...plan!, dur: Number(e.target.value) } })}>
+              {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{m < 60 ? `${m}m` : `${m / 60}h`}</option>)}
+            </select>
+          </div>
+          {plan?.start && plan.dur && <p className="text-xs text-muted mt-1">{fmtTime(plan.start, s.settings.timeFormat)} – {fmtTime(fromMin(Math.min(toMin(plan.start) + plan.dur, 1439)), s.settings.timeFormat)}</p>}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Estimate"><select value={d.estMin ?? ''} onChange={(e) => set({ estMin: e.target.value ? Number(e.target.value) : undefined })}><option value="">—</option>{[5, 10, 15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}</select></Field>
+          <Field label="Repeats"><RecurrenceEditor value={d.repeat ?? { kind: 'none' }} start={d.due ?? dateKey(clock())} onChange={(r) => set({ repeat: r })} /></Field>
+        </div>
+        <Field label="Colour" hint={d.color ? 'Custom colour' : `Uses the ${sec.name} colour`}>
+          <div className="flex items-center gap-2 flex-wrap"><ColorPicker value={d.color ?? sec.color} onChange={(c) => set({ color: c })} />{d.color && <Button size="sm" variant="ghost" onClick={() => set({ color: undefined })}>Use section colour</Button>}</div>
+        </Field>
+        <Field label="Notes"><textarea rows={3} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value || undefined })} /></Field>
+        <div className="flex gap-2 pt-1">
+          <Button variant="ghost" onClick={del} aria-label="Delete task"><Trash2 size={18} /></Button>
+          <Button variant="primary" block onClick={save}>Save</Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+export function SectionSelect({ value, onChange, events }: { value: string; onChange: (id: string) => void; events?: boolean }) {
+  const s = useApp();
+  const opts = sections(s).filter((x) => !['bills', 'shopping', 'wishlist'].includes(x.builtin ?? '') && (events || !['appointments', 'outings'].includes(x.builtin ?? '') || x.id === value));
+  return <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Section">{opts.map((x) => <option key={x.id} value={x.id}>{x.icon} {x.name}</option>)}</select>;
+}

@@ -15,7 +15,7 @@ export function AssistantButton() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={due ? `Assistant: ${due} check-in ready` : 'Open assistant'}
-        className="fixed z-40 left-3 bottom-3 mb-[env(safe-area-inset-bottom)] h-12 w-12 rounded-full bg-accent text-accentInk shadow-cozy grid place-items-center active:scale-95 transition">
+        className="asst-btn fixed z-40 left-3 bottom-3 mb-[env(safe-area-inset-bottom)] h-12 w-12 rounded-full bg-accent text-accentInk shadow-cozy grid place-items-center active:scale-95 transition">
         <MessageCircleHeart size={24} />
         {due && <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-bad border-2 border-bg" aria-hidden />}
       </button>

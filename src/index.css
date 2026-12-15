@@ -33,3 +33,6 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
 
 /* Personalisation: reduce motion (also honours the OS setting) */
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+
+/* StrucDoist: lift floating buttons above its bottom bar */
+.sd-open .asst-btn, .sd-open .simp-pill { bottom: calc(76px + env(safe-area-inset-bottom)); }

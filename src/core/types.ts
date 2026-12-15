@@ -56,6 +56,22 @@ export interface Task {
   subtasks: Subtask[];
   alarm?: AlarmConfig;
   createdAt: number;
+  /** StrucDoist: which Inbox section it lives in (missing = Inbox). */
+  sectionId?: ID;
+  /** Optional colour override; otherwise the section's colour. */
+  color?: string;
+  /** When you plan to DO it (separate from the `due` deadline). date only = on the Agenda; with start = a Timeline block. */
+  plan?: { date: DateKey; start?: HHMM; dur?: number };
+}
+
+/** StrucDoist Inbox section. Built-ins draw from other trackers' data. */
+export interface PlannerSection {
+  id: ID;
+  name: string;
+  color: string;
+  icon: string;
+  builtin?: 'inbox' | 'appointments' | 'outings' | 'bills' | 'shopping' | 'wishlist';
+  hidden?: boolean;
 }
 
 export interface Course { id: ID; name: string; color: string }
@@ -72,6 +88,8 @@ export interface CalEvent {
   blocksTime: boolean;
   courseId?: ID;
   alarm?: AlarmConfig;
+  sectionId?: ID;
+  color?: string;
 }
 
 // ── Routines & accountability ───────────────────────────────
@@ -277,6 +295,7 @@ export interface AppState {
   settings: Settings;
   // planning
   tasks: Task[];
+  plannerSections: PlannerSection[];
   courses: Course[];
   events: CalEvent[];
   // routines

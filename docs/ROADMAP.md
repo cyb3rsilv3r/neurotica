@@ -33,3 +33,11 @@ The master spec is the source of truth; this is the build order. Live status for
 - [x] Brain dump, What's left (done / tomorrow / break down), Where do I start
 - [ ] Teach it more phrasings from real use (add tests first)
 - [ ] Optional AI for brain-dump sorting (off by default, server-side key, consent)
+
+## StrucDoist planner (done)
+- [x] Inbox / Agenda / Timeline in a swipe loop with bottom bar and panel colours
+- [x] Sections (custom + built-in), shared Shopping/Wishlist with Wallet
+- [x] Agenda calendar (week/2w/month), dots, "!", filters, overdue, drop-to-date
+- [x] Timeline: 24h, drag/resize, 15/30 snapping, free time, deadlines, locked recurring items
+- [x] Resizable Inbox drawer with drag-to-schedule and edge auto-scroll; undo everywhere
+- [ ] Sync tasks/sections/plans to Supabase (Phase 1, next)

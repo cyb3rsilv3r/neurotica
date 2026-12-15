@@ -1,4 +1,4 @@
-import type { AppEntry, AppState, Recurrence, Schedule, Settings } from './types';
+import type { AppEntry, AppState, PlannerSection, Recurrence, Schedule, Settings } from './types';
 import { uid } from './ids';
 import { addDays, dateKey } from './time';
 
@@ -33,11 +33,23 @@ export const DEFAULT_COLORS = [
   ['#9d8bd1', 'Creative'], ['#e07a8f', 'Stressed'], ['#b0a8a0', 'Meh'], ['#5b5f97', 'Sad'],
 ];
 
+export const DEFAULT_SECTIONS: PlannerSection[] = [
+  { id: 'inbox', name: 'Inbox', color: '#8e88b8', icon: '📥', builtin: 'inbox' },
+  { id: 'errands', name: 'Errands', color: '#e0a43a', icon: '🛍️' },
+  { id: 'home', name: 'Home', color: '#5fae7d', icon: '🏠' },
+  { id: 'school', name: 'School & work', color: '#4f9bd8', icon: '🎒' },
+  { id: 'appointments', name: 'Appointments', color: '#5b6fe0', icon: '🩺', builtin: 'appointments' },
+  { id: 'outings', name: 'Outings', color: '#e0679f', icon: '🥂', builtin: 'outings' },
+  { id: 'bills', name: 'Bills', color: '#d9574a', icon: '🧾', builtin: 'bills' },
+  { id: 'shopping', name: 'Shopping', color: '#25a99c', icon: '🛒', builtin: 'shopping' },
+  { id: 'wishlist', name: 'Wishlist', color: '#a07ad8', icon: '✨', builtin: 'wishlist' },
+];
+
 export function initialState(now = Date.now(), withSamples = true): AppState {
   const today = dateKey(now);
   const s: AppState = {
     version: STATE_VERSION, createdAt: now, clockOffsetMs: 0, settings: { ...DEFAULT_SETTINGS, enabledTrackers: {} },
-    tasks: [], courses: [], events: [], routines: [], habits: [], stepProgress: {}, journal: {},
+    tasks: [], plannerSections: DEFAULT_SECTIONS.map((x) => ({ ...x })), courses: [], events: [], routines: [], habits: [], stepProgress: {}, journal: {},
     dayColors: DEFAULT_COLORS.map(([hex, meaning]) => ({ id: uid('col'), hex, meaning })), colorOfDay: {}, morning: {}, night: {},
     focus: { active: null, history: [] },
     finance: { currency: 'USD', balance: 0, balanceUpdatedAt: now, expectedIncome: 0, buffer: 50 },
@@ -69,8 +81,8 @@ export function initialState(now = Date.now(), withSamples = true): AppState {
     { id: uid('hb'), name: 'Stretch', icon: '🧘', color: '#8ab17d', schedule: sched(today, undefined, { kind: 'weekly', days: [1, 3, 5] }) },
   );
   s.tasks.push(
-    { id: uid('tk'), title: 'Reply to landlord', kind: 'todo', priority: 'high', due: today, dueTime: '12:00', subtasks: [], createdAt: now },
-    { id: uid('tk'), title: 'Book dentist cleaning', kind: 'todo', priority: 'medium', subtasks: [], createdAt: now },
+    { id: uid('tk'), title: 'Reply to landlord', kind: 'todo', priority: 'high', due: today, dueTime: '12:00', subtasks: [], createdAt: now, sectionId: 'home', estMin: 20, plan: { date: today, start: '10:30', dur: 30 } },
+    { id: uid('tk'), title: 'Book dentist cleaning', kind: 'todo', priority: 'medium', subtasks: [], createdAt: now, sectionId: 'errands', estMin: 15 },
     { id: uid('tk'), title: 'Lab report: enzymes', kind: 'homework', courseId: bio.id, assignmentType: 'Lab report', priority: 'high', due: addDays(today, 3), dueTime: '23:59', subtasks: [{ id: uid('sb'), title: 'Graph results', done: false }, { id: uid('sb'), title: 'Write discussion', done: false }], createdAt: now },
     { id: uid('tk'), title: 'Read chapters 4–5', kind: 'homework', courseId: lit.id, assignmentType: 'Reading', priority: 'medium', due: addDays(today, 1), subtasks: [], createdAt: now },
   );
@@ -122,5 +134,9 @@ export function migrate(raw: any): AppState {
   const base = initialState(Date.now(), false);
   const s = { ...base, ...raw, settings: { ...base.settings, ...(raw.settings || {}) }, finance: { ...base.finance, ...(raw.finance || {}) }, focus: { ...base.focus, ...(raw.focus || {}) } } as AppState;
   for (const a of DEFAULT_APPS) if (!s.apps.find((x) => x.id === a.id)) s.apps.push({ ...a });
+  // StrucDoist: make sure every built-in section exists (older saves have none).
+  if (!Array.isArray(s.plannerSections)) s.plannerSections = [];
+  for (const d of DEFAULT_SECTIONS) if (d.builtin && !s.plannerSections.find((x) => x.id === d.id)) s.plannerSections.push({ ...d });
+  if (!raw.plannerSections) for (const d of DEFAULT_SECTIONS) if (!d.builtin && !s.plannerSections.find((x) => x.id === d.id)) s.plannerSections.push({ ...d });
   return s;
 }

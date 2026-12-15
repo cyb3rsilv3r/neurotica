@@ -17,12 +17,13 @@ export const getState = () => state;
 const emit = () => listeners.forEach((l) => l());
 
 // ── toasts ──────────────────────────────────────────────────
-export type Toast = { id: number; text: string; tone: 'info' | 'good' | 'warn' | 'bad' };
+export type Toast = { id: number; text: string; tone: 'info' | 'good' | 'warn' | 'bad'; action?: { label: string; run: () => void } };
 let toasts: Toast[] = []; const tl = new Set<() => void>(); let tid = 0;
-export function toast(text: string, tone: Toast['tone'] = 'info') {
-  const t = { id: ++tid, text, tone }; toasts = [...toasts.slice(-2), t]; tl.forEach((l) => l());
-  setTimeout(() => { toasts = toasts.filter((x) => x.id !== t.id); tl.forEach((l) => l()); }, 3500);
+export function toast(text: string, tone: Toast['tone'] = 'info', action?: { label: string; run: () => void }) {
+  const t = { id: ++tid, text, tone, action }; toasts = [...toasts.slice(-2), t]; tl.forEach((l) => l());
+  setTimeout(() => { toasts = toasts.filter((x) => x.id !== t.id); tl.forEach((l) => l()); }, action ? 6000 : 3500);
 }
+export function dismissToast(id: number) { toasts = toasts.filter((x) => x.id !== id); tl.forEach((l) => l()); }
 export const useToasts = () => useSyncExternalStore((cb) => { tl.add(cb); return () => tl.delete(cb); }, () => toasts);
 
 // ── effects ─────────────────────────────────────────────────
