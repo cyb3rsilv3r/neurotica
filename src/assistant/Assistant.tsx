@@ -1,0 +1,162 @@
+// The assistant button + chat panel. Everything it saves goes through
+// the same store as the trackers; this file is only presentation.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MessageCircleHeart, Send, X, Undo2, Mic, Check, ArrowRight, ListTree } from 'lucide-react';
+import { cx } from '../ui/kit';
+import { useNow } from '../store/store';
+import * as E from './engine';
+
+const useAssistant = () => useSyncExternalStore(E.subscribe, E.snapshot);
+
+export function AssistantButton() {
+  const [open, setOpen] = useState(false);
+  useNow(60_000);
+  const due = E.checkInDue();
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-label={due ? `Assistant: ${due} check-in ready` : 'Open assistant'}
+        className="fixed z-40 left-3 bottom-3 mb-[env(safe-area-inset-bottom)] h-12 w-12 rounded-full bg-accent text-accentInk shadow-cozy grid place-items-center active:scale-95 transition">
+        <MessageCircleHeart size={24} />
+        {due && <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-bad border-2 border-bg" aria-hidden />}
+      </button>
+      {open && <Panel onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function Panel({ onClose }: { onClose: () => void }) {
+  const a = useAssistant();
+  const [text, setText] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { E.greet(); }, []);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [a.messages.length, a.pending]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  const submit = () => { const v = text; setText(''); void E.send(v); input.current?.focus(); };
+  const due = E.checkInDue();
+
+  return (
+    <div className="fixed inset-0 z-[65] flex flex-col bg-bg/60 backdrop-blur-sm sm:items-start sm:justify-end sm:p-4" role="dialog" aria-label="Assistant">
+      <div className="flex flex-col bg-bg h-full sm:h-[min(720px,90vh)] w-full sm:max-w-md sm:rounded-3xl sm:border-2 sm:border-line shadow-cozy overflow-hidden">
+        <header className="flex items-center gap-2 px-4 py-3 border-b-2 border-line safe-top">
+          <MessageCircleHeart size={22} className="text-accent" />
+          <div className="flex-1"><div className="font-display font-semibold leading-tight">Assistant</div><div className="text-xs text-muted">Works offline · nothing leaves your device</div></div>
+          <button type="button" onClick={onClose} aria-label="Close assistant" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><X size={20} /></button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2" aria-live="polite">
+          {a.messages.map((m) => <Bubble key={m.id} m={m} />)}
+          {a.pending && <AskBox ask={a.pending} />}
+          <div ref={end} />
+        </div>
+
+        {!a.pending && a.mode === 'idle' && (
+          <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
+            {[
+              { l: due === 'morning' ? '☀️ Morning check-in •' : '☀️ Morning check-in', f: E.startMorning },
+              { l: due === 'night' ? '🌙 Night check-in •' : '🌙 Night check-in', f: E.startNight },
+              { l: '🧠 Brain dump', f: E.startDump },
+              { l: '📋 What’s left?', f: () => E.whatsLeft() },
+              { l: '🎯 Where do I start?', f: E.pickTop3 },
+              { l: '❔ Help', f: () => void E.send('help') },
+            ].map((x) => <button key={x.l} type="button" onClick={() => void x.f()} className="shrink-0 rounded-full border-2 border-line bg-surface px-3 min-h-10 text-sm font-semibold whitespace-nowrap">{x.l}</button>)}
+          </div>
+        )}
+        {a.mode !== 'idle' && !a.pending && <div className="px-3 pb-2 text-xs text-muted">Working…</div>}
+
+        <form className="flex items-end gap-2 border-t-2 border-line px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <label className="sr-only" htmlFor="asst-in">Message</label>
+          <textarea id="asst-in" ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+            placeholder={a.pending?.kind === 'text' || a.pending?.kind === 'number' ? (a.pending.placeholder ?? 'Type your answer…') : 'Tell me what you did or need to do…'}
+            className="flex-1 resize-none rounded-2xl border-2 border-line bg-surface px-3 py-2.5 text-base max-h-32" />
+          <button type="submit" disabled={!text.trim()} aria-label="Send" className="h-11 w-11 shrink-0 rounded-full bg-accent text-accentInk grid place-items-center disabled:opacity-40"><Send size={18} /></button>
+        </form>
+        <p className="px-4 pb-2 -mt-1 text-[11px] text-muted flex items-center gap-1"><Mic size={11} /> Use your keyboard’s mic to talk. Say “undo” to take back the last change.</p>
+      </div>
+    </div>
+  );
+}
+
+function Bubble({ m }: { m: E.Msg }) {
+  if (m.card) return <CardView card={m.card} />;
+  return (
+    <div className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 whitespace-pre-line text-[15px]', m.from === 'me' ? 'ml-auto bg-accent text-accentInk rounded-br-md' : 'bg-surface border-2 border-line rounded-bl-md')}>{m.text}</div>
+  );
+}
+
+function CardView({ card }: { card: E.Card }) {
+  const [, force] = useState(0);
+  if (card.kind === 'receipt') return (
+    <div className="rounded-2xl border-2 border-line bg-surface2 p-2.5 space-y-1.5 max-w-[92%]">
+      <div className="text-[11px] font-bold uppercase tracking-wide text-muted">Saved</div>
+      {card.lines.map((l) => (
+        <div key={l.id} className={cx('flex items-start gap-2 text-sm', l.undone && 'opacity-50 line-through')}>
+          <span className="flex-1 whitespace-pre-line">{l.text}</span>
+          {l.undo && !l.undone && <button type="button" onClick={() => { E.undoLine(l); force((x) => x + 1); }} className="shrink-0 text-xs font-semibold text-accent underline flex items-center gap-1 min-h-8"><Undo2 size={12} /> Undo</button>}
+        </div>
+      ))}
+    </div>
+  );
+  if (card.kind === 'agenda') return (
+    <div className="rounded-2xl border-2 border-line bg-surface p-2.5 max-w-[92%]">
+      <div className="font-semibold text-sm mb-1">{card.title}</div>
+      {card.entries.slice(0, 12).map((e) => (
+        <div key={e.key} className="flex items-center gap-2 text-sm py-0.5"><span aria-hidden>{e.icon}</span><span className="flex-1">{e.title}</span>{e.overdue ? <span className="text-xs text-bad font-semibold">overdue</span> : e.time && <span className="text-xs text-muted whitespace-nowrap">{e.time}</span>}</div>
+      ))}
+      {card.entries.length > 12 && <div className="text-xs text-muted">+ {card.entries.length - 12} more</div>}
+    </div>
+  );
+  return (
+    <div className="rounded-2xl border-2 border-line bg-surface p-2 max-w-[96%] space-y-1">
+      {card.entries.map((e) => <Nudge key={e.key} e={e} />)}
+    </div>
+  );
+}
+
+function Nudge({ e }: { e: { key: string; title: string; icon: string; overdue?: boolean; taskId?: string } }) {
+  const [gone, setGone] = useState(false);
+  if (gone) return null;
+  return (
+    <div className="flex items-center gap-1.5 text-sm rounded-xl px-1.5 py-1">
+      <span aria-hidden>{e.icon}</span>
+      <span className="flex-1 min-w-0">{e.title}{e.overdue && <span className="text-xs text-bad font-semibold ml-1">overdue</span>}</span>
+      <button type="button" aria-label={`Done: ${e.title}`} onClick={() => { E.nudgeDone(e.key, e.title); setGone(true); }} className="h-9 w-9 grid place-items-center rounded-full bg-accent/15 text-accent"><Check size={16} /></button>
+      {e.taskId && <button type="button" aria-label={`Move ${e.title} to tomorrow`} onClick={() => { E.nudgeTomorrow(e.key); setGone(true); }} className="h-9 w-9 grid place-items-center rounded-full bg-surface2"><ArrowRight size={16} /></button>}
+      {e.taskId && <button type="button" aria-label={`Break ${e.title} into steps`} onClick={() => E.nudgeBreakdown(e.taskId!)} className="h-9 w-9 grid place-items-center rounded-full bg-surface2"><ListTree size={16} /></button>}
+    </div>
+  );
+}
+
+function AskBox({ ask }: { ask: E.Ask }) {
+  const [sel, setSel] = useState<string[]>([]);
+  useEffect(() => setSel([]), [ask]);
+  const chip = 'rounded-full border-2 px-3 min-h-10 text-sm font-semibold transition';
+  if (ask.kind === 'choice') return (
+    <div className="flex flex-wrap gap-1.5 pl-1">
+      {ask.options.map((o) => (
+        <button key={o.value} type="button" onClick={() => E.answer(o.value, o.label)} className={cx(chip, 'border-accent bg-surface flex items-center gap-1.5')}>
+          {o.color && <span className="h-4 w-4 rounded-full border border-line" style={{ background: o.color }} aria-hidden />}{o.label}
+        </button>
+      ))}
+      {!ask.options.some((o) => ['skip', 'no', 'none', 'leave'].includes(o.value)) && <button type="button" onClick={() => E.answer(null, 'Skip')} className={cx(chip, 'border-line text-muted')}>Skip</button>}
+    </div>
+  );
+  if (ask.kind === 'multi') return (
+    <div className="pl-1">
+      <div className="flex flex-wrap gap-1.5">
+        {ask.options.map((o) => {
+          const on = sel.includes(o.value);
+          return <button key={o.value} type="button" aria-pressed={on} onClick={() => setSel(on ? sel.filter((x) => x !== o.value) : [...sel, o.value])} className={cx(chip, on ? 'bg-accent text-accentInk border-accent' : 'bg-surface border-line')}>{on && '✓ '}{o.label}{o.hint && <span className="opacity-70 font-normal"> · {o.hint}</span>}</button>;
+        })}
+      </div>
+      <div className="flex gap-2 mt-2">
+        <button type="button" onClick={() => E.answer(sel, sel.length ? `${sel.length} selected` : 'None')} className="rounded-full bg-accent text-accentInk px-4 min-h-10 text-sm font-bold">{ask.doneLabel ?? 'Done'}{sel.length ? ` (${sel.length})` : ''}</button>
+        <button type="button" onClick={() => E.answer([], 'None of these')} className={cx(chip, 'border-line text-muted')}>None</button>
+      </div>
+    </div>
+  );
+  return (
+    <div className="pl-1"><button type="button" onClick={() => E.answer(null, ask.skipLabel ?? 'Skip')} className={cx(chip, 'border-line text-muted')}>{ask.skipLabel ?? 'Skip'}</button></div>
+  );
+}

@@ -1,0 +1,329 @@
+// ─────────────────────────────────────────────────────────────
+// Neurotica shared data model.
+// Every tracker stores its own records here, but anything that
+// happens on a date is surfaced through ONE agenda (core/agenda.ts),
+// completed through ONE completion map, and alarmed through ONE
+// alarm engine (core/engine.ts). That's what keeps trackers in sync.
+// All JSON-serialisable so a native Android layer can share it.
+// ─────────────────────────────────────────────────────────────
+
+export type ID = string;
+/** Local calendar date 'YYYY-MM-DD'. */
+export type DateKey = string;
+/** 'HH:MM' 24h. */
+export type HHMM = string;
+
+export type Recurrence =
+  | { kind: 'none' }
+  | { kind: 'daily'; every: number } // every N days counted from schedule.start
+  | { kind: 'weekly'; days: number[] } // 0=Sun … 6=Sat
+  | { kind: 'monthly'; day: number } // 1–31, clamped to month length
+  | { kind: 'yearly' };
+
+export interface Schedule {
+  start: DateKey;
+  time?: HHMM;
+  endTime?: HHMM;
+  rec: Recurrence;
+  until?: DateKey;
+}
+
+/** Pillo-style alarm attached to anything schedulable. */
+export interface AlarmConfig {
+  enabled: boolean;
+  time?: HHMM; // defaults to the item's own time
+  retryMin: number; // "No, I didn't" → ring again after this many minutes
+}
+
+export type CategoryId = 'planning' | 'routines' | 'wallet' | 'mirror' | 'plant' | 'phone';
+
+// ── Planning ────────────────────────────────────────────────
+export type Priority = 'low' | 'medium' | 'high';
+export interface Subtask { id: ID; title: string; done: boolean }
+
+export interface Task {
+  id: ID;
+  title: string;
+  notes?: string;
+  kind: 'todo' | 'homework';
+  courseId?: ID;
+  assignmentType?: string; // essay, problem set, exam prep…
+  priority: Priority;
+  due?: DateKey; // one-off deadline (or start of recurrence)
+  dueTime?: HHMM;
+  repeat?: Recurrence; // recurring to-do
+  estMin?: number;
+  subtasks: Subtask[];
+  alarm?: AlarmConfig;
+  createdAt: number;
+}
+
+export interface Course { id: ID; name: string; color: string }
+
+export type EventKind = 'appointment' | 'event' | 'class' | 'work' | 'study' | 'social';
+export interface CalEvent {
+  id: ID;
+  title: string;
+  kind: EventKind;
+  schedule: Schedule; // needs time + endTime for availability
+  location?: string;
+  notes?: string;
+  /** True = genuinely occupies time (you can't make plans). False = flexible. */
+  blocksTime: boolean;
+  courseId?: ID;
+  alarm?: AlarmConfig;
+}
+
+// ── Routines & accountability ───────────────────────────────
+export interface RoutineStep { id: ID; title: string; minutes?: number; medId?: ID; productId?: ID }
+export interface Routine {
+  id: ID;
+  name: string;
+  icon: string;
+  color: string;
+  category: 'general' | 'morning' | 'evening' | 'skincare-am' | 'skincare-pm';
+  schedule: Schedule;
+  steps: RoutineStep[];
+  alarm?: AlarmConfig;
+  active: boolean;
+}
+
+export interface Habit {
+  id: ID;
+  name: string;
+  icon: string;
+  color: string;
+  schedule: Schedule;
+  alarm?: AlarmConfig;
+  archived?: boolean;
+}
+
+export interface DayColor { id: ID; hex: string; meaning: string }
+
+export interface MorningPlan {
+  date: DateKey;
+  priorities: string[]; // agenda entry keys, in order
+  order: string[]; // user's ordering of today's entries
+  deferred: string[]; // entry keys pushed to tomorrow
+  energy?: number; // 1–5
+  note?: string;
+  completedAt?: number;
+}
+export interface NightReview { date: DateKey; completedAt?: number; mood?: string }
+
+// ── Wallet ──────────────────────────────────────────────────
+export interface Transaction {
+  id: ID;
+  date: DateKey;
+  amount: number; // always positive
+  type: 'income' | 'expense';
+  category: string;
+  note?: string;
+  source?: { kind: 'shopping' | 'bill' | 'subscription' | 'wish'; id: ID };
+  createdAt: number;
+}
+
+export interface BillPayment { id: ID; period: DateKey; amount: number; date: DateKey; txId?: ID }
+export interface Bill {
+  id: ID;
+  name: string;
+  amount: number;
+  category: string;
+  schedule: Schedule; // due dates
+  remindDaysBefore: number;
+  autopay: boolean;
+  payments: BillPayment[];
+  alarm?: AlarmConfig;
+  active: boolean;
+}
+
+export interface Subscription {
+  id: ID;
+  name: string;
+  cost: number;
+  cycle: 'weekly' | 'monthly' | 'yearly';
+  nextRenewal: DateKey;
+  isTrial: boolean;
+  category: string;
+  remindDaysBefore: number;
+  active: boolean;
+  notes?: string;
+}
+
+export interface BudgetCategory { id: ID; name: string; limit: number; period: 'weekly' | 'monthly' }
+
+export interface ShoppingItem { id: ID; name: string; qty: number; price: number; checked: boolean; category?: string }
+export interface ShoppingList { id: ID; name: string; items: ShoppingItem[] }
+
+export interface WishItem { id: ID; name: string; price?: number; link?: string; priority: Priority; notes?: string; bought?: boolean }
+
+export interface FinanceSettings {
+  currency: string;
+  balance: number; // available funds, user-entered
+  balanceUpdatedAt: number; // transactions created after this adjust the balance
+  nextPayday?: DateKey;
+  expectedIncome: number; // expected on next payday
+  buffer: number; // keep-aside cushion
+}
+
+// ── Mirror (health & self-care) ─────────────────────────────
+export interface Medication {
+  id: ID;
+  name: string;
+  dosage: string; // user's words, never interpreted
+  times: HHMM[];
+  schedule: Schedule; // days it's taken (time comes from `times`)
+  alarm?: AlarmConfig;
+  notes?: string;
+  active: boolean;
+}
+
+export interface FoodEntry { id: ID; date: DateKey; time?: HHMM; meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink'; text: string; photoId?: ID; calories?: number }
+
+export interface Workout { id: ID; name: string; schedule: Schedule; alarm?: AlarmConfig; active: boolean }
+
+export interface Product {
+  id: ID; name: string; brand?: string; type: string; use: 'am' | 'pm' | 'both' | 'none';
+  openedOn?: DateKey; paoMonths?: number; notes?: string; finished?: boolean;
+}
+
+export interface PhotoEntry { id: ID; kind: 'skin' | 'ootd'; date: DateKey; photoId: ID; note?: string }
+
+// ── Plant (lifestyle) ───────────────────────────────────────
+export interface PlantLog { id: ID; date: DateKey; action: 'water' | 'fertilise' | 'repot' | 'prune' | 'note'; note?: string }
+export interface Plant {
+  id: ID; name: string; species?: string; location?: string; light?: string;
+  waterEveryDays: number; photoId?: ID; notes?: string; log: PlantLog[]; alarm?: AlarmConfig; createdOn: DateKey;
+}
+
+export interface Book {
+  id: ID; title: string; author?: string; status: 'want' | 'reading' | 'finished' | 'dnf'; list?: string;
+  pages?: number; page?: number; rating?: number; notes?: string; startedOn?: DateKey; finishedOn?: DateKey;
+}
+export interface Movie { id: ID; title: string; year?: number; status: 'watchlist' | 'watched'; list?: string; rating?: number; notes?: string; watchedOn?: DateKey }
+
+// ── Shared runtime ──────────────────────────────────────────
+export interface Completion { at: number; note?: string; minutes?: number }
+
+export interface AlarmRuntime {
+  key: string; // agenda entry key
+  firstRingAt: number;
+  nextRingAt: number;
+  rings: number;
+  noCount: number;
+  notifiedFor?: number; // nextRingAt value we already notified for
+  strikes: number;
+}
+
+export interface Lock { id: ID; key: string; title: string; strikes: number; activatedAt: number; releasedAt?: number; reason?: string }
+export interface Override { id: ID; startedAt: number; endsAt: number; reason?: string; endedEarlyAt?: number; noted?: boolean }
+
+export interface InboxItem {
+  id: ID; at: number; title: string; body: string; read: boolean;
+  kind: 'alarm' | 'bill' | 'subscription' | 'trial' | 'plant' | 'checkin' | 'lock' | 'info';
+  route?: Route;
+}
+
+export interface AppEntry { id: ID; name: string; packageId: string; glyph: string; color: string; protected?: boolean; custom?: boolean }
+
+export interface FocusSession {
+  id: ID; label: string; plannedMin: number; startedAt: number; pausedAt: number | null; pausedTotalMs: number;
+  checkInEveryMin: number; nextCheckInAt: number; prompt: string | null; distractions: { at: number; note: string }[];
+  endedAt?: number;
+}
+
+export type Route =
+  | { view: 'home' }
+  | { view: 'category'; cat: CategoryId }
+  | { view: 'tracker'; cat: CategoryId; tracker: string; param?: string };
+
+export interface Settings {
+  name: string;
+  theme: 'cozy' | 'night';
+  timeFormat: '12h' | '24h';
+  weekStart: 0 | 1;
+  showLabels: boolean;
+  showHotspots: boolean; // outline hotspots to help line up new artwork
+  enabledTrackers: Record<string, boolean>; // missing = enabled
+  morningTime: HHMM;
+  nightTime: HHMM;
+  checkInAlarms: boolean;
+  defaultRetryMin: number;
+  alarmSound: boolean;
+  vibration: boolean;
+  voice: boolean;
+  browserNotifications: boolean;
+  quietEnabled: boolean;
+  quietStart: HHMM;
+  quietEnd: HHMM;
+  billRemindDays: number;
+  strictMode: boolean;
+  strikeThreshold: number;
+  restrictedAppIds: ID[];
+  overrideMin: number;
+  calorieLogging: boolean;
+  waterGoal: number;
+  waterUnit: 'glass' | 'ml' | 'oz';
+  waterStep: number;
+  availStart: HHMM; // waking hours used by the availability calendar
+  availEnd: HHMM;
+  devPanel: boolean;
+}
+
+export interface AppState {
+  version: number;
+  createdAt: number;
+  clockOffsetMs: number;
+  settings: Settings;
+  // planning
+  tasks: Task[];
+  courses: Course[];
+  events: CalEvent[];
+  // routines
+  routines: Routine[];
+  habits: Habit[];
+  stepProgress: Record<string, ID[]>; // routine entry key → done step ids
+  journal: Record<DateKey, { text: string; updatedAt: number }>;
+  dayColors: DayColor[];
+  colorOfDay: Record<DateKey, ID>;
+  morning: Record<DateKey, MorningPlan>;
+  night: Record<DateKey, NightReview>;
+  focus: { active: FocusSession | null; history: FocusSession[] };
+  // wallet
+  finance: FinanceSettings;
+  transactions: Transaction[];
+  bills: Bill[];
+  subscriptions: Subscription[];
+  budgets: BudgetCategory[];
+  shopping: ShoppingList[];
+  wishlist: WishItem[];
+  // mirror
+  meds: Medication[];
+  water: Record<DateKey, number>;
+  food: FoodEntry[];
+  workouts: Workout[];
+  products: Product[];
+  photos: PhotoEntry[];
+  // plant
+  plants: Plant[];
+  books: Book[];
+  movies: Movie[];
+  // shared runtime
+  completions: Record<string, Completion>;
+  alarms: Record<string, AlarmRuntime>;
+  sentReminders: Record<string, number>; // dedupe keys for one-shot reminders
+  inbox: InboxItem[];
+  locks: Lock[];
+  overrides: Override[];
+  apps: AppEntry[];
+  route: Route;
+}
+
+/** Side effects requested by the pure engine; executed by the store. */
+export type Effect =
+  | { type: 'notify'; title: string; body: string; tag: string }
+  | { type: 'ring'; key: string }
+  | { type: 'toast'; text: string; tone?: 'info' | 'good' | 'warn' | 'bad' }
+  | { type: 'speak'; text: string }
+  | { type: 'vibrate'; pattern: number[] }
+  | { type: 'blockingChanged' };

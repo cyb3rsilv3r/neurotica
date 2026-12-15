@@ -1,0 +1,601 @@
+// ─────────────────────────────────────────────────────────────
+// The assistant's brain: a small state machine, no AI.
+// • Messages are parsed by rules (parse.ts) and written through the
+//   same store actions the trackers use, so manual and chat entries
+//   are one and the same data.
+// • When something's missing it asks a question with tappable answers.
+// • Every batch of changes gets a receipt with Undo.
+// • Check-ins are scripted flows that read today's agenda and only ask
+//   about what is enabled and not yet logged.
+// Conversation text is kept in memory only; preferences live in the
+// structured settings tables, not in chat history.
+// ─────────────────────────────────────────────────────────────
+import { act, getState, now as clock } from '../store/store';
+import * as A from '../core/actions';
+import { agendaFor, findEntry, trackerOn, type Entry } from '../core/agenda';
+import { dateKey, addDays, hhmm, toMin, fromMin, fmtTime } from '../core/time';
+import { uid } from '../core/ids';
+import { money } from '../core/derive';
+import type { AppState, DateKey, HHMM, MorningPlan, Task } from '../core/types';
+import { personalNow, TRACKER_MODULE, setModulePref } from '../personal';
+import { parseMessage, bestMatches, breakdown, takeTime, spendCategory, type Intent } from './parse';
+
+// ── conversation model ──────────────────────────────────────
+export interface Option { label: string; value: string; hint?: string; color?: string }
+export type Ask =
+  | { kind: 'choice'; options: Option[] }
+  | { kind: 'multi'; options: Option[]; doneLabel?: string }
+  | { kind: 'text'; placeholder?: string; skipLabel?: string }
+  | { kind: 'number'; placeholder?: string; skipLabel?: string };
+
+export interface ReceiptLine { id: string; text: string; undo?: () => void; undone?: boolean }
+export type Card =
+  | { kind: 'receipt'; lines: ReceiptLine[] }
+  | { kind: 'agenda'; title: string; entries: { key: string; title: string; time?: string; icon: string; overdue?: boolean; done: boolean }[] }
+  | { kind: 'nudges'; entries: { key: string; title: string; icon: string; overdue?: boolean; taskId?: string }[] };
+
+export interface Msg { id: string; from: 'me' | 'bot'; text?: string; card?: Card; at: number }
+
+type Answer = string | string[] | null;
+interface Pending { ask: Ask; resolve: (a: Answer) => void }
+
+let messages: Msg[] = [];
+let pending: Pending | null = null;
+const queue: string[] = [];
+function drain() { if (pending || busy || mode !== 'idle') return; const next = queue.shift(); if (next) void handleText(next); }
+let busy = false;
+type Mode = 'idle' | 'morning' | 'night' | 'dump';
+let mode = 'idle' as Mode;
+const listeners = new Set<() => void>();
+let snap = { messages, pending: null as Ask | null, busy, mode: mode as typeof mode };
+const emit = () => { messages = [...messages]; snap = { messages, pending: pending?.ask ?? null, busy, mode }; listeners.forEach((l) => l()); };
+export const subscribe = (cb: () => void) => { listeners.add(cb); return () => listeners.delete(cb); };
+export const snapshot = () => snap;
+
+const say = (text: string, card?: Card) => { messages.push({ id: uid('m'), from: 'bot', text, card, at: Date.now() }); if (messages.length > 80) messages = messages.slice(-80); emit(); };
+const show = (card: Card) => say('', card);
+const ask = (text: string, a: Ask): Promise<Answer> => new Promise((resolve) => { say(text); pending = { ask: a, resolve }; emit(); });
+
+const S = () => getState();
+const today = () => dateKey(clock());
+const name = () => S().settings.name?.trim();
+
+// ── module & level awareness ────────────────────────────────
+/** A tracker is usable when its old switch and its module are both on. */
+export function trackerEnabled(tracker: string): boolean {
+  const mod = TRACKER_MODULE[tracker];
+  return trackerOn(S(), tracker) && (mod == null || personalNow().enabled(mod));
+}
+const levelFor = (tracker: string) => { const mod = TRACKER_MODULE[tracker]; const P = personalNow(); return (mod && P.modules[mod]?.detailLevel) || P.prefs.defaultDetailLevel; };
+const accountability = () => personalNow().prefs.accountabilityLevel;
+
+// ── duplicate guard ─────────────────────────────────────────
+const recent = new Map<string, number>();
+const sig = (i: Intent) => `${i.k}:${i.text.toLowerCase().replace(/\s+/g, ' ')}`;
+
+// ── public API used by the UI ───────────────────────────────
+export function greet() {
+  if (messages.length) return;
+  const st = S(); const t = today(); const nowMin = toMin(hhmm(clock()));
+  const hi = `Hi${name() ? ` ${name()}` : ''}! Tell me what you did or need to do and I'll file it. You can type, or use your keyboard's mic to talk.`;
+  say(hi);
+  const morningDue = trackerEnabled('morning') && !st.morning[t]?.completedAt && nowMin >= toMin(st.settings.morningTime) && nowMin < toMin(st.settings.nightTime);
+  const nightDue = trackerEnabled('night') && !st.night[t]?.completedAt && nowMin >= toMin(st.settings.nightTime);
+  if (morningDue) say('Your morning check-in is ready whenever you are.');
+  else if (nightDue) say('Ready for your night check-in?');
+  else if (accountability() >= 1) {
+    const overdue = agendaFor(st, t, t).filter((e) => e.overdue && !e.done);
+    if (overdue.length) say(`Heads up: ${overdue.length} thing${overdue.length > 1 ? 's are' : ' is'} overdue. Tap “What’s left?” to sort ${overdue.length > 1 ? 'them' : 'it'}.`);
+  }
+}
+
+export function checkInDue(): 'morning' | 'night' | null {
+  const st = S(); const t = today(); const m = toMin(hhmm(clock()));
+  if (trackerEnabled('night') && !st.night[t]?.completedAt && m >= toMin(st.settings.nightTime)) return 'night';
+  if (trackerEnabled('morning') && !st.morning[t]?.completedAt && m >= toMin(st.settings.morningTime) && m < toMin(st.settings.nightTime)) return 'morning';
+  return null;
+}
+
+/** The user typed or dictated something. */
+export async function send(text: string) {
+  const body = text.trim(); if (!body) return;
+  messages.push({ id: uid('m'), from: 'me', text: body, at: Date.now() }); emit();
+  if (pending) {
+    const p = pending; const a = p.ask;
+    if (a.kind === 'text') { pending = null; emit(); p.resolve(body); return; }
+    if (a.kind === 'number') { const n = Number(body.replace(/[^0-9.]/g, '')); if (body && !Number.isNaN(n) && /\d/.test(body)) { pending = null; emit(); p.resolve(String(n)); return; } }
+    if (a.kind === 'choice') { const o = a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()); if (o) { pending = null; emit(); p.resolve(o.value); return; } }
+    if (/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(null); return; }
+    // Not an answer: hold it and file it once this question is settled.
+    queue.push(body);
+    say('Noted, I’ll file that next. First, the question above 👆');
+    return;
+  }
+  if (/^(morning|morning check.?in|good morning)$/i.test(body)) return startMorning();
+  if (/^(night|night check.?in|nightly|good ?night|evening check.?in)$/i.test(body)) return startNight();
+  if (/^(brain ?dump|dump)$/i.test(body)) return startDump();
+  if (/^(what'?s left|whats left|what do i have|today|overdue|what'?s next)\??$/i.test(body)) return whatsLeft();
+  if (/^(undo|undo that|oops)$/i.test(body)) return undoLast();
+  if (/^(help|\?)$/i.test(body)) return help();
+  if (/^(i'?m |im )?(overwhelmed|stressed|too much|where do i start|what first|help me prioriti[sz]e)/i.test(body)) return pickTop3();
+  await handleText(body);
+}
+
+/** The user tapped an answer chip (or Done on a multi-select). */
+export function answer(value: Answer, label?: string) {
+  if (!pending) return;
+  const p = pending; pending = null;
+  const shown = label ?? (Array.isArray(value) ? `${value.length} selected` : value ?? 'Skip');
+  messages.push({ id: uid('m'), from: 'me', text: shown, at: Date.now() }); emit();
+  p.resolve(value);
+}
+
+export function cancel() { if (pending) { const p = pending; pending = null; p.resolve(null); } mode = 'idle'; emit(); }
+export function reset() { cancel(); queue.length = 0; messages = []; emit(); }
+
+// ── data entry ──────────────────────────────────────────────
+async function handleText(text: string, sideNote = false) {
+  busy = true; emit();
+  const intents = parseMessage(text, { today: today() });
+  const lines: ReceiptLine[] = [];
+  for (const it of intents) {
+    try { const l = await apply(it); lines.push(...l); }
+    catch (e) { console.error(e); lines.push({ id: uid('r'), text: `Couldn't save “${it.text}”. Nothing changed.` }); }
+  }
+  busy = false;
+  if (lines.length) show({ kind: 'receipt', lines });
+  else if (!sideNote) say('Got it, nothing to change there.');
+  emit();
+  drain();
+}
+
+const line = (text: string, undo?: () => void): ReceiptLine => ({ id: uid('r'), text, undo });
+export function undoLine(l: ReceiptLine) { if (l.undone || !l.undo) return; l.undo(); l.undone = true; emit(); }
+function undoLast() {
+  const r = [...messages].reverse().find((m) => m.card?.kind === 'receipt' && m.card.lines.some((x) => x.undo && !x.undone));
+  if (!r || r.card?.kind !== 'receipt') return say('Nothing recent to undo.');
+  for (const l of r.card.lines) undoLine(l);
+  say('Undone.');
+}
+
+const TRACKER_FOR: Partial<Record<Intent['k'], string>> = { water: 'water', expense: 'transactions', income: 'transactions', event: 'events', meds: 'meds', shop: 'shopping', food: 'food', journal: 'journal', plant: 'plants', watched: 'movies', reading: 'books' };
+
+async function ensureOn(tracker: string, what: string): Promise<'on' | 'inbox' | 'skip'> {
+  if (trackerEnabled(tracker)) return 'on';
+  const a = await ask(`${what} is switched off right now. What should I do with it?`, { kind: 'choice', options: [{ label: 'Turn it on and save', value: 'on' }, { label: 'Put it in my inbox', value: 'inbox' }, { label: 'Skip it', value: 'skip' }] });
+  if (a === 'on') {
+    const mod = TRACKER_MODULE[tracker]; if (mod) setModulePref(mod, { enabled: true });
+    act(A.toggleTracker, tracker, true);
+    return 'on';
+  }
+  return a === 'inbox' ? 'inbox' : 'skip';
+}
+
+const LABEL: Record<string, string> = { water: 'Hydration', transactions: 'Spending', events: 'Calendar', meds: 'Medication', shopping: 'Shopping list', food: 'Food log', journal: 'Journal', plants: 'Plant care', movies: 'Movies & TV', books: 'Books', todos: 'To-dos', homework: 'Homework' };
+
+/** Write one intent. Returns receipt lines (with undo) or [] if skipped. */
+async function apply(it: Intent): Promise<ReceiptLine[]> {
+  const t = today(); const st = S();
+  // Duplicate guard for things that are easy to double-log.
+  if (['water', 'expense', 'income', 'food', 'shop'].includes(it.k)) {
+    const last = recent.get(sig(it));
+    if (last && Date.now() - last < 10 * 60_000) {
+      const a = await ask(`You logged “${it.text}” a few minutes ago. Log it again?`, { kind: 'choice', options: [{ label: 'Yes, again', value: 'yes' }, { label: 'No, that was a repeat', value: 'no' }] });
+      if (a !== 'yes') return [line(`Skipped repeat: “${it.text}”.`)];
+    }
+  }
+  const tracker = it.k === 'task' || it.k === 'inbox' ? (it.k === 'task' && it.homework ? 'homework' : 'todos') : TRACKER_FOR[it.k];
+  if (tracker) {
+    const on = await ensureOn(tracker, LABEL[tracker] ?? tracker);
+    if (on === 'skip') return [line(`Skipped “${it.text}”.`)];
+    if (on === 'inbox') return addInbox(it.text);
+  }
+  recent.set(sig(it), Date.now());
+
+  switch (it.k) {
+    case 'water': {
+      const u = st.settings.waterUnit;
+      const ml = it.unit === 'ml' ? it.amount : it.unit === 'oz' ? it.amount * 29.57 : it.amount * 250;
+      const amt = u === it.unit ? it.amount : Math.max(1, Math.round(u === 'glass' ? ml / 250 : u === 'oz' ? ml / 29.57 : ml));
+      act(A.addWater, t, amt);
+      const total = S().water[t] ?? 0;
+      const unitLabel = u === 'glass' ? (amt === 1 ? 'glass' : 'glasses') : u;
+      return [line(`💧 Water +${amt} ${unitLabel} (${total}/${st.settings.waterGoal} today)`, () => act(A.addWater, t, -amt))];
+    }
+    case 'expense': case 'income': {
+      let amount = it.amount;
+      if (amount == null) {
+        const a = await ask(`How much was ${it.k === 'income' ? 'it' : `“${it.note}”`}?`, { kind: 'number', placeholder: 'e.g. 12.50', skipLabel: "Don't log it" });
+        if (a == null) return [line(`Didn't log “${it.text}”.`)];
+        amount = Number(a);
+      }
+      let category = it.k === 'income' ? 'Income' : it.category;
+      if (it.k === 'expense' && category === 'Other' && levelFor('transactions') >= 3) {
+        const cats = ['Groceries', 'Eating out', 'Transport', 'Shopping', 'Health', 'Fun', 'Housing', 'Utilities', 'Other'];
+        const a = await ask(`What kind of spending was “${it.note}”?`, { kind: 'choice', options: cats.map((c) => ({ label: c, value: c })) });
+        if (typeof a === 'string') category = a;
+      }
+      const id = uid('tx');
+      act(A.upsert, 'transactions', { id, date: it.date, amount: Math.round(amount * 100) / 100, type: it.k, category, note: it.note, createdAt: clock() });
+      const cur = st.finance.currency;
+      return [line(it.k === 'income' ? `💵 Income ${money(amount, cur)}: ${it.note}` : `💸 Spent ${money(amount, cur)} on ${it.note} (${category})`, () => act(A.remove, 'transactions', id))];
+    }
+    case 'task': {
+      const dup = st.tasks.find((x) => x.title.toLowerCase() === it.title.toLowerCase() && !isTaskDone(st, x));
+      if (dup) return [line(`📝 “${dup.title}” is already on your list${dup.due ? ` (${dup.due === t ? 'today' : dup.due})` : ''}.`)];
+      let due = it.due, time = it.time;
+      if (it.remind && !time) {
+        const a = await ask(`When should I remind you to ${it.title.toLowerCase()}?`, { kind: 'choice', options: [{ label: 'In an hour', value: 'hour' }, { label: 'This evening', value: 'evening' }, { label: 'Tomorrow morning', value: 'tmrw' }, { label: 'No reminder', value: 'none' }] });
+        const nowMin = toMin(hhmm(clock()));
+        if (a === 'hour') { due = due ?? t; time = fromMin(Math.min(nowMin + 60, 23 * 60 + 59)); }
+        else if (a === 'evening') { due = due ?? t; time = '18:30'; }
+        else if (a === 'tmrw') { due = addDays(t, 1); time = S().settings.morningTime; }
+      }
+      const id = uid('tk');
+      const task: Task = { id, title: it.title, kind: it.homework && trackerEnabled('homework') ? 'homework' : 'todo', priority: 'medium', due, dueTime: time, subtasks: [], createdAt: clock(), ...(time ? { alarm: { enabled: it.remind || levelFor('todos') >= 3, retryMin: st.settings.defaultRetryMin, time } } : {}) };
+      act(A.upsert, 'tasks', task);
+      const when = due ? ` for ${relWord(due)}${time ? ` at ${fmtTime(time, st.settings.timeFormat)}` : ''}` : '';
+      return [line(`${task.kind === 'homework' ? '📚' : '✅'} Added “${it.title}”${when}${task.alarm?.enabled ? ' with a reminder' : ''}`, () => act(A.remove, 'tasks', id))];
+    }
+    case 'event': {
+      let time = it.time;
+      if (!time) {
+        const a = await ask(`What time is “${it.title}”?`, { kind: 'text', placeholder: 'e.g. 3pm', skipLabel: 'All day / not sure' });
+        if (typeof a === 'string') time = takeTime(/\d/.test(a) && !/at /i.test(a) ? `at ${a}` : a).time;
+      }
+      const id = uid('ev');
+      const endTime = time ? fromMin(Math.min(toMin(time) + 60, 23 * 60 + 59)) : undefined;
+      act(A.upsert, 'events', { id, title: it.title, kind: it.kind, schedule: { start: it.date ?? t, time, endTime, rec: { kind: 'none' } }, blocksTime: !!time, ...(time ? { alarm: { enabled: true, retryMin: st.settings.defaultRetryMin, time: fromMin(Math.max(0, toMin(time) - 30)) } } : {}) });
+      return [line(`📅 ${it.title}, ${relWord(it.date ?? t)}${time ? ` at ${fmtTime(time, st.settings.timeFormat)}` : ''}${time ? ' (reminder 30 min before)' : ''}`, () => act(A.remove, 'events', id))];
+    }
+    case 'done': return markDone(it.query, it.text);
+    case 'meds': return takeMeds(it.query);
+    case 'shop': {
+      const list0 = st.shopping[0] as AppState["shopping"][number] | undefined; const created = !list0; let list = list0;
+      const listId = list0?.id ?? uid('sh');
+      const existing = new Set((list0?.items ?? []).filter((x) => !x.checked).map((x) => x.name.toLowerCase()));
+      const fresh = it.items.filter((n) => !existing.has(n.toLowerCase()));
+      const skipped = it.items.length - fresh.length;
+      if (!fresh.length) return [line(`🛒 Already on your list: ${it.items.join(', ')}`)];
+      const newItems = fresh.map((n) => ({ id: uid('it'), name: n, qty: 1, price: 0, checked: false, category: spendCategory(n) === 'Other' ? 'Groceries' : spendCategory(n) }));
+      act((s: AppState) => {
+        let l = s.shopping.find((x) => x.id === listId);
+        if (!l) { l = { id: listId, name: 'Shopping', items: [] }; s.shopping.push(l); }
+        l.items.push(...newItems);
+      });
+      const ids = new Set(newItems.map((x) => x.id));
+      list = S().shopping.find((x) => x.id === listId);
+      return [line(`🛒 Added ${fresh.join(', ')} to ${list?.name ?? 'Shopping'}${skipped ? ` (${skipped} already there)` : ''}`, () => act((s: AppState) => {
+        const l = s.shopping.find((x) => x.id === listId); if (!l) return;
+        l.items = l.items.filter((x) => !ids.has(x.id));
+        if (created && !l.items.length) s.shopping = s.shopping.filter((x) => x.id !== listId);
+      }))];
+    }
+    case 'food': {
+      const id = uid('fd');
+      act(A.upsert, 'food', { id, date: t, time: hhmm(clock()), meal: it.meal, text: it.what });
+      return [line(`🍽️ ${cap(it.meal)}: ${it.what}`, () => act(A.remove, 'food', id))];
+    }
+    case 'journal': {
+      const prev = st.journal[t]?.text;
+      act(A.saveJournal, t, prev ? `${prev}\n\n${it.body}` : it.body);
+      return [line(`📓 Added to today's journal`, () => act(A.saveJournal, t, prev ?? ''))];
+    }
+    case 'plant': {
+      const hits = bestMatches(it.query, st.plants, (p) => `${p.name} ${p.species ?? ''}`);
+      let plant = hits[0];
+      if (!st.plants.length) return [line(`🪴 You don't have any plants set up yet, so I couldn't log “${it.query}”.`)];
+      if (hits.length !== 1) {
+        const a = await ask(hits.length ? 'Which plant?' : `Which plant is “${it.query}”?`, { kind: 'choice', options: (hits.length ? hits : st.plants).slice(0, 8).map((p) => ({ label: p.name, value: p.id })) });
+        plant = st.plants.find((p) => p.id === a)!; if (!plant) return [];
+      }
+      const logId = uid('pl');
+      act((s: AppState) => { const p = s.plants.find((x) => x.id === plant.id); if (p) p.log.push({ id: logId, date: t, action: 'water' }); delete s.alarms[`plant:${plant.id}@${t}`]; });
+      return [line(`🪴 Watered ${plant.name}`, () => act((s: AppState) => { const p = s.plants.find((x) => x.id === plant.id); if (p) p.log = p.log.filter((l) => l.id !== logId); }))];
+    }
+    case 'watched': {
+      const ex = bestMatches(it.title, st.movies, (m) => m.title, 0.8)[0];
+      if (ex) {
+        const before = { ...ex };
+        act(A.upsert, 'movies', { ...ex, status: 'watched', watchedOn: t });
+        return [line(`📺 Marked “${ex.title}” watched`, () => act(A.upsert, 'movies', before))];
+      }
+      const id = uid('mv');
+      act(A.upsert, 'movies', { id, title: it.title, status: 'watched', watchedOn: t });
+      return [line(`📺 Logged “${it.title}” as watched`, () => act(A.remove, 'movies', id))];
+    }
+    case 'reading': {
+      const ex = bestMatches(it.title, st.books, (b) => b.title, 0.8)[0];
+      const status = it.finished ? 'finished' : 'reading';
+      if (ex) {
+        const before = { ...ex };
+        act(A.upsert, 'books', { ...ex, status, ...(it.finished ? { finishedOn: t } : { startedOn: ex.startedOn ?? t }) });
+        return [line(`📚 “${ex.title}” → ${status}`, () => act(A.upsert, 'books', before))];
+      }
+      const id = uid('bk');
+      act(A.upsert, 'books', { id, title: it.title, status, startedOn: t, ...(it.finished ? { finishedOn: t } : {}) });
+      return [line(`📚 Added “${it.title}” (${status})`, () => act(A.remove, 'books', id))];
+    }
+    case 'move': {
+      const open = st.tasks.filter((x) => !isTaskDone(st, x) && (!x.repeat || x.repeat.kind === 'none'));
+      let hits = bestMatches(it.query, open, (x) => x.title);
+      if (hits.length > 1) {
+        const a = await ask('Which one?', { kind: 'choice', options: hits.slice(0, 6).map((x) => ({ label: x.title, value: x.id })) });
+        hits = hits.filter((x) => x.id === a);
+      }
+      const task = hits[0];
+      if (!task) return [line(`I couldn't find a one-off task matching “${it.query}”. Recurring things can be skipped from their tracker.`)];
+      const before = task.due;
+      act((s: AppState) => { const x = s.tasks.find((y) => y.id === task.id); if (x) x.due = it.to; });
+      return [line(`↪️ Moved “${task.title}” to ${relWord(it.to)}`, () => act((s: AppState) => { const x = s.tasks.find((y) => y.id === task.id); if (x) x.due = before; }))];
+    }
+    case 'inbox': return addInbox(it.body);
+  }
+}
+
+function addInbox(text: string): ReceiptLine[] {
+  const st = S();
+  const dup = st.tasks.find((x) => x.title.toLowerCase() === text.toLowerCase() && !isTaskDone(st, x));
+  if (dup) return [line(`📥 “${dup.title}” is already in your to-dos.`)];
+  const id = uid('tk');
+  act(A.upsert, 'tasks', { id, title: cap(text), notes: 'From the assistant (brain dump). Add a date when you know it.', kind: 'todo', priority: 'low', subtasks: [], createdAt: clock() } satisfies Task);
+  return [line(`📥 Saved to your to-do inbox: “${cap(text)}”`, () => act(A.remove, 'tasks', id))];
+}
+
+function isTaskDone(s: AppState, t: Task) {
+  if (t.repeat && t.repeat.kind !== 'none') return false;
+  return !!s.completions[`task:${t.id}@once`];
+}
+
+/** Things that can be ticked off today: today's agenda plus undated to-dos. */
+function doable(): Entry[] {
+  const st = S(); const t = today();
+  const ag = agendaFor(st, t, t).filter((e) => !e.done && e.src !== 'bill' && e.src !== 'sub');
+  const undated = st.tasks.filter((x) => !x.due && (!x.repeat || x.repeat.kind === 'none') && !st.completions[`task:${x.id}@once`])
+    .map((x): Entry => ({ key: `task:${x.id}@once`, src: 'task', id: x.id, date: t, title: x.title, cat: 'planning', tracker: 'todos', icon: '✅', blocksTime: false, done: false, route: { view: 'tracker', cat: 'planning', tracker: 'todos' } }));
+  return [...ag, ...undated];
+}
+
+function complete(key: string, title: string): ReceiptLine {
+  act(A.toggleKey, key, true);
+  return line(`✔️ Done: ${title}`, () => act(A.toggleKey, key, false));
+}
+
+async function markDone(query: string, raw: string): Promise<ReceiptLine[]> {
+  const opts = doable();
+  let hits = bestMatches(query, opts, (e) => e.title);
+  // Prefer one entry per item (meds can have several doses).
+  hits = hits.filter((e, i) => hits.findIndex((x) => x.id === e.id) === i);
+  if (hits.length > 1) {
+    const a = await ask('Which one did you finish?', { kind: 'multi', options: hits.slice(0, 8).map((e) => ({ label: e.title, value: e.key, hint: e.overdue ? 'overdue' : e.time })), doneLabel: 'Mark done' });
+    if (!Array.isArray(a) || !a.length) return [];
+    return a.map((k) => complete(k, opts.find((e) => e.key === k)?.title ?? k));
+  }
+  if (hits.length === 1) return [complete(hits[0].key, hits[0].title)];
+  const already = agendaFor(S(), today(), today()).find((e) => e.done && bestMatches(query, [e], (x) => x.title).length);
+  if (already) return [line(`“${already.title}” is already ticked off today.`)];
+  const a = await ask(`I couldn't find “${query}” on today's list. Log it as something you got done?`, { kind: 'choice', options: [{ label: 'Yes, log it', value: 'yes' }, { label: 'No', value: 'no' }] });
+  if (a !== 'yes') return [];
+  const id = uid('tk'); const t = today();
+  act(A.upsert, 'tasks', { id, title: cap(query), kind: 'todo', priority: 'low', due: t, subtasks: [], createdAt: clock() } satisfies Task);
+  act(A.toggleKey, `task:${id}@once`, true);
+  return [line(`✔️ Logged “${cap(query)}” as done`, () => act(A.remove, 'tasks', id))];
+}
+
+async function takeMeds(query?: string): Promise<ReceiptLine[]> {
+  const st = S(); const t = today();
+  if (!st.meds.some((m) => m.active)) return [line('💊 You have no medications set up yet. Add them in the bathroom cabinet and I can log doses.')];
+  let doses = agendaFor(st, t, t).filter((e) => e.src === 'med' && !e.done);
+  if (query && !/^(meds?|medication|medicine|pills?)$/i.test(query.replace(/^(my|the|all my)\s+/i, ''))) {
+    const ids = new Set(bestMatches(query, st.meds.filter((m) => m.active), (m) => m.name).map((m) => m.id));
+    doses = doses.filter((d) => ids.has(d.id));
+    if (!ids.size) return [line(`💊 I couldn't match “${query}” to one of your medications. Nothing logged.`)];
+  }
+  if (!doses.length) return [line('💊 All your doses for today are already logged.')];
+  const nowMin = toMin(hhmm(clock()));
+  // Log the earliest open dose per medication that's due by roughly now.
+  const due = doses.filter((d) => !d.time || toMin(d.time) <= nowMin + 90);
+  const pick = (due.length ? due : doses).filter((d, i, arr) => arr.findIndex((x) => x.id === d.id) === i);
+  if (!due.length || pick.length > 3) {
+    const a = await ask('Which doses did you take?', { kind: 'multi', options: doses.map((d) => ({ label: `${d.title}${d.time ? ` · ${fmtTime(d.time, st.settings.timeFormat)}` : ''}`, value: d.key })), doneLabel: 'Log them' });
+    if (!Array.isArray(a)) return [];
+    return a.map((k) => complete(k, doses.find((d) => d.key === k)?.title ?? 'dose'));
+  }
+  return pick.map((d) => complete(d.key, `${d.title}${d.time ? ` (${fmtTime(d.time, st.settings.timeFormat)} dose)` : ''}`));
+}
+
+// ── check-ins ───────────────────────────────────────────────
+const relWord = (d: DateKey) => { const t = today(); return d === t ? 'today' : d === addDays(t, 1) ? 'tomorrow' : new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); };
+const cap = (x: string) => (x ? x[0].toUpperCase() + x.slice(1) : x);
+const agendaCard = (title: string, entries: Entry[]): Card => ({ kind: 'agenda', title, entries: entries.map((e) => ({ key: e.key, title: e.title, time: e.time ? fmtTime(e.time, S().settings.timeFormat) : undefined, icon: e.icon, overdue: e.overdue, done: e.done })) });
+
+async function freeEntryLoop(prompt: string, doneLabel: string) {
+  for (;;) {
+    const a = await ask(prompt, { kind: 'text', placeholder: 'Type or dictate…', skipLabel: doneLabel });
+    if (a == null || /^(no|nope|nothing|that'?s it|thats it|done|all good|i'?m good)\.?$/i.test(String(a))) return;
+    await handleText(String(a));
+    prompt = 'Anything else?';
+  }
+}
+
+export async function startMorning() {
+  if (mode !== 'idle') cancel();
+  mode = 'morning'; emit();
+  const st = S(); const t = today(); const L = levelFor('morning');
+  const ag = agendaFor(st, t, t).filter((e) => !e.done);
+  say(`Good morning${name() ? `, ${name()}` : ''}! ☀️`);
+  if (ag.length) show(agendaCard(`Today: ${ag.length} thing${ag.length > 1 ? 's' : ''}`, ag));
+  else say('Nothing is scheduled for today yet.');
+
+  const deferred: string[] = [];
+  const overdue = ag.filter((e) => e.overdue && e.src === 'task');
+  if (overdue.length) {
+    const a = await ask(`${overdue.length} overdue task${overdue.length > 1 ? 's' : ''}. What should we do?`, { kind: 'choice', options: [{ label: 'Do them today', value: 'today' }, { label: 'Move to tomorrow', value: 'tmrw' }, { label: 'Pick for me', value: 'pick' }, { label: 'Leave them', value: 'leave' }] });
+    if (a === 'today') act((s: AppState) => { for (const e of overdue) { const x = s.tasks.find((y) => y.id === e.id); if (x) x.due = t; } });
+    else if (a === 'tmrw') { for (const e of overdue) act(A.deferEntry, e); deferred.push(...overdue.map((e) => e.key)); say(`Moved ${overdue.length} to tomorrow.`); }
+    else if (a === 'pick') {
+      const pick = await ask('Which ones are happening today? The rest move to tomorrow.', { kind: 'multi', options: overdue.map((e) => ({ label: e.title, value: e.key })), doneLabel: 'Save' });
+      const keep = new Set(Array.isArray(pick) ? pick : []);
+      act((s: AppState) => { for (const e of overdue) { const x = s.tasks.find((y) => y.id === e.id); if (x && keep.has(e.key)) x.due = t; } });
+      for (const e of overdue) if (!keep.has(e.key)) { act(A.deferEntry, e); deferred.push(e.key); }
+    }
+  }
+
+  await freeEntryLoop('What do you want to get done today? Add anything: tasks, appointments, errands. Tap “That’s it” when you’re done.', 'That’s it');
+
+  const todayList = agendaFor(S(), t, t).filter((e) => !e.done && e.src !== 'med');
+  let priorities: string[] = [];
+  if (todayList.length >= 2) {
+    const a = await ask(L >= 2 ? 'Which are your must-dos? Pick up to 3.' : 'What matters most today? Pick one.', L >= 2 ? { kind: 'multi', options: todayList.slice(0, 12).map((e) => ({ label: e.title, value: e.key, hint: e.time })), doneLabel: 'Set priorities' } : { kind: 'choice', options: todayList.slice(0, 8).map((e) => ({ label: e.title, value: e.key })) });
+    priorities = (Array.isArray(a) ? a : a ? [a] : []).slice(0, 3);
+  } else if (todayList.length === 1) priorities = [todayList[0].key];
+
+  let energy: number | undefined;
+  if (L >= 3) {
+    const a = await ask('Energy check: how much do you have today?', { kind: 'choice', options: ['1 🪫', '2', '3', '4', '5 ⚡'].map((x, i) => ({ label: x, value: String(i + 1) })) });
+    if (a) energy = Number(a);
+    if (energy && energy <= 2) say('Low-energy day noted. Focus on the must-dos; routines can use their low-energy versions.');
+  }
+
+  const prev = S().morning[t];
+  const plan: MorningPlan = { date: t, priorities, order: prev?.order ?? [], deferred: [...(prev?.deferred ?? []), ...deferred], energy, note: prev?.note, completedAt: clock() };
+  act(A.saveMorning, plan);
+  const top = priorities.map((k) => todayList.find((e) => e.key === k)?.title).filter(Boolean);
+  say(top.length ? `Plan saved ✨ Today's focus: ${top.join(', ')}. You've got this.` : 'Plan saved ✨ Have a good one.');
+  mode = 'idle'; emit(); drain();
+}
+
+export async function startNight() {
+  if (mode !== 'idle') cancel();
+  mode = 'night'; emit();
+  const st = S(); const t = today(); const L = levelFor('night');
+  say(`Hey${name() ? ` ${name()}` : ''}, let's close out the day 🌙`);
+
+  const open = agendaFor(st, t, t).filter((e) => !e.done && e.src !== 'bill' && e.src !== 'sub');
+  if (open.length) {
+    const a = await ask('Which of these did you get done?', { kind: 'multi', options: open.slice(0, 15).map((e) => ({ label: e.title, value: e.key, hint: e.overdue ? 'overdue' : e.time })), doneLabel: 'Save' });
+    const done = Array.isArray(a) ? a : [];
+    for (const k of done) act(A.toggleKey, k, true);
+    if (done.length) say(`Nice, ${done.length} ticked off.`);
+    const leftTasks = open.filter((e) => !done.includes(e.key) && e.src === 'task');
+    if (leftTasks.length) {
+      const b = await ask(`${leftTasks.length} task${leftTasks.length > 1 ? 's' : ''} still open. Move ${leftTasks.length > 1 ? 'them' : 'it'} to tomorrow?`, { kind: 'choice', options: [{ label: 'Yes, tomorrow', value: 'yes' }, { label: 'Let me pick', value: 'pick' }, { label: 'Leave as is', value: 'no' }] });
+      let move = b === 'yes' ? leftTasks : [];
+      if (b === 'pick') { const c = await ask('Which ones move to tomorrow?', { kind: 'multi', options: leftTasks.map((e) => ({ label: e.title, value: e.key })), doneLabel: 'Move' }); move = leftTasks.filter((e) => Array.isArray(c) && c.includes(e.key)); }
+      for (const e of move) act(A.deferEntry, e);
+      if (move.length) say(`Moved ${move.length} to tomorrow. Future you says thanks.`);
+    }
+  } else say('Everything on today’s list is done. 🎉');
+
+  // Only ask about trackers that are on and not already logged today.
+  const s2 = S();
+  if (trackerEnabled('water') && !(s2.water[t] > 0)) {
+    const u = s2.settings.waterUnit === 'glass' ? 'glasses' : s2.settings.waterUnit;
+    const a = await ask(`How much water today (${u})?`, { kind: 'number', placeholder: String(s2.settings.waterGoal), skipLabel: 'Skip' });
+    if (a != null && Number(a) > 0) act(A.addWater, t, Number(a));
+  }
+  if (trackerEnabled('food') && L >= 3 && !s2.food.some((f) => f.date === t)) {
+    const a = await ask('Want to note what you ate today? One line is fine.', { kind: 'text', placeholder: 'e.g. oatmeal, pasta, leftovers', skipLabel: 'Skip' });
+    if (typeof a === 'string' && a.trim()) act(A.upsert, 'food', { id: uid('fd'), date: t, meal: 'snack', text: cap(a.trim()) });
+  }
+  let mood: string | undefined;
+  if (L >= 2) {
+    const a = await ask('How did today feel?', { kind: 'choice', options: ['😞', '😕', '😐', '🙂', '😄'].map((x) => ({ label: x, value: x })) });
+    if (typeof a === 'string') mood = a;
+  }
+  if (trackerEnabled('journal') && !s2.journal[t]?.text) {
+    const a = await ask(L >= 3 ? 'Reflection time: what went well, what was hard, anything to remember?' : 'Anything you want to remember about today?', { kind: 'text', placeholder: 'A sentence or two…', skipLabel: 'Skip' });
+    if (typeof a === 'string' && a.trim()) act(A.saveJournal, t, a.trim());
+  }
+  if (trackerEnabled('colors') && !s2.colorOfDay[t]) {
+    const a = await ask('Pick a colour for today 🎨', { kind: 'choice', options: s2.dayColors.map((c) => ({ label: c.meaning, value: c.id, color: c.hex })) });
+    if (typeof a === 'string') act(A.setColorOfDay, t, a);
+  }
+  act(A.saveNight, { date: t, mood, completedAt: clock() });
+  const tomorrow = agendaFor(S(), addDays(t, 1), t).filter((e) => !e.done);
+  say(tomorrow.length ? `Saved. Tomorrow has ${tomorrow.length} thing${tomorrow.length > 1 ? 's' : ''} lined up${tomorrow[0]?.time ? `, starting ${fmtTime(tomorrow[0].time, S().settings.timeFormat)}` : ''}. Sleep well 💤` : 'Saved. Tomorrow is wide open. Sleep well 💤');
+  mode = 'idle'; emit();
+}
+
+export async function startDump() {
+  if (mode !== 'idle') cancel();
+  mode = 'dump'; emit();
+  say("Brain dump mode 🧠 Pour it all out: chores, errands, worries, purchases, plans. Send as many messages as you like and I'll sort each one into the right place. Anything I can't place goes to your to-do inbox.");
+  const before = S().tasks.length;
+  await freeEntryLoop('Go ahead…', 'That’s everything');
+  const added = S().tasks.length - before;
+  const a = await ask(added > 2 ? `That's ${added} new things on your plate. Want me to pick where to start?` : 'All sorted. Want help picking where to start?', { kind: 'choice', options: [{ label: 'Yes, pick for me', value: 'yes' }, { label: "I'm good", value: 'no' }] });
+  mode = 'idle'; emit(); drain();
+  if (a === 'yes') await pickTop3();
+}
+
+// ── accountability ──────────────────────────────────────────
+export function whatsLeft() {
+  const st = S(); const t = today();
+  const open = doable().filter((e) => e.date === t || e.overdue).filter((e) => e.src !== 'med' || !e.time || toMin(e.time) <= toMin(hhmm(clock())) + 120);
+  if (!open.length) return say('Nothing left for today. 🎉');
+  say(`${open.length} thing${open.length > 1 ? 's' : ''} left. Tap to finish, push to tomorrow, or break one down.`);
+  show({ kind: 'nudges', entries: open.slice(0, 15).map((e) => ({ key: e.key, title: e.title, icon: e.icon, overdue: e.overdue, taskId: e.src === 'task' ? e.id : undefined })) });
+  void st;
+}
+
+export function nudgeDone(key: string, title: string) { show({ kind: 'receipt', lines: [complete(key, title)] }); }
+export function nudgeTomorrow(key: string) {
+  const st = S(); const e = findEntry(st, key, today()) ?? doable().find((x) => x.key === key);
+  const task = e?.src === 'task' ? st.tasks.find((x) => x.id === e.id) : undefined;
+  if (!e || !task || (task.repeat && task.repeat.kind !== 'none')) return say('That one repeats, so I can only skip it from its tracker.');
+  const before = task.due;
+  act((s: AppState) => { const x = s.tasks.find((y) => y.id === task.id); if (x) x.due = addDays(today(), 1); });
+  show({ kind: 'receipt', lines: [line(`↪️ “${task.title}” moved to tomorrow`, () => act((s: AppState) => { const x = s.tasks.find((y) => y.id === task.id); if (x) x.due = before; }))] });
+}
+export function nudgeBreakdown(taskId: string) {
+  const task = S().tasks.find((x) => x.id === taskId); if (!task) return;
+  if (task.subtasks.length) return say(`“${task.title}” already has ${task.subtasks.length} steps. Open it in To-dos to tick them off.`);
+  const steps = breakdown(task.title).map((title) => ({ id: uid('st'), title, done: false }));
+  act((s: AppState) => { const x = s.tasks.find((y) => y.id === taskId); if (x) x.subtasks = steps; });
+  say(`Broke “${task.title}” into small steps. Start with just the first one:`);
+  show({ kind: 'receipt', lines: [line(steps.map((x, i) => `${i + 1}. ${x.title}`).join('\n'), () => act((s: AppState) => { const x = s.tasks.find((y) => y.id === taskId); if (x) x.subtasks = []; }))] });
+}
+
+/** Deterministic "where do I start": overdue, due today, soon, high priority. */
+export async function pickTop3() {
+  const st = S(); const t = today(); const nowMin = toMin(hhmm(clock()));
+  const items = doable().filter((e) => e.src !== 'med' && e.src !== 'routine');
+  if (!items.length) return say("There's nothing open right now. Breathe. 🌿");
+  const score = (e: Entry) => {
+    const task = e.src === 'task' ? st.tasks.find((x) => x.id === e.id) : undefined;
+    let s = 0;
+    if (e.overdue) s += 100;
+    if (e.date === t && task?.due === t) s += 60;
+    if (e.time) { const d = toMin(e.time) - nowMin; if (d >= -30 && d <= 180) s += 40; }
+    if (e.priority === 'high') s += 30; else if (e.priority === 'medium') s += 10;
+    if (task?.notes?.startsWith('From the assistant')) s -= 10;
+    if (task?.estMin && task.estMin <= 15) s += 5;
+    return s;
+  };
+  const top = [...items].sort((a, b) => score(b) - score(a)).slice(0, 3);
+  say(`Start here:\n${top.map((e, i) => `${i + 1}. ${e.title}${e.overdue ? ' (overdue)' : ''}`).join('\n')}\nJust the first one. The rest can wait.`);
+  const a = await ask('Make these today’s priorities?', { kind: 'choice', options: [{ label: 'Yes', value: 'yes' }, { label: 'No thanks', value: 'no' }] });
+  if (a === 'yes') {
+    const prev = S().morning[t];
+    act(A.saveMorning, { date: t, priorities: top.map((e) => e.key), order: prev?.order ?? [], deferred: prev?.deferred ?? [], energy: prev?.energy, note: prev?.note, completedAt: prev?.completedAt });
+    say('Done. They’re pinned on your planner.');
+  }
+}
+
+function help() {
+  say([
+    'Things you can say:',
+    '• “drank 2 glasses of water and spent $8 on lunch”',
+    '• “remind me to call the pharmacy tomorrow at 10”',
+    '• “dentist appointment tuesday at 2”',
+    '• “finished the essay”, “took my meds”, “watered the monstera”',
+    '• “buy eggs, milk and bread”',
+    '• “move laundry to saturday”, “journal: …”',
+    'Or tap a button below for check-ins, brain dump and what’s left.',
+  ].join('\n'));
+}
+
+// Re-exported for tests.
+export const _test = { apply, doable, handleText };
+export type { HHMM };

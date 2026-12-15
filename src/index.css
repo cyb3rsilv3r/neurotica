@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens (RGB triplets). Category colours come from the registry as --cat. */
+:root, .theme-cozy {
+  --bg: 246 236 224; --surface: 255 250 243; --surface-2: 243 231 216; --line: 231 213 192;
+  --ink: 69 49 42; --muted: 140 116 104; --shadow: 120 80 50;
+  --accent: 157 139 209; --accent-ink: 255 255 255;
+  --good: 94 140 80; --warn: 196 128 40; --bad: 200 82 82;
+}
+.theme-night {
+  --bg: 30 26 43; --surface: 42 37 61; --surface-2: 52 46 74; --line: 70 62 98;
+  --ink: 243 234 223; --muted: 176 165 196; --shadow: 0 0 0;
+  --accent: 185 167 255; --accent-ink: 30 26 43;
+  --good: 140 206 140; --warn: 236 186 110; --bad: 240 128 128;
+}
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-ink font-sans antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+h1, h2, h3, .font-display { font-family: Fredoka, Nunito, ui-rounded, system-ui, sans-serif; }
+.safe-top { padding-top: env(safe-area-inset-top); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+:focus-visible { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 14px; }
+input, select, textarea { @apply bg-surface text-ink rounded-2xl px-3.5 py-2.5 border-2 border-line outline-none w-full text-base; }
+input:focus, select:focus, textarea:focus { border-color: rgb(var(--accent)); }
+input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color'] { width: auto; }
+input[type='date'], input[type='time'], input[type='datetime-local'], input[type='month'] { min-height: 46px; }
+.theme-night input[type='date'], .theme-night input[type='time'], .theme-night input[type='month'] { color-scheme: dark; }
+.paper { background-image: radial-gradient(rgb(var(--line) / .5) 1px, transparent 1px); background-size: 18px 18px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Personalisation: reduce motion (also honours the OS setting) */
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
