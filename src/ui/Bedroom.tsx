@@ -12,6 +12,7 @@ import { Button, askConfirm, cx } from './kit';
 import { startFresh } from '../store/fresh';
 import { NowNextCard } from './NowNext';
 import { SettleCard } from './Settle';
+import { WeeklyNudge } from '../features/weekly';
 import { Settings } from 'lucide-react';
 
 const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -55,6 +56,7 @@ export function Bedroom() {
       </header>
       <NowNextCard s={s} now={now} />
       <SettleCard s={s} />
+      <WeeklyNudge s={s} />
       {s.settings.demoData && !hideDemo && (
         <div className="mx-4 mb-2 flex items-center gap-3 rounded-2xl border-2 border-accent/40 bg-surface px-3 py-2">
           <p className="flex-1 text-sm"><b>This is example data.</b> <span className="text-muted">Clear it to start with your own.</span></p>

@@ -35,6 +35,8 @@ export interface Entry {
   route: Route;
 }
 
+/** HH:MM minus travel time. */
+export const leaveBy = (t: string, min: number) => { const [h, m] = t.split(':').map(Number); const x = Math.max(0, h * 60 + m - min); return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 export const trackerOn = (s: AppState, id: string) => s.settings.enabledTrackers[id] !== false;
 const route = (cat: CategoryId, tracker: string, param?: string): Route => ({ view: 'tracker', cat, tracker, param });
 
@@ -77,7 +79,7 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
     const course = e.courseId ? s.courses.find((c) => c.id === e.courseId) : undefined;
     out.push({
       key, src: 'event', id: e.id, date, time: e.schedule.time, endTime: e.schedule.endTime, title: e.title,
-      detail: [e.location, course?.name].filter(Boolean).join(' · ') || undefined, cat: 'planning', tracker,
+      detail: [e.travelMin && e.schedule.time ? `leave by ${leaveBy(e.schedule.time, e.travelMin)}` : '', e.location, course?.name].filter(Boolean).join(' · ') || undefined, cat: 'planning', tracker,
       icon: EVENT_ICONS[e.kind], color: course?.color, blocksTime: e.blocksTime, done: isDone(s, key), alarm: e.alarm, route: route('planning', tracker, e.id),
     });
   }

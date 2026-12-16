@@ -88,6 +88,8 @@ export interface CalEvent {
   notes?: string;
   /** True = genuinely occupies time (you can't make plans). False = flexible. */
   blocksTime: boolean;
+  /** Minutes to get there. Gives a “leave by” time and a heads-up before it. */
+  travelMin?: number;
   courseId?: ID;
   alarm?: AlarmConfig;
   sectionId?: ID;
@@ -386,6 +388,8 @@ export interface AppState {
   finance: FinanceSettings;
   transactions: Transaction[];
   savingsGoals: SavingsGoal[];
+  /** Weekly reset, keyed by the week's first day. */
+  weeks: Record<string, { priorities: string[]; doneAt?: number }>;
   closet: ClothingItem[];
   closetSpots: StorageSpot[];
   outfits: Outfit[];

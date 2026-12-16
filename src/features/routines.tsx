@@ -1,8 +1,9 @@
 // Alarm Clock — routines & accountability trackers.
+import { leftovers, rollToTomorrow, backToInbox } from '../planner/model';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Star, Play, Pause, Square, Plus, CalendarArrowUp } from 'lucide-react';
-import type { DayColor, Habit, MorningPlan, Routine, RoutineStep } from '../core/types';
-import { act, useApp, useNow } from '../store/store';
+import type { AppState, DayColor, Habit, MorningPlan, Routine, RoutineStep } from '../core/types';
+import { act, toast, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
 import { agendaFor, findEntry, type Entry } from '../core/agenda';
 import { addDays, dateKey, daysInMonth, fmtDate, fmtDuration, fmtTime, MIN } from '../core/time';
@@ -77,6 +78,24 @@ export function MorningTracker() {
 const idx = (arr: string[], k: string) => { const i = arr.indexOf(k); return i < 0 ? 999 : i; };
 
 // ── Nightly check-in ────────────────────────────────────────
+/** Unfinished one-off tasks: roll them forward or put them back, so nothing silently piles up. */
+function Leftovers() {
+  const s = useApp(); const today = useToday();
+  const left = leftovers(s, today);
+  if (!left.length) return null;
+  const ids = left.map((t) => t.id);
+  return (
+    <Card className="mb-4">
+      <div className="font-bold">Didn’t get to {left.length === 1 ? 'this' : `these ${left.length}`}? That’s fine.</div>
+      <ul className="text-sm mt-1 space-y-0.5">{left.map((t) => <li key={t.id}>• {t.title}</li>)}</ul>
+      <div className="grid grid-cols-2 gap-2 mt-3">
+        <Button variant="primary" onClick={() => { act((st: AppState) => rollToTomorrow(st, ids, today)); toast(`Moved ${ids.length} to tomorrow`, 'good'); }}>Move to tomorrow</Button>
+        <Button onClick={() => { act((st: AppState) => backToInbox(st, ids)); toast('Back in your inbox', 'good'); }}>Back to inbox</Button>
+      </div>
+    </Card>
+  );
+}
+
 export function NightTracker() {
   const s = useApp();
   const today = useToday();
@@ -87,6 +106,7 @@ export function NightTracker() {
   return (
     <div>
       {n?.completedAt && <Card className="mb-4 !bg-good/10 !border-good/40"><b>Day closed ✓</b> <span className="text-muted text-sm">Sleep well.</span></Card>}
+      <Leftovers />
       <Section title={`What got done? · ${done}/${entries.length}`}>
         <Bar value={entries.length ? done / entries.length : 0} />
         <div className="mt-3"><EntryList entries={entries} empty={<Empty icon="🌙" title="Nothing was scheduled today" />} /></div>

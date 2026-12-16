@@ -28,6 +28,8 @@ export function NowNextCard({ s, now }: { s: AppState; now: number }) {
   const nowItem = cur ? { key: cur.key, title: cur.title, icon: cur.icon, color: cur.color, sub: `until ${fmtTime(cur.end!, tf)}`, ext: cur.kind === 'external' }
     : pick ? { key: pick.key, title: pick.title, icon: pick.icon, color: pick.color ?? 'rgb(var(--accent))', sub: pick.overdue ? 'overdue' : pick.time ? `since ${fmtTime(pick.time, tf)}` : 'today', ext: false } : null;
   const mins = next ? toMin(next.start!) - toMin(hhmm(now)) : 0;
+  const taskId = cur?.kind === 'task' ? cur.id : pick?.src === 'task' ? pick.id : undefined;
+  const step = taskId ? s.tasks.find((t) => t.id === taskId)?.subtasks?.find((x) => !x.done) : undefined;
   return (
     <div className="mx-4 mb-2 rounded-3xl border-2 border-line bg-surface px-3.5 py-2.5" aria-label="Now and next">
       {nowItem ? (
@@ -36,6 +38,7 @@ export function NowNextCard({ s, now }: { s: AppState; now: number }) {
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-bold uppercase tracking-wider text-accent">Now</div>
             <div className="font-bold truncate">{nowItem.icon} {nowItem.title} <span className="font-semibold text-muted text-sm">· {nowItem.sub}</span></div>
+            {step && <div className="text-sm truncate">↳ Next step: <b>{step.title}</b></div>}
           </div>
         </div>
       ) : (

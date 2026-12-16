@@ -225,6 +225,7 @@ function eventFields(courses: Course[], study: boolean): FieldSpec<CalEvent>[] {
     { key: 'schedule', label: 'When', type: 'schedule', withEnd: true, startLabel: 'Date' },
     ...(study || courses.length ? [{ key: 'courseId', label: 'Class', type: 'select', options: [{ value: '', label: 'None' }, ...courses.map((c) => ({ value: c.id, label: c.name }))] } as FieldSpec<CalEvent>] : []),
     { key: 'location', label: 'Where', type: 'text' },
+    { key: 'travelMin', label: 'Travel time', type: 'number', min: 0, max: 600, suffix: 'min', hint: 'You’ll get “leave in 10 minutes” and “time to leave” reminders.' },
     { key: 'blocksTime', label: 'Occupies my time', type: 'toggle', hint: 'On: you’re unavailable (shows as busy). Off: flexible, you could still make plans.' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
     { key: 'alarm', label: 'Alarm', type: 'alarm' },

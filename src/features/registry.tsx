@@ -1,5 +1,6 @@
 // Maps tracker ids to their components. Add a tracker: write the
 // component, add metadata to catalog.ts, then register it here.
+import { WeeklyTracker } from './weekly';
 import * as C from './closet';
 import { BriefingTracker } from './briefing';
 import { AllAreaSettingsTracker } from './areaSettings';
@@ -23,7 +24,7 @@ export const COMPONENTS: Record<string, ComponentType<TrackerProps>> = {
   morning: R.MorningTracker, night: R.NightTracker, routines: R.RoutinesTracker, habits: R.HabitsTracker, alarms: R.AlarmsTracker, journal: R.JournalTracker, colors: R.ColorsTracker, pixels: R.PixelsTracker, focus: R.FocusTracker,
   run: R.RoutineRunner,
   safe: W.SafeTracker, budget: W.BudgetTracker, transactions: W.TransactionsTracker, bills: W.BillsTracker, subscriptions: W.SubscriptionsTracker, upcoming: W.UpcomingTracker, shopping: W.ShoppingTracker, wishlist: W.WishlistTracker, overview: W.OverviewTracker,
-  meds: M.MedsTracker, water: M.WaterTracker, food: M.FoodTracker, workouts: M.WorkoutsTracker, skincare: M.SkincareTracker, products: B.ProductsTracker, skinphotos: B.SkinDiaryTracker, hygiene: B.HygieneTracker, savings: SavingsTracker, calendars: CalendarsTracker, areasettings: AllAreaSettingsTracker, briefing: BriefingTracker, ootd: C.OotdHistoryTracker, closet: C.ClosetTracker, closetadd: C.ClosetAddTracker, dress: C.DressingRoomTracker, outfits: C.OutfitsTracker, laundry: C.LaundryTracker, storage: C.StorageTracker,
+  meds: M.MedsTracker, water: M.WaterTracker, food: M.FoodTracker, workouts: M.WorkoutsTracker, skincare: M.SkincareTracker, products: B.ProductsTracker, skinphotos: B.SkinDiaryTracker, hygiene: B.HygieneTracker, savings: SavingsTracker, calendars: CalendarsTracker, areasettings: AllAreaSettingsTracker, briefing: BriefingTracker, weekly: WeeklyTracker, ootd: C.OotdHistoryTracker, closet: C.ClosetTracker, closetadd: C.ClosetAddTracker, dress: C.DressingRoomTracker, outfits: C.OutfitsTracker, laundry: C.LaundryTracker, storage: C.StorageTracker,
   plants: L.PlantsTracker, pets: PetsTracker, books: L.BooksTracker, movies: L.MoviesTracker,
   inbox: Ph.InboxTracker, reminders: Ph.RemindersTracker, alarmsettings: Ph.AlarmSettingsTracker, appearance: Ph.AppearanceTracker, trackers: Ph.TrackersTracker, general: Ph.GeneralTracker, account: AccountTracker, personalize: PersonalizeTracker,
 };

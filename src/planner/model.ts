@@ -232,3 +232,18 @@ export function rescheduleOverdue(item: Item, date: DateKey): Undo {
 export const SNAP_OPTIONS = [15, 30] as const;
 export const snap = (min: number, step: number) => Math.max(0, Math.min(24 * 60 - step, Math.round(min / step) * step));
 export type { Undo };
+
+// ── End of day ──────────────────────────────────────────────
+/** One-off tasks meant for today that didn't get done. */
+export function leftovers(s: AppState, day: DateKey): Task[] {
+  return s.tasks.filter((t) => !t.sample && !isRecurringTask(t) && !s.completions[taskKey(t, day)] && ((t.plan?.date === day) || (!t.plan && t.due === day)));
+}
+/** Move leftovers to tomorrow (same time if they had one). Deadlines are left alone. */
+export function rollToTomorrow(s: AppState, ids: string[], day: DateKey) {
+  const tmr = addDays(day, 1);
+  for (const t of s.tasks) if (ids.includes(t.id)) t.plan = { date: tmr, start: t.plan?.start, dur: t.plan?.dur ?? t.estMin ?? 30 };
+}
+/** Unschedule leftovers back into the Inbox. */
+export function backToInbox(s: AppState, ids: string[]) {
+  for (const t of s.tasks) if (ids.includes(t.id)) { delete t.plan; }
+}

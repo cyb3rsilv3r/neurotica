@@ -14,6 +14,8 @@ import { dragSource, useAutoScroll, useDrag, useDropTarget } from './dnd';
 import { InboxPanel } from './Inbox';
 import { FirstTip } from '../ui/Tip';
 import { useCalendarsVersion } from '../features/calendars';
+import { freeMinutes } from '../features/briefing';
+const fmtH = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`);
 import { toggleDone, undoToast } from './parts';
 
 // Pixels per minute. Day view: 96px an hour. Zoomed: 240px an hour, for planning to the minute.
@@ -37,6 +39,16 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
   const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
   useCalendarsVersion(); // re-render when outside calendars refresh
   const tl = timelineFor(s, day, today);
+  // Reality check: planned task time vs the free time actually left in the day.
+  const [realityOff, setRealityOff] = useState<string | null>(null);
+  const reality = (() => {
+    if (realityOff === day || day < today) return null;
+    const from = day === today ? toMin(hhmm(Date.now())) : toMin(s.settings.morningTime);
+    const tasks = tl.blocks.filter((b) => b.kind === 'task' && !b.done && toMin(b.end!) > from).reduce((n, b) => n + toMin(b.end!) - Math.max(from, toMin(b.start!)), 0)
+      + tl.unscheduled.filter((i) => i.kind === 'task' && !i.done).reduce((n, i) => n + (s.tasks.find((t) => t.id === i.id)?.estMin ?? 30), 0);
+    const free = freeMinutes(s, day, from) ;
+    return tasks > free + 15 ? { planned: tasks, free } : null;
+  })();
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
@@ -133,6 +145,10 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
             {([5, 15, 30] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={step === v} onClick={() => { setStep(v); save('sd.snap', String(v)); }} className={cx('rounded-full px-2 min-h-7 text-[11px] font-bold', step === v ? 'text-white' : 'text-muted')} style={step === v ? { background: accent } : undefined}>{v}m</button>)}
           </div>
         </div>
+        {reality && <div role="status" className="mt-1.5 mx-1 rounded-2xl border-2 border-warn/50 bg-warn/10 px-3 py-2 text-sm flex items-start gap-2">
+          <span className="flex-1"><b>Reality check:</b> about {fmtH(reality.planned)} of tasks{day === today ? ' left' : ''} for {fmtH(reality.free)} of free time. Move one or two to another day?</span>
+          <button type="button" onClick={() => setRealityOff(day)} aria-label="Dismiss" className="font-bold text-muted px-1">✕</button>
+        </div>}
         {details && (
           <div className="px-1 pt-1.5 text-xs text-muted flex flex-wrap gap-x-3 gap-y-1">
             <span><b className="text-ink">{tl.blocks.length}</b> blocks</span>

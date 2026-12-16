@@ -50,7 +50,7 @@ export function initialState(now = Date.now(), withSamples = false): AppState {
   const today = dateKey(now);
   const s: AppState = {
     version: STATE_VERSION, createdAt: now, clockOffsetMs: 0, settings: { ...DEFAULT_SETTINGS, enabledTrackers: {} },
-    tasks: [], plannerSections: DEFAULT_SECTIONS.map((x) => ({ ...x })), courses: [], events: [], routines: [], habits: [], pets: [], petCare: [], petVisits: [], savingsGoals: [], savingsTx: [], closet: [], closetSpots: [], outfits: [], ootdLog: [], stepProgress: {}, journal: {},
+    tasks: [], plannerSections: DEFAULT_SECTIONS.map((x) => ({ ...x })), courses: [], events: [], routines: [], habits: [], pets: [], petCare: [], petVisits: [], savingsGoals: [], savingsTx: [], weeks: {}, closet: [], closetSpots: [], outfits: [], ootdLog: [], stepProgress: {}, journal: {},
     dayColors: DEFAULT_COLORS.map(([hex, meaning]) => ({ id: uid('col'), hex, meaning })), colorOfDay: {}, morning: {}, night: {},
     focus: { active: null, history: [] },
     finance: { currency: 'USD', balance: 0, balanceUpdatedAt: now, expectedIncome: 0, buffer: 50 },

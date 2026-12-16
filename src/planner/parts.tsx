@@ -154,6 +154,7 @@ export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () =
           <Field label="Section"><SectionSelect value={sec.id} onChange={(v) => set({ sectionId: v === 'inbox' ? undefined : v })} /></Field>
           <Field label="Priority"><Segmented size="sm" value={d.priority} onChange={(v) => set({ priority: v })} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Med' }, { value: 'high', label: 'High' }]} /></Field>
         </div>
+        <BreakDown task={d} onChange={(subtasks) => set({ subtasks })} />
         <div className="rounded-2xl border-2 border-line p-3">
           <div className="text-sm font-bold mb-2">⚑ Deadline <span className="font-normal text-muted">(when it’s due)</span></div>
           <div className="grid grid-cols-2 gap-2">
@@ -193,4 +194,47 @@ export function SectionSelect({ value, onChange, events }: { value: string; onCh
   const s = useApp();
   const opts = sections(s).filter((x) => !['bills', 'shopping', 'wishlist'].includes(x.builtin ?? '') && (events || !['appointments', 'outings'].includes(x.builtin ?? '') || x.id === value));
   return <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Section">{opts.map((x) => <option key={x.id} value={x.id}>{x.icon} {x.name}</option>)}</select>;
+}
+
+// ── Break it down ───────────────────────────────────────────
+// Big tasks get a few small first steps. Suggestions come from simple keyword
+// templates (no AI); every step is editable, and the first open step shows up
+// in Now/Next.
+const TEMPLATES: [RegExp, string[]][] = [
+  [/report|essay|paper|assignment|write|thesis|article|post/i, ['Open the doc and write the title', 'Bullet-point outline', 'Find 2–3 sources', 'Draft the first section', 'Finish the draft', 'Read it through once and fix']],
+  [/clean|tidy|room|kitchen|bathroom|declutter/i, ['Put on music, set a 10-minute timer', 'Clear the surfaces', 'Dishes / laundry into place', 'Wipe down', 'Floor', 'Take the rubbish out']],
+  [/study|revise|exam|test|quiz|homework/i, ['Gather notes and materials', '25 minutes on the hardest topic', 'Short break', 'Practice questions', 'Write down what’s still unclear']],
+  [/email|message|reply|call|text/i, ['Open it and reread', 'Write a rough reply', 'Send it']],
+  [/apply|application|job|cv|resume|cover letter/i, ['Find the posting and save it', 'Update CV for this role', 'Draft the cover letter', 'Fill in the form', 'Submit and note the date']],
+  [/move|pack|trip|travel/i, ['Make a list of what’s needed', 'Get bags / boxes', 'Pack one category', 'Pack the rest', 'Final check']],
+];
+const GENERIC = ['Get everything you need in one place', 'Do just the first 10 minutes', 'Do the main part', 'Check it and finish up'];
+
+function BreakDown({ task, onChange }: { task: Task; onChange: (s: Task['subtasks']) => void }) {
+  const [open, setOpen] = useState(false); const [t, setT] = useState('');
+  const subs = task.subtasks ?? [];
+  const ideas = (TEMPLATES.find(([re]) => re.test(task.title))?.[1] ?? GENERIC).filter((x) => !subs.some((y) => y.title === x));
+  const add = (title: string) => onChange([...subs, { id: uid('st'), title, done: false }]);
+  return (
+    <div className="rounded-2xl border-2 border-line p-3">
+      <div className="flex items-center justify-between"><div className="text-sm font-bold">🪜 Steps {subs.length ? <span className="font-normal text-muted">({subs.filter((x) => x.done).length}/{subs.length})</span> : null}</div>
+        {!open && <button type="button" onClick={() => setOpen(true)} className="text-sm font-bold text-accent min-h-9">{subs.length ? 'Edit steps' : 'Break it down'}</button>}</div>
+      {subs.length > 0 && <ul className="mt-1 space-y-1">{subs.map((x) => (
+        <li key={x.id} className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={x.done} onChange={() => onChange(subs.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)))} aria-label={x.title} className="h-5 w-5" />
+          <span className={cx('flex-1', x.done && 'line-through text-muted')}>{x.title}</span>
+          {open && <button type="button" aria-label={`Remove ${x.title}`} onClick={() => onChange(subs.filter((y) => y.id !== x.id))} className="text-muted px-2">✕</button>}
+        </li>))}</ul>}
+      {open && (
+        <div className="mt-2">
+          {ideas.length > 0 && <div className="flex flex-wrap gap-1.5 mb-2">{ideas.map((x) => <button key={x} type="button" onClick={() => add(x)} className="rounded-full border-2 border-dashed border-line px-2.5 min-h-9 text-xs font-semibold">+ {x}</button>)}</div>}
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (t.trim()) { add(t.trim()); setT(''); } }}>
+            <input value={t} onChange={(e) => setT(e.target.value)} placeholder="Your own small step" aria-label="New step" className="flex-1" />
+            <Button type="submit" size="sm">Add</Button>
+          </form>
+          <button type="button" onClick={() => setOpen(false)} className="text-xs font-bold text-muted mt-1 min-h-8">Done</button>
+        </div>
+      )}
+    </div>
+  );
 }
