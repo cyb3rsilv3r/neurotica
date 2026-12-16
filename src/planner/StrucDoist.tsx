@@ -68,7 +68,7 @@ export function StrucDoist() {
   const planningTools = TRACKERS.filter((t) => t.cat === 'planning');
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-bg" style={{ ['--sd' as string]: panel.color }}>
+    <div className="fixed inset-0 flex flex-col bg-bg sd-paper" style={{ ['--sd' as string]: panel.color }}>
       <header className="shrink-0 flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 border-b-2" style={{ borderColor: panel.color + '55', background: panel.soft }}>
         <button type="button" onClick={() => act(A.home)} aria-label="Back to bedroom" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><ArrowLeft size={22} /></button>
         <div className="flex-1 min-w-0">
