@@ -35,7 +35,7 @@ export const SYNCED: { table: string; cursor: string }[] = [
   { table: 'reward_ledger', cursor: 'created_at' }, { table: 'habit_plants', cursor: 'updated_at' },
   { table: 'growth_events', cursor: 'updated_at' }, { table: 'harvests', cursor: 'created_at' },
   { table: 'fruit_ledger', cursor: 'created_at' }, { table: 'owned_items', cursor: 'acquired_at' },
-  { table: 'room_configs', cursor: 'updated_at' }, { table: 'strike_events', cursor: 'created_at' },
+  { table: 'room_configs', cursor: 'updated_at' }, { table: 'life_records', cursor: 'updated_at' }, { table: 'strike_events', cursor: 'created_at' },
 ];
 /** Rows from these tables are only ever written by server functions. */
 export const SERVER_ONLY = new Set(['completions', 'step_logs', 'reward_ledger', 'growth_events', 'harvests', 'fruit_ledger', 'owned_items', 'strike_events', 'occurrences']);
@@ -113,7 +113,7 @@ export class SyncEngine {
 
   private listen() {
     if (this.unsub || !this.remote?.subscribe) return;
-    this.unsub = this.remote.subscribe(['completions', 'reminders', 'reward_ledger', 'growth_events', 'tasks', 'routines', 'planner_sections'], (t, r) => this.store.applyRemote(t, [r]));
+    this.unsub = this.remote.subscribe(['completions', 'reminders', 'reward_ledger', 'growth_events', 'tasks', 'routines', 'planner_sections', 'life_records'], (t, r) => this.store.applyRemote(t, [r]));
   }
   stop() { this.unsub?.(); this.unsub = undefined; if (this.timer) clearTimeout(this.timer); }
 }

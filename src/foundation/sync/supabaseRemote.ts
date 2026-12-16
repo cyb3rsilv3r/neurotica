@@ -3,7 +3,7 @@ import type { Remote } from './engine';
 import { SYNCED, TransientError } from './engine';
 import type { Row } from './store';
 
-const CONFLICT: Record<string, string> = { profiles: 'user_id', user_preferences: 'user_id', module_preferences: 'user_id,module_id', field_preferences: 'user_id,module_id,kind,field_identifier', task_dependencies: 'task_id,depends_on_id', task_tags: 'task_id,tag_id', planner_sections: 'user_id,key' };
+const CONFLICT: Record<string, string> = { profiles: 'user_id', user_preferences: 'user_id', module_preferences: 'user_id,module_id', field_preferences: 'user_id,module_id,kind,field_identifier', task_dependencies: 'task_id,depends_on_id', task_tags: 'task_id,tag_id', planner_sections: 'user_id,key', life_records: 'user_id,collection,key' };
 
 function wrap(e: { message: string; code?: string } | null, status?: number) {
   if (!e) return;
