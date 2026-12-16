@@ -11,7 +11,7 @@ export interface CategoryMeta { id: CategoryId; title: string; object: string; e
 export const CATEGORIES: CategoryMeta[] = [
   { id: 'planning', title: 'Planner', object: 'Calendar', emoji: '🗓️', color: '#e8836b', blurb: 'Your days, deadlines and appointments.' },
   { id: 'laptop', title: 'Study', object: 'Laptop', emoji: '💻', color: '#6c8ebf', blurb: 'Homework, study sessions and focus.' },
-  { id: 'wallet', title: 'Money', object: 'Wallet', emoji: '👛', color: '#c9894f', blurb: 'Budget, bills, spending, savings and what’s safe to spend.' },
+  { id: 'wallet', title: 'Money', object: 'Safe', emoji: '🔐', color: '#c9894f', blurb: 'Budget, bills, spending, savings and what’s safe to spend.' },
   { id: 'shopping', title: 'Shopping', object: 'Shopping bag', emoji: '🛍️', color: '#d9a441', blurb: 'Shopping lists and wishlists.' },
   { id: 'bookshelf', title: 'Reading & watching', object: 'Bookshelf', emoji: '📚', color: '#9d8bd1', blurb: 'Books, films and shows.' },
   { id: 'plant', title: 'Plant care', object: 'Plant', emoji: '🪴', color: '#6f9e5b', blurb: 'Watering, care and plant profiles.' },

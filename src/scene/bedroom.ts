@@ -21,7 +21,7 @@ export const BEDROOM = {
   hotspots: [
     { cat: 'planning', label: 'Calendar', x: 225, y: 190, w: 255, h: 370, labelAt: 'top' },
     { cat: 'laptop', label: 'Laptop', x: 236, y: 570, w: 214, h: 140 },
-    { cat: 'wallet', label: 'Wallet', x: 462, y: 620, w: 152, h: 95 },
+    { cat: 'wallet', label: 'Safe', x: 452, y: 836, w: 172, h: 150 },
     { cat: 'shopping', label: 'Shopping bag', x: 662, y: 760, w: 160, h: 235 },
     { cat: 'bookshelf', label: 'Bookshelf', x: 836, y: 620, w: 212, h: 360 },
     { cat: 'plant', label: 'Plant', x: 1056, y: 420, w: 350, h: 630 },

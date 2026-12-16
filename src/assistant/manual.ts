@@ -21,7 +21,7 @@ const T = (_v: 'tracker', cat: CategoryId, tracker: string): Route => ({ view: '
 export const MANUAL: Topic[] = [
   // Getting around
   { id: 'room', section: 'Getting around', title: 'The bedroom', words: 'home room bedroom objects tap where find swipe',
-    body: 'Every object in the room opens one area: calendar for planning, wallet for money, mirror for beauty and hygiene, and so on. Swipe sideways to see the whole room. Numbers on objects mean something is waiting.' },
+    body: 'Every object in the room opens one area: calendar for planning, the safe for money, mirror for beauty and hygiene, and so on. Swipe sideways to see the whole room. Numbers on objects mean something is waiting.' },
   { id: 'home', section: 'Getting around', title: 'Getting back to the room', words: 'home house button back return bedroom lost',
     body: 'The little house in the top-right corner takes you straight back to the bedroom from anywhere. The back arrow goes one step back. Neither one loses what you were typing in an open form.' },
   { id: 'sections', section: 'Getting around', title: 'Icons inside an area', words: 'icons tabs more section switch tools',
@@ -58,7 +58,7 @@ export const MANUAL: Topic[] = [
     body: 'Most things have a Reminder or Alarm option when you edit them. When it rings you answer “Yes, I did it” or “No, I didn’t”, and it asks again later if you didn’t. Reminders currently need the app open; reminders while it’s closed are coming.' },
 
   // Money
-  { id: 'budget', section: 'Money', title: 'Budget and expenses', words: 'budget expense expenses spending spend money log category limit',
+  { id: 'budget', section: 'Money', title: 'Budget and expenses', words: 'safe wallet budget expense expenses spending spend money log category limit',
     body: 'Set weekly or monthly limits per category in Budget, then log money in and out in Expenses. Safe to spend shows what’s left after bills and a buffer.', go: { label: 'Open Budget', route: T('tracker', 'wallet', 'budget') } },
   { id: 'savings', section: 'Money', title: 'Savings and goals', words: 'savings save saving goal goals cash digital deposit withdraw transfer piggy',
     body: 'Savings keeps cash and digital money separately. Add, take out, or move money between them. Goals are a label on money you already saved, so putting money in a goal never counts it twice. Saving “from spending money” lowers safe-to-spend but isn’t spending.',
@@ -68,7 +68,7 @@ export const MANUAL: Topic[] = [
   { id: 'bills', section: 'Money', title: 'Bills and subscriptions', words: 'bill bills subscription subscriptions rent pay due trial',
     body: 'Add recurring bills and subscriptions with their due dates. They show on the day they’re due, and you can record partial payments.', go: { label: 'Open Bills', route: T('tracker', 'wallet', 'bills') } },
   { id: 'shopping', section: 'Money', title: 'Shopping list', words: 'shopping list groceries buy items',
-    body: 'One shared shopping list, reachable from the shopping bag and the wallet. Low products and pet supplies can be sent here with one tap.', go: { label: 'Open Shopping', route: T('tracker', 'shopping', 'shopping') } },
+    body: 'One shared shopping list, reachable from the shopping bag and the safe. Low products and pet supplies can be sent here with one tap.', go: { label: 'Open Shopping', route: T('tracker', 'shopping', 'shopping') } },
 
   // Beauty & health
   { id: 'products', section: 'Beauty & health', title: 'Skincare products', words: 'product products skincare inventory expiry expire low empty stock shelf',

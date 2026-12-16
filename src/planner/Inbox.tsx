@@ -91,7 +91,7 @@ function ShoppingSection({ sec, open, onToggle, compact }: { sec: PlannerSection
           <Button type="submit" size="sm" disabled={!name.trim()}><Plus size={16} /></Button>
         </form>
       )}
-      {!compact && <p className="text-[11px] text-muted px-1">Same list as Wallet → Shopping. Checking out there logs the spend.</p>}
+      {!compact && <p className="text-[11px] text-muted px-1">Same list as the safe and shopping bag. Checking out there logs the spend.</p>}
     </SectionBlock>
   );
 }
@@ -106,7 +106,7 @@ function WishSection({ sec, open, onToggle }: { sec: PlannerSection; open: boole
           <span className="flex-1 text-[15px]">{w.name}{w.price ? <span className="text-muted"> · ${w.price}</span> : null}</span>
           <button type="button" onClick={() => { act(A.wishToShopping, w.id); undoToast(`“${w.name}” added to shopping`, () => act((st: AppState) => { const l = st.shopping[0]; if (l) l.items = l.items.filter((x) => x.name !== w.name || x.checked); const x = st.wishlist.find((y) => y.id === w.id); if (x) x.bought = false; })); }} className="text-xs font-bold rounded-full px-2.5 min-h-8 border-2 flex items-center gap-1" style={{ borderColor: sec.color, color: sec.color }}><ShoppingCart size={13} /> To list</button>
         </div>
-      )) : <p className="text-sm text-muted px-2 py-1">Nothing on your wishlist. Add things in Wallet → Wishlist.</p>}
+      )) : <p className="text-sm text-muted px-2 py-1">Nothing on your wishlist. Add things in the shopping bag → Wishlist.</p>}
     </SectionBlock>
   );
 }

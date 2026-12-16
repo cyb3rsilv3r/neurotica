@@ -108,19 +108,24 @@
       <path d="M232 686h218l-14 16H246z" fill="#8c8198"/>
       <path d="M318 694h46" stroke="#5b3d33" stroke-width="3"/>
     </g>
-    <!-- WALLET -->
-    <g filter="url(#lift)">
-      <rect x="470" y="648" width="128" height="52" rx="12" fill="#9b5e3f"/>
-      <path d="M470 664h128" fill="none" stroke="#7d4a31" stroke-width="3"/>
-      <path d="M540 648v-6a10 10 0 0 1 10-10h40a10 10 0 0 1 10 10v28h-34a14 14 0 0 1 0-28" fill="#b9744f"/>
-      <circle cx="570" cy="656" r="6" fill="#e9c46a"/>
-      <path d="M484 690h48" stroke="#d9a07c" stroke-width="3" stroke-dasharray="6 6"/>
-    </g>
     <!-- chair tucked in -->
     <path d="M290 822c0-40 20-70 70-70s70 30 70 70" fill="#e8a5a5"/>
     <rect x="270" y="820" width="180" height="34" rx="14" fill="#e8a5a5"/>
     <path d="M290 854l-14 120M430 854l14 120" fill="none" stroke-width="8"/>
 
+    </g>
+    <!-- SAFE, tucked under the desk -->
+    <g filter="url(#lift)">
+      <rect x="458" y="842" width="160" height="136" rx="12" fill="#4a3b45"/>
+      <rect x="470" y="854" width="136" height="112" rx="8" fill="#5c4a56"/>
+      <path d="M470 858h136" stroke="#8a7480" stroke-width="2.5" opacity=".7"/>
+      <circle cx="526" cy="910" r="26" fill="#c9a96a"/>
+      <circle cx="526" cy="910" r="18" fill="#3b2f37"/>
+      <path d="M526 892v6M526 922v6M508 910h6M538 910h6" stroke="#c9a96a" stroke-width="3"/>
+      <circle cx="526" cy="910" r="4" fill="#c9a96a" stroke="none"/>
+      <path d="M574 890v40" stroke="#c9a96a" stroke-width="8"/>
+      <rect x="476" y="874" width="8" height="18" rx="3" fill="#8a7480"/><rect x="476" y="928" width="8" height="18" rx="3" fill="#8a7480"/>
+      <path d="M470 966l-4 14M606 966l4 14" stroke-width="6"/>
     </g>
     <!-- SHOPPING BAG -->
     <g filter="url(#lift)">
