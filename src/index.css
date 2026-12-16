@@ -9,6 +9,13 @@
   --accent: 157 139 209; --accent-ink: 255 255 255;
   --good: 94 140 80; --warn: 196 128 40; --bad: 200 82 82;
 }
+/* Dark academia: wine-black room, lighter cards, cream text, wine accent, sage for done, brass for warnings. */
+.theme-academia {
+  --bg: 29 18 22; --surface: 48 31 37; --surface-2: 61 40 47; --line: 86 58 66;
+  --ink: 243 233 218; --muted: 196 174 166; --shadow: 0 0 0;
+  --accent: 208 92 112; --accent-ink: 255 247 238;
+  --good: 120 182 140; --warn: 214 172 96; --bad: 236 116 116;
+}
 .theme-night {
   --bg: 30 26 43; --surface: 42 37 61; --surface-2: 52 46 74; --line: 70 62 98;
   --ink: 243 234 223; --muted: 176 165 196; --shadow: 0 0 0;
@@ -32,7 +39,8 @@ input, select, textarea { @apply bg-surface text-ink rounded-2xl px-3.5 py-2.5 b
 input:focus, select:focus, textarea:focus { border-color: rgb(var(--accent)); }
 input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color'] { width: auto; }
 input[type='date'], input[type='time'], input[type='datetime-local'], input[type='month'] { min-height: 46px; }
-.theme-night input[type='date'], .theme-night input[type='time'], .theme-night input[type='month'] { color-scheme: dark; }
+.theme-night input[type='date'], .theme-night input[type='time'], .theme-night input[type='month'],
+.theme-academia input[type='date'], .theme-academia input[type='time'], .theme-academia input[type='month'] { color-scheme: dark; }
 .paper { background-image: radial-gradient(rgb(var(--line) / .5) 1px, transparent 1px); background-size: 18px 18px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -86,3 +94,33 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
   .tl-burst, .tl-twinkle { display: none; }
   .tl-bubble { transition: none; }
 }
+
+/* ── Sparkles ────────────────────────────────────────────────
+   Tap burst (spawned by ui/sparkle.ts) and a slow twinkle on selected things. */
+.spark-layer { position: fixed; inset: 0; pointer-events: none; z-index: 200; overflow: hidden; }
+.tap-spark { position: absolute; width: var(--sz); height: var(--sz); margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2); color: #fff; filter: drop-shadow(0 0 3px rgb(255 255 255 / .9)) drop-shadow(0 0 6px rgb(220 228 248 / .7)); opacity: 0; animation: tap-spark .7s ease-out forwards; }
+@keyframes tap-spark {
+  0% { transform: translate(0, 0) scale(.3) rotate(0); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(80deg); opacity: 0; }
+}
+:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"]):not(.absolute):not(.fixed):not(.sticky) { position: relative; }
+:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::after,
+:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::before {
+  content: ''; position: absolute; width: 8px; height: 8px; pointer-events: none; z-index: 2;
+  background: #fff; filter: drop-shadow(0 0 3px rgb(255 255 255 / .9));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0C5.4 3.6 6.4 4.6 10 5 6.4 5.4 5.4 6.4 5 10 4.6 6.4 3.6 5.4 0 5 3.6 4.6 4.6 3.6 5 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 0C5.4 3.6 6.4 4.6 10 5 6.4 5.4 5.4 6.4 5 10 4.6 6.4 3.6 5.4 0 5 3.6 4.6 4.6 3.6 5 0Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0; animation: sel-twinkle 3.6s ease-in-out infinite;
+}
+:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::after { top: -3px; right: -2px; }
+:is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::before { bottom: -2px; left: -3px; width: 6px; height: 6px; animation-delay: 1.8s; }
+@keyframes sel-twinkle {
+  0%, 60%, 100% { opacity: 0; transform: scale(.4) rotate(0); }
+  72% { opacity: 1; transform: scale(1) rotate(45deg); }
+  84% { opacity: 0; transform: scale(.6) rotate(90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tap-spark, :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::after, :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::before { display: none; }
+}
+.reduce-motion .tap-spark, .reduce-motion :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::after, .reduce-motion :is([aria-pressed="true"], [aria-selected="true"], [aria-current="page"])::before { display: none; }

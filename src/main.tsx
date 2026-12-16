@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '@fontsource/nunito/400.css';
+import { installSparkles } from './ui/sparkle';
 import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/cormorant-garamond/latin-500.css';
@@ -22,3 +23,4 @@ init().finally(() => {
 if ('serviceWorker' in navigator && import.meta.env.PROD && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { /* sandboxed or unsupported */ }));
 }
+installSparkles();

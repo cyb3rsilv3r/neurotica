@@ -37,7 +37,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.className = `theme-${s.settings.theme}${prefs.reducedMotion ? ' reduce-motion' : ''}`;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.settings.theme === 'night' ? '#1e1a2b' : '#f6ece0');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.settings.theme === 'night' ? '#1e1a2b' : s.settings.theme === 'academia' ? '#1d1216' : '#f6ece0');
   }, [s.settings.theme, prefs.reducedMotion]);
 
   // Hardware/browser back goes up one level (tracker → category → bedroom).

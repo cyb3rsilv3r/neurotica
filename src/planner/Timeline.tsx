@@ -4,7 +4,7 @@
 // Drag a bubble to move it, drag its ends to resize, drag from the drawer to
 // schedule. Completed bubbles keep their colour and gain a silver glow.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronDown, PanelLeftOpen, PanelLeftClose, Lock, GripVertical } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, PanelLeftOpen, PanelLeftClose, Lock, GripVertical, ZoomIn, ZoomOut } from 'lucide-react';
 import { now as clock, useApp, useNow } from '../store/store';
 import { addDays, dateKey, fmtTime, fromMin, hhmm, relDay, startOfWeek, toMin, fmtDate } from '../core/time';
 import { CheckCircle, cx } from '../ui/kit';
@@ -15,7 +15,10 @@ import { InboxPanel } from './Inbox';
 import { FirstTip } from '../ui/Tip';
 import { toggleDone, undoToast } from './parts';
 
-const PPM = 1.6;                // pixels per minute (96px per hour): 60 min is exactly twice 30 min
+// Pixels per minute. Day view: 96px an hour. Zoomed: 240px an hour, for planning to the minute.
+// Same scale for the whole day either way, so 60 min is always twice 30 min.
+const PPM_DAY = 1.6, PPM_ZOOM = 4;
+let PPM = PPM_DAY;
 const DAY_MIN = 24 * 60;
 const BW = 30;                  // bubble width
 const NARROW = 330;             // below this the line moves left and labels go right
@@ -24,7 +27,9 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
   const s = useApp(); useNow(60_000);
   const today = dateKey(clock());
   const tf = s.settings.timeFormat;
-  const [step, setStep] = useState<15 | 30>(() => (Number(localStorage.getItem('sd.snap')) === 30 ? 30 : 15));
+  const [step, setStep] = useState<5 | 15 | 30>(() => { const v = Number(localStorage.getItem('sd.snap')); return v === 30 ? 30 : v === 5 ? 5 : 15; });
+  const [zoom, setZoom] = useState(() => localStorage.getItem('sd.zoom') === '1');
+  PPM = zoom ? PPM_ZOOM : PPM_DAY;
   const [drawer, setDrawer] = useState(() => { const v = localStorage.getItem('sd.drawer'); return v ? v === '1' : window.innerWidth >= 900; });
   const [width, setWidth] = useState(() => Number(localStorage.getItem('sd.drawerW')) || Math.round(Math.min(340, window.innerWidth * 0.42)));
   const [details, setDetails] = useState(false);
@@ -120,8 +125,10 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
             <span className="truncate">{relDay(day, today)}{relDay(day, today) !== fmtDate(day) ? ` · ${fmtDate(day)}` : ''}</span>
             <ChevronDown size={16} className={cx('shrink-0 text-muted transition', !details && '-rotate-90')} />
           </button>
+          <button type="button" aria-pressed={zoom} onClick={() => { const z = !zoom; const el = scroller.current; const mid = el ? (el.scrollTop + el.clientHeight / 2) / PPM : 0; setZoom(z); save('sd.zoom', z ? '1' : '0'); requestAnimationFrame(() => { if (el) el.scrollTop = mid * (z ? PPM_ZOOM : PPM_DAY) - el.clientHeight / 2; }); }}
+            aria-label={zoom ? 'Zoom out to the whole day' : 'Zoom in to plan minute by minute'} className="h-9 w-9 shrink-0 grid place-items-center rounded-full border-2 border-line text-muted">{zoom ? <ZoomOut size={16} /> : <ZoomIn size={16} />}</button>
           <div className="flex rounded-full border-2 border-line p-0.5" role="radiogroup" aria-label="Snap to">
-            {([15, 30] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={step === v} onClick={() => { setStep(v); save('sd.snap', String(v)); }} className={cx('rounded-full px-2 min-h-7 text-[11px] font-bold', step === v ? 'text-white' : 'text-muted')} style={step === v ? { background: accent } : undefined}>{v}m</button>)}
+            {([5, 15, 30] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={step === v} onClick={() => { setStep(v); save('sd.snap', String(v)); }} className={cx('rounded-full px-2 min-h-7 text-[11px] font-bold', step === v ? 'text-white' : 'text-muted')} style={step === v ? { background: accent } : undefined}>{v}m</button>)}
           </div>
         </div>
         {details && (
@@ -164,6 +171,12 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
               <div key={h} className="absolute pointer-events-none" style={{ top: h * 60 * PPM, left: 0, right: 0 }}>
                 <span className="absolute -top-2 text-[10px] font-semibold text-muted/60 tabular-nums text-right w-12" style={{ left: lineX - 60 }}>{h === 0 ? '' : fmtTime(fromMin(h * 60), tf).replace(':00', '')}</span>
                 <span className="absolute h-[5px] w-[5px] -top-[2px] rounded-full" style={{ left: lineX - 2.5, background: accent + '66' }} />
+              </div>
+            ))}
+            {zoom && Array.from({ length: 96 }, (_, q) => q % 4 !== 0 && (
+              <div key={`q${q}`} className="absolute pointer-events-none" style={{ top: q * 15 * PPM, left: lineX - 14, width: 28 }}>
+                <span className="block h-px w-full" style={{ background: accent + '40' }} />
+                {q % 2 === 0 && <span className="absolute text-[9px] font-semibold text-muted/60 tabular-nums" style={{ right: 32, top: -6 }}>:30</span>}
               </div>
             ))}
             {/* deadlines */}

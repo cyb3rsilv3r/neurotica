@@ -100,7 +100,7 @@ export function AppearanceTracker() {
   const s = useApp(); const st = s.settings;
   return (
     <Card>
-      <Field label="Theme"><Segmented value={st.theme} onChange={(theme) => set({ theme })} options={[{ value: 'cozy', label: '☀️ Cozy day' }, { value: 'night', label: '🌙 Cozy night' }]} /></Field>
+      <Field label="Theme"><Segmented value={st.theme} onChange={(theme) => set({ theme })} options={[{ value: 'academia', label: '🍷 Dark academia' }, { value: 'cozy', label: '☀️ Cozy day' }, { value: 'night', label: '🌙 Cozy night' }]} /></Field>
       <Toggle checked={st.showLabels} onChange={(v) => set({ showLabels: v })} label="Label objects in the bedroom" hint="Small name tags under the calendar, wallet, plant…" />
       <Toggle checked={st.showHotspots} onChange={(v) => set({ showHotspots: v })} label="Show hotspot outlines" hint="For lining up new artwork. Edit src/scene/bedroom.ts." />
       <p className="text-xs text-muted mt-2">The bedroom art is a placeholder. Custom artwork and more themes come later.</p>

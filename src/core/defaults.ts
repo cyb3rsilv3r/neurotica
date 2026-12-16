@@ -8,7 +8,7 @@ const every = (): Recurrence => ({ kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] }
 const sched = (start: string, time?: string, rec: Recurrence = every(), endTime?: string): Schedule => ({ start, time, endTime, rec });
 
 export const DEFAULT_SETTINGS: Settings = {
-  name: '', theme: 'cozy', timeFormat: '12h', weekStart: 1, showLabels: true, showHotspots: false, enabledTrackers: {},
+  name: '', theme: 'academia', timeFormat: '12h', weekStart: 1, showLabels: true, showHotspots: false, enabledTrackers: {},
   morningTime: '08:00', nightTime: '21:30', checkInAlarms: true, defaultRetryMin: 10,
   alarmSound: true, vibration: true, voice: false, browserNotifications: false,
   quietEnabled: false, quietStart: '23:00', quietEnd: '07:00', billRemindDays: 3,
@@ -134,6 +134,8 @@ export function migrate(raw: any): AppState {
   const base = initialState(Date.now(), false);
   const s = { ...base, ...raw, settings: { ...base.settings, ...(raw.settings || {}) }, finance: { ...base.finance, ...(raw.finance || {}) }, focus: { ...base.focus, ...(raw.focus || {}) } } as AppState;
   for (const a of DEFAULT_APPS) if (!s.apps.find((x) => x.id === a.id)) s.apps.push({ ...a });
+  // Dark academia became the house style: move people off the old default once.
+  if (!(s.settings as { academiaSeen?: boolean }).academiaSeen) { if (s.settings.theme === 'cozy') s.settings.theme = 'academia'; (s.settings as { academiaSeen?: boolean }).academiaSeen = true; }
   // Task ids become UUIDs (they sync to Postgres). Old ids are rewritten
   // everywhere they appear (completion keys, alarms, plans) in one pass.
   const legacy = [

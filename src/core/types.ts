@@ -299,7 +299,7 @@ export type Route =
 
 export interface Settings {
   name: string;
-  theme: 'cozy' | 'night';
+  theme: 'academia' | 'cozy' | 'night';
   timeFormat: '12h' | '24h';
   weekStart: 0 | 1;
   showLabels: boolean;
