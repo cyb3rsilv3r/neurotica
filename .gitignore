@@ -6,3 +6,6 @@ android
 .env.local
 supabase/.temp
 supabase/.branches
+
+# Public production config (publishable key only) is committed on purpose
+!.env.production
