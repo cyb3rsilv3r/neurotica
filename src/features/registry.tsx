@@ -8,6 +8,7 @@ import * as M from './mirror';
 import * as L from './plant';
 import * as Ph from './phone';
 import { AccountTracker } from './account';
+import { PetsTracker } from './pets';
 import { PersonalizeTracker } from '../personal/Settings';
 
 export type TrackerProps = { param?: string; openDev?: () => void };
@@ -17,6 +18,6 @@ export const COMPONENTS: Record<string, ComponentType<TrackerProps>> = {
   run: R.RoutineRunner,
   safe: W.SafeTracker, budget: W.BudgetTracker, transactions: W.TransactionsTracker, bills: W.BillsTracker, subscriptions: W.SubscriptionsTracker, upcoming: W.UpcomingTracker, shopping: W.ShoppingTracker, wishlist: W.WishlistTracker, overview: W.OverviewTracker,
   meds: M.MedsTracker, water: M.WaterTracker, food: M.FoodTracker, workouts: M.WorkoutsTracker, skincare: M.SkincareTracker, products: M.ProductsTracker, skinphotos: M.SkinPhotosTracker, ootd: M.OotdTracker,
-  plants: L.PlantsTracker, books: L.BooksTracker, movies: L.MoviesTracker,
+  plants: L.PlantsTracker, pets: PetsTracker, books: L.BooksTracker, movies: L.MoviesTracker,
   inbox: Ph.InboxTracker, reminders: Ph.RemindersTracker, alarmsettings: Ph.AlarmSettingsTracker, appearance: Ph.AppearanceTracker, trackers: Ph.TrackersTracker, general: Ph.GeneralTracker, account: AccountTracker, personalize: PersonalizeTracker,
 };

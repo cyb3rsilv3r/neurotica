@@ -10,7 +10,9 @@ import { occursOn } from './schedule';
 import { addDays, daysBetween } from './time';
 import { billPaidFor, plantDueDate } from './derive';
 
-export type Source = 'task' | 'event' | 'routine' | 'habit' | 'med' | 'workout' | 'bill' | 'sub' | 'plant';
+export const PET_CARE_ICON: Record<string, string> = { feed: '🥣', walk: '🦮', meds: '💊', litter: '🧹', groom: '🪮', play: '🎾', clean: '🫧', other: '🐾' };
+
+export type Source = 'task' | 'event' | 'routine' | 'habit' | 'med' | 'workout' | 'bill' | 'sub' | 'plant' | 'petcare' | 'petvisit';
 
 export interface Entry {
   key: string;
@@ -99,6 +101,23 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
     if (h.archived || !occursOn(h.schedule, date)) continue;
     const key = `habit:${h.id}@${date}`;
     out.push({ key, src: 'habit', id: h.id, date, time: h.schedule.time, title: h.name, cat: 'routines', tracker: 'habits', icon: h.icon, color: h.color, blocksTime: false, done: isDone(s, key), alarm: h.alarm, route: route('routines', 'habits') });
+  }
+
+  // Pet care jobs and vet/groomer visits
+  if (trackerOn(s, 'pets')) {
+    const pets = new Map((s.pets ?? []).filter((p) => !p.archived).map((p) => [p.id, p]));
+    for (const c of s.petCare ?? []) {
+      const pet = pets.get(c.petId);
+      if (!pet || !c.active || !occursOn(c.schedule, date)) continue;
+      const key = `petcare:${c.id}@${date}`;
+      out.push({ key, src: 'petcare', id: c.id, date, time: c.schedule.time, title: `${c.title} · ${pet.name}`, cat: 'plant', tracker: 'pets', icon: PET_CARE_ICON[c.kind] ?? pet.emoji, blocksTime: false, done: isDone(s, key), alarm: c.alarm, route: route('plant', 'pets', pet.id) });
+    }
+    for (const v of s.petVisits ?? []) {
+      const pet = pets.get(v.petId);
+      if (!pet || v.date !== date) continue;
+      const key = `petvisit:${v.id}@${date}`;
+      out.push({ key, src: 'petvisit', id: v.id, date, time: v.time, title: `${v.title} · ${pet.name}`, cat: 'plant', tracker: 'pets', icon: v.kind === 'vaccine' ? '💉' : v.kind === 'groomer' ? '✂️' : '🩺', blocksTime: !!v.time, done: isDone(s, key), alarm: v.time ? { enabled: true, retryMin: 15, time: v.time } : undefined, route: route('plant', 'pets', pet.id) });
+    }
   }
 
   // Medication doses

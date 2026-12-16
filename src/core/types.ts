@@ -216,6 +216,21 @@ export interface Plant {
   waterEveryDays: number; photoId?: ID; notes?: string; log: PlantLog[]; alarm?: AlarmConfig; createdOn: DateKey;
 }
 
+// ── Pets ────────────────────────────────────────────────────
+export type PetSpecies = 'dog' | 'cat' | 'bird' | 'fish' | 'rabbit' | 'reptile' | 'small' | 'other';
+export type PetCareKind = 'feed' | 'walk' | 'meds' | 'litter' | 'groom' | 'play' | 'clean' | 'other';
+export interface PetLog { id: ID; date: DateKey; time?: HHMM; kind: PetCareKind | 'note' | 'symptom'; note?: string }
+export interface PetSupply { id: ID; name: string; level: 'plenty' | 'low' | 'out' }
+export interface Pet {
+  id: ID; name: string; species: PetSpecies; emoji: string; breed?: string; birthday?: DateKey; photoId?: ID;
+  allergies?: string; vet?: string; vetPhone?: string; microchip?: string; notes?: string;
+  weights: { id: ID; date: DateKey; value: number; unit: 'kg' | 'lb' }[];
+  log: PetLog[]; supplies: PetSupply[]; archived?: boolean;
+}
+/** A recurring care job for one pet (feeding, walk, meds…). Shows on the calendar. */
+export interface PetCare { id: ID; petId: ID; title: string; kind: PetCareKind; schedule: Schedule; alarm?: AlarmConfig; active: boolean }
+export interface PetVisit { id: ID; petId: ID; title: string; kind: 'vet' | 'vaccine' | 'groomer' | 'other'; date: DateKey; time?: HHMM; notes?: string }
+
 export interface Book {
   id: ID; title: string; author?: string; status: 'want' | 'reading' | 'finished' | 'dnf'; list?: string;
   pages?: number; page?: number; rating?: number; notes?: string; startedOn?: DateKey; finishedOn?: DateKey;
@@ -303,6 +318,9 @@ export interface AppState {
   // routines
   routines: Routine[];
   habits: Habit[];
+  pets: Pet[];
+  petCare: PetCare[];
+  petVisits: PetVisit[];
   stepProgress: Record<string, ID[]>; // routine entry key → done step ids
   journal: Record<DateKey, { text: string; updatedAt: number }>;
   dayColors: DayColor[];

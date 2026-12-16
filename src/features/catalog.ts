@@ -60,6 +60,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'skinphotos', cat: 'mirror', title: 'Skin progress photos', icon: '🤳', blurb: 'See change over time' },
   { id: 'ootd', cat: 'mirror', title: 'Outfit of the day', icon: '👗', blurb: 'A photo diary', summary: (s, n) => (s.photos.some((p) => p.kind === 'ootd' && p.date === today(n)) ? 'Logged today ✓' : undefined) },
   // Plant
+  { id: 'pets', cat: 'plant', title: 'Pet care', icon: '🐾', blurb: 'Feeding, walks, vet visits, supplies', summary: (s, n) => { const t = today(n); const jobs = agendaFor(s, t, t).filter((e) => e.src === 'petcare' && !e.done).length; return !(s.pets ?? []).length ? 'Add your pet' : jobs ? `${jobs} job${jobs > 1 ? 's' : ''} left today` : 'All cared for today'; } },
   { id: 'plants', cat: 'plant', title: 'Plants', icon: '🪴', blurb: 'Profiles, watering, care log', summary: (s, n) => { const k = s.plants.filter((p) => plantDueDate(p) <= today(n)).length; return k ? `${k} need water` : 'Everyone’s happy'; } },
   { id: 'books', cat: 'plant', title: 'Books', icon: '📚', blurb: 'Lists, progress, ratings', summary: (s) => `${s.books.filter((b) => b.status === 'reading').length} reading` },
   { id: 'movies', cat: 'plant', title: 'Movies & shows', icon: '🎬', blurb: 'Watchlists and ratings', summary: (s) => `${s.movies.filter((m) => m.status === 'watchlist').length} on the list` },

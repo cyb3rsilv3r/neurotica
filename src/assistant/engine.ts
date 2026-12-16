@@ -16,7 +16,7 @@ import { agendaFor, findEntry, trackerOn, type Entry } from '../core/agenda';
 import { dateKey, addDays, hhmm, toMin, fromMin, fmtTime } from '../core/time';
 import { uid } from '../core/ids';
 import { money } from '../core/derive';
-import type { AppState, DateKey, HHMM, MorningPlan, Task } from '../core/types';
+import type { AppState, DateKey, HHMM, MorningPlan, PetCareKind, Task } from '../core/types';
 import { personalNow, TRACKER_MODULE, setModulePref } from '../personal';
 import { parseMessage, bestMatches, breakdown, takeTime, spendCategory, type Intent } from './parse';
 
@@ -176,6 +176,8 @@ const LABEL: Record<string, string> = { water: 'Hydration', transactions: 'Spend
 /** Write one intent. Returns receipt lines (with undo) or [] if skipped. */
 async function apply(it: Intent): Promise<ReceiptLine[]> {
   const t = today(); const st = S();
+  const petLines = petAction(it.text);
+  if (petLines) return petLines;
   // Duplicate guard for things that are easy to double-log.
   if (['water', 'expense', 'income', 'food', 'shop'].includes(it.k)) {
     const last = recent.get(sig(it));
@@ -331,6 +333,41 @@ async function apply(it: Intent): Promise<ReceiptLine[]> {
     }
     case 'inbox': return addInbox(it.body);
   }
+}
+
+// ── pets: "fed Luna", "walked the dog", "gave Max his meds" ──
+const PET_KIND: [RegExp, PetCareKind][] = [
+  [/\b(gave|give|given)\b.*\b(meds?|pills?|medicine|dose|tablets?|flea|heartworm|drops)\b|\bmeds?\b/i, 'meds'],
+  [/\b(fed|feed|fed up|breakfast|dinner|ate)\b/i, 'feed'],
+  [/\b(walked|walk|walkies)\b/i, 'walk'],
+  [/\b(litter|scooped|scoop)\b/i, 'litter'],
+  [/\b(brushed|groomed|bathed|bath|nails?)\b/i, 'groom'],
+  [/\b(played|play)\b/i, 'play'],
+  [/\b(cleaned|changed)\b.*\b(tank|cage|bowl|hutch|enclosure)\b/i, 'clean'],
+];
+const SPECIES_WORDS: [RegExp, string][] = [[/\b(dogs?|puppy|pup|doggo)\b/i, 'dog'], [/\b(cats?|kitty|kitten)\b/i, 'cat'], [/\b(fish)\b/i, 'fish'], [/\b(birds?)\b/i, 'bird'], [/\b(rabbits?|bunny|bunnies)\b/i, 'rabbit']];
+function petAction(text: string): ReceiptLine[] | null {
+  const st = S(); const pets = (st.pets ?? []).filter((p) => !p.archived);
+  if (!pets.length || !trackerEnabled('pets')) return null;
+  const kind = PET_KIND.find(([re]) => re.test(text))?.[1];
+  if (!kind) return null;
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let targets = pets.filter((p) => new RegExp(`\\b${esc(p.name)}\\b`, 'i').test(text));
+  if (!targets.length) for (const [re, sp] of SPECIES_WORDS) if (re.test(text)) targets.push(...pets.filter((p) => p.species === sp));
+  if (!targets.length && /\b(the pets|the animals|everyone|all of them)\b/i.test(text)) targets = pets;
+  if (!targets.length) return null;
+  const t = today(); const nowMin = toMin(hhmm(clock()));
+  const lines: ReceiptLine[] = [];
+  for (const pet of targets) {
+    const careIds = new Set((st.petCare ?? []).filter((c) => c.petId === pet.id && c.kind === kind).map((c) => c.id));
+    const open = agendaFor(S(), t, t).filter((e) => e.src === 'petcare' && careIds.has(e.id) && !e.done)
+      .sort((a, b) => Math.abs(toMin(a.time ?? '12:00') - nowMin) - Math.abs(toMin(b.time ?? '12:00') - nowMin));
+    if (open[0]) { lines.push(complete(open[0].key, open[0].title)); continue; }
+    const logId = uid('pl');
+    act((s: AppState) => { const p = s.pets.find((x) => x.id === pet.id); if (p) p.log.push({ id: logId, date: t, time: hhmm(clock()), kind }); });
+    lines.push(line(`🐾 Logged ${kind === 'feed' ? 'a feed' : kind === 'meds' ? 'meds' : `a ${kind}`} for ${pet.name}`, () => act((s: AppState) => { const p = s.pets.find((x) => x.id === pet.id); if (p) p.log = p.log.filter((l) => l.id !== logId); })));
+  }
+  return lines;
 }
 
 function addInbox(text: string): ReceiptLine[] {
