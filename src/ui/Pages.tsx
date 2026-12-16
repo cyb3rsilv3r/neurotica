@@ -1,4 +1,4 @@
-import { usePersonal, TRACKER_MODULE } from '../personal';
+import { usePersonal, TRACKER_MODULE, setModulePref, MODULES } from '../personal';
 // Category page and tracker page frames.
 import { ChevronLeft, Home } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -6,7 +6,7 @@ import { act, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
 import { TRACKERS, catMeta, trackerMeta } from '../features/catalog';
 import { COMPONENTS } from '../features/registry';
-import { Card, Empty } from './kit';
+import { Button, Card, Empty } from './kit';
 
 function TopBar({ title, color, onBack, backLabel }: { title: string; color: string; onBack: () => void; backLabel: string }) {
   return (
@@ -20,12 +20,19 @@ function TopBar({ title, color, onBack, backLabel }: { title: string; color: str
   );
 }
 
-export function CategoryPage({ cat }: { cat: CategoryId }) {
-  const s = useApp(); const now = useNow(30_000);
-  const P = usePersonal();
-  const meta = catMeta(cat);
+function useVisibleTrackers(cat: CategoryId) {
+  const s = useApp(); const P = usePersonal();
   // A tracker shows when its module is on (and the old per-tracker switch allows it).
-  const trackers = TRACKERS.filter((t) => t.cat === cat && (t.required || (s.settings.enabledTrackers[t.id] !== false && (TRACKER_MODULE[t.id] == null || P.enabled(TRACKER_MODULE[t.id]!)))));
+  return TRACKERS.filter((t) => t.cat === cat && (t.required || (s.settings.enabledTrackers[t.id] !== false && (TRACKER_MODULE[t.id] == null || P.enabled(TRACKER_MODULE[t.id]!)))));
+}
+/** Objects that hold a single tracker open it straight away: one tap, no menu. */
+function useSoloTracker(cat: CategoryId) { const v = useVisibleTrackers(cat); return v.length === 1 ? v[0].id : null; }
+
+export function CategoryPage({ cat, openDev }: { cat: CategoryId; openDev: () => void }) {
+  const s = useApp(); const now = useNow(30_000);
+  const meta = catMeta(cat);
+  const trackers = useVisibleTrackers(cat);
+  if (trackers.length === 1) return <TrackerPage cat={cat} tracker={trackers[0].id} openDev={openDev} />;
   return (
     <div className="min-h-full">
       <TopBar title="" color={meta.color} onBack={() => act(A.home)} backLabel="Bedroom" />
@@ -45,20 +52,25 @@ export function CategoryPage({ cat }: { cat: CategoryId }) {
             </Card>
           ))}
         </div>
-        {!trackers.length && <Empty icon="🙈" title="All trackers here are hidden" body="Turn modules on in Phone → How neurotic are we?" />}
+        {!trackers.length && <SwitchedOff cat={cat} />}
       </div>
     </div>
   );
 }
 
-export function TrackerPage({ cat, tracker, param, openDev }: { cat: CategoryId; tracker: string; param?: string; openDev: () => void }) {
+/** A tracker always lives under the object that owns it, even if an old link named another room. */
+export const homeOf = (tracker: string, fallback: CategoryId): CategoryId => trackerMeta(tracker)?.cat ?? fallback;
+
+export function TrackerPage({ cat: linked, tracker, param, openDev }: { cat: CategoryId; tracker: string; param?: string; openDev: () => void }) {
+  const cat = homeOf(tracker, linked);
   const meta = catMeta(cat);
   const t = trackerMeta(tracker);
+  const solo = useSoloTracker(cat) === tracker;
   const C = COMPONENTS[tracker];
   const title = tracker === 'run' ? 'Routine' : t?.title ?? 'Tracker';
   return (
     <div className="min-h-full">
-      <TopBar title={title} color={meta.color} onBack={() => act(A.openCategory, cat)} backLabel={meta.object} />
+      <TopBar title={solo ? meta.title : title} color={meta.color} onBack={() => (solo ? act(A.home) : act(A.openCategory, cat))} backLabel={solo ? 'Bedroom' : meta.object} />
       <div className="mx-auto max-w-2xl px-4 pt-4 pb-24">
         {C ? <C key={`${tracker}:${param ?? ''}`} param={param} openDev={openDev} /> : <Empty icon="🤔" title="Not found" />}
       </div>
@@ -66,3 +78,18 @@ export function TrackerPage({ cat, tracker, param, openDev }: { cat: CategoryId;
   );
 }
 
+
+/** A room whose modules are all off: one tap turns them back on. Nothing was deleted. */
+function SwitchedOff({ cat }: { cat: CategoryId }) {
+  const meta = catMeta(cat);
+  const mods = [...new Set(TRACKERS.filter((t) => t.cat === cat).map((t) => TRACKER_MODULE[t.id]).filter((m): m is string => !!m))];
+  const names = mods.map((m) => MODULES.find((x) => x.id === m)?.name ?? m);
+  return (
+    <Card className="mt-5 text-center">
+      <div className="text-4xl" aria-hidden>{meta.emoji}</div>
+      <h2 className="text-2xl mt-1">{meta.title} is switched off</h2>
+      <p className="text-sm text-muted mt-1">Turn it on to start using it here. You can switch it off again any time; nothing gets deleted.</p>
+      {mods.length > 0 && <Button variant="primary" className="mt-3" onClick={() => mods.forEach((m) => setModulePref(m, { enabled: true }))}>Turn on {names.join(' & ')}</Button>}
+    </Card>
+  );
+}

@@ -110,13 +110,13 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
       const pet = pets.get(c.petId);
       if (!pet || !c.active || !occursOn(c.schedule, date)) continue;
       const key = `petcare:${c.id}@${date}`;
-      out.push({ key, src: 'petcare', id: c.id, date, time: c.schedule.time, title: `${c.title} · ${pet.name}`, cat: 'plant', tracker: 'pets', icon: PET_CARE_ICON[c.kind] ?? pet.emoji, blocksTime: false, done: isDone(s, key), alarm: c.alarm, route: route('plant', 'pets', pet.id) });
+      out.push({ key, src: 'petcare', id: c.id, date, time: c.schedule.time, title: `${c.title} · ${pet.name}`, cat: 'pets', tracker: 'pets', icon: PET_CARE_ICON[c.kind] ?? pet.emoji, blocksTime: false, done: isDone(s, key), alarm: c.alarm, route: route('pets', 'pets', pet.id) });
     }
     for (const v of s.petVisits ?? []) {
       const pet = pets.get(v.petId);
       if (!pet || v.date !== date) continue;
       const key = `petvisit:${v.id}@${date}`;
-      out.push({ key, src: 'petvisit', id: v.id, date, time: v.time, title: `${v.title} · ${pet.name}`, cat: 'plant', tracker: 'pets', icon: v.kind === 'vaccine' ? '💉' : v.kind === 'groomer' ? '✂️' : '🩺', blocksTime: !!v.time, done: isDone(s, key), alarm: v.time ? { enabled: true, retryMin: 15, time: v.time } : undefined, route: route('plant', 'pets', pet.id) });
+      out.push({ key, src: 'petvisit', id: v.id, date, time: v.time, title: `${v.title} · ${pet.name}`, cat: 'pets', tracker: 'pets', icon: v.kind === 'vaccine' ? '💉' : v.kind === 'groomer' ? '✂️' : '🩺', blocksTime: !!v.time, done: isDone(s, key), alarm: v.time ? { enabled: true, retryMin: 15, time: v.time } : undefined, route: route('pets', 'pets', pet.id) });
     }
   }
 
@@ -125,7 +125,7 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
     if (!m.active || !occursOn(m.schedule, date)) continue;
     for (const time of m.times) {
       const key = `med:${m.id}#${time}@${date}`;
-      out.push({ key, src: 'med', id: m.id, date, time, title: m.name, detail: m.dosage || undefined, cat: 'mirror', tracker: 'meds', icon: '💊', blocksTime: false, done: isDone(s, key), alarm: m.alarm ? { ...m.alarm, time } : undefined, route: route('mirror', 'meds') });
+      out.push({ key, src: 'med', id: m.id, date, time, title: m.name, detail: m.dosage || undefined, cat: 'pillbox', tracker: 'meds', icon: '💊', blocksTime: false, done: isDone(s, key), alarm: m.alarm ? { ...m.alarm, time } : undefined, route: route('pillbox', 'meds') });
     }
   }
 
@@ -133,7 +133,7 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
   if (trackerOn(s, 'workouts')) for (const w of s.workouts) {
     if (!w.active || !occursOn(w.schedule, date)) continue;
     const key = `workout:${w.id}@${date}`;
-    out.push({ key, src: 'workout', id: w.id, date, time: w.schedule.time, title: w.name, cat: 'mirror', tracker: 'workouts', icon: '🏃', blocksTime: false, done: isDone(s, key), alarm: w.alarm, route: route('mirror', 'workouts') });
+    out.push({ key, src: 'workout', id: w.id, date, time: w.schedule.time, title: w.name, cat: 'fitness', tracker: 'workouts', icon: '🏃', blocksTime: false, done: isDone(s, key), alarm: w.alarm, route: route('fitness', 'workouts') });
   }
 
   // Bills (due dates; done = fully paid). Unpaid past bills carry to today.

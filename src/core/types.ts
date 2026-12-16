@@ -35,7 +35,7 @@ export interface AlarmConfig {
   retryMin: number; // "No, I didn't" → ring again after this many minutes
 }
 
-export type CategoryId = 'planning' | 'routines' | 'wallet' | 'mirror' | 'plant' | 'phone';
+export type CategoryId = 'planning' | 'laptop' | 'routines' | 'wallet' | 'shopping' | 'mirror' | 'wardrobe' | 'pillbox' | 'water' | 'fitness' | 'bookshelf' | 'plant' | 'pets' | 'phone';
 
 // ── Planning ────────────────────────────────────────────────
 export type Priority = 'low' | 'medium' | 'high';

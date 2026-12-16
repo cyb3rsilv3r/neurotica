@@ -2,7 +2,7 @@
 // fixed bottom bar. All three panels read the same records, so any
 // change shows everywhere at once.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Inbox as InboxIcon, CalendarDays, AlignStartVertical, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Inbox as InboxIcon, CalendarDays, AlignStartVertical, MoreHorizontal, Home } from 'lucide-react';
 import { act, now as clock, useApp } from '../store/store';
 import type { AppState } from '../core/types';
 import * as A from '../core/actions';
@@ -76,6 +76,7 @@ export function StrucDoist() {
         </div>
         <SyncBadge />
         <button type="button" onClick={() => setTools(true)} aria-label="More planning tools" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><MoreHorizontal size={22} /></button>
+        <button type="button" onClick={() => act(A.home)} aria-label="Home: bedroom" className="h-11 w-11 grid place-items-center rounded-full text-muted hover:bg-surface2"><Home size={21} /></button>
       </header>
 
       <main className="relative flex-1 min-h-0 overflow-hidden touch-pan-y" onPointerDown={onPointerDown}>

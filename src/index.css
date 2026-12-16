@@ -17,7 +17,12 @@
 }
 html, body, #root { height: 100%; }
 body { @apply bg-bg text-ink font-sans antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
-h1, h2, h3, .font-display { font-family: Fredoka, Nunito, ui-rounded, system-ui, sans-serif; }
+/* Editorial serif for headings, greetings and branding. Cormorant runs small,
+   so display text gets a size bump and tighter letter-spacing; body text stays Nunito. */
+h1, h2, h3, .font-display { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 700; letter-spacing: -0.005em; }
+.font-display { font-size: 1.14em; line-height: 1.15; }
+h1 { line-height: 1.08; }
+.serif-italic { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; }
 .safe-top { padding-top: env(safe-area-inset-top); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .no-scrollbar::-webkit-scrollbar { display: none; }

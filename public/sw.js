@@ -4,8 +4,21 @@
 //  • Hashed build assets: cache first (their names change every build).
 // It does NOT run reminder logic; browsers do not guarantee background
 // execution. Reminder escalation runs only while the app is open.
-const CACHE = 'neurotica-v3';
-self.addEventListener('install', (e) => { self.skipWaiting(); });
+const CACHE = 'neurotica-v4';
+// Save the app shell on install, so it works offline right after the first visit.
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(async (c) => {
+    try {
+      const res = await fetch('./index.html', { cache: 'no-store' });
+      if (!res.ok) return;
+      const html = await res.clone().text();
+      await c.put('./index.html', res);
+      const urls = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css|woff2?|png|svg|webmanifest))"/g)].map((m) => new URL(m[1], self.location.href).href);
+      await Promise.all(urls.map((u) => c.add(u).catch(() => {})));
+    } catch { /* offline during install: cached on next visit */ }
+  }));
+});
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });

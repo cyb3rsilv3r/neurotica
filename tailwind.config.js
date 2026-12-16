@@ -10,7 +10,7 @@ export default {
       },
       fontFamily: {
         sans: ['Nunito', 'ui-rounded', 'system-ui', 'sans-serif'],
-        display: ['Fredoka', 'Nunito', 'ui-rounded', 'system-ui', 'sans-serif'],
+        display: ['"Cormorant Garamond"', 'Georgia', 'serif'],
       },
       borderRadius: { '4xl': '2rem' },
       boxShadow: { cozy: '0 2px 0 rgb(var(--line)), 0 8px 24px -12px rgb(var(--shadow) / .35)' },

@@ -4,7 +4,8 @@ import { act, toast, useApp } from './store/store';
 import * as A from './core/actions';
 import type { Route } from './core/types';
 import { Bedroom } from './ui/Bedroom';
-import { CategoryPage, TrackerPage } from './ui/Pages';
+import { CategoryPage, TrackerPage, homeOf } from './ui/Pages';
+import { TRACKERS } from './features/catalog';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
 import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
 import { useLocal } from './foundation';
@@ -16,7 +17,10 @@ import { StrucDoist } from './planner/StrucDoist';
 
 setPhotoErrorHandler((t) => toast(t, 'bad'));
 
-const parent = (r: Route): Route | null => (r.view === 'tracker' ? { view: 'category', cat: r.cat } : r.view === 'category' ? { view: 'home' } : null);
+const parent = (r: Route): Route | null => {
+  if (r.view === 'tracker') { const cat = homeOf(r.tracker, r.cat); return TRACKERS.filter((t) => t.cat === cat).length === 1 ? { view: 'home' } : { view: 'category', cat }; }
+  return r.view === 'category' ? { view: 'home' } : null;
+};
 
 export default function App() {
   const s = useApp();
@@ -47,7 +51,7 @@ export default function App() {
   return (
     <div className="h-full">
       {r.view === 'home' && <div className="h-[100dvh]"><Bedroom /></div>}
-      {r.view === 'category' && (r.cat === 'planning' ? <StrucDoist /> : <CategoryPage cat={r.cat} />)}
+      {r.view === 'category' && (r.cat === 'planning' ? <StrucDoist /> : <CategoryPage cat={r.cat} openDev={() => setDev(true)} />)}
       {r.view === 'tracker' && <TrackerPage cat={r.cat} tracker={r.tracker} param={r.param} openDev={() => setDev(true)} />}
       {s.settings.devPanel && r.view === 'home' && <button onClick={() => setDev(true)} aria-label="Open test panel" className="fixed z-40 right-3 bottom-3 h-11 w-11 rounded-full bg-surface border-2 border-line grid place-items-center text-muted shadow-cozy mb-[env(safe-area-inset-bottom)]"><Wrench size={18} /></button>}
       {store.ready && !prefs.onboardingCompleted && <Onboarding />}

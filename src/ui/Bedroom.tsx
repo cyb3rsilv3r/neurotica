@@ -3,11 +3,14 @@ import { useEffect, useRef } from 'react';
 import { act, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
 import { BEDROOM } from '../scene/bedroom';
-import { catMeta } from '../features/catalog';
+import { catMeta, TRACKERS } from '../features/catalog';
+import { usePersonal, TRACKER_MODULE } from '../personal';
 import { agendaFor } from '../core/agenda';
 import { ringing } from '../core/engine';
 import { dateKey, fmtDate, fmtTime } from '../core/time';
 import { cx } from './kit';
+
+const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 export function Bedroom() {
   const s = useApp();
@@ -24,14 +27,19 @@ export function Bedroom() {
     planning: open,
     routines: ringing(s, now).length,
     phone: s.inbox.filter((i) => !i.read).length,
+    pillbox: agendaFor(s, today, today).filter((e) => e.src === 'med' && !e.done && (!e.time || e.time <= fmtHHMM(now))).length,
+    pets: agendaFor(s, today, today).filter((e) => e.src === 'petcare' && !e.done && (!e.time || e.time <= fmtHHMM(now))).length,
   };
+  const P = usePersonal();
+  const roomOn = (cat: string) => TRACKERS.some((t) => t.cat === cat && (t.required || TRACKER_MODULE[t.id] == null || P.enabled(TRACKER_MODULE[t.id]!)));
   const greet = new Date(now).getHours() < 12 ? 'Good morning' : new Date(now).getHours() < 18 ? 'Good afternoon' : 'Good evening';
   return (
     <div className="h-full flex flex-col">
       <header className="safe-top px-4 pt-3 pb-2 flex items-end justify-between">
         <div>
+          <p className="serif-italic text-base text-accent leading-none">Neurotica</p>
+          <h1 className="text-[2rem] mt-1"><span className="serif-italic font-semibold">{greet}</span>{s.settings.name ? `, ${s.settings.name}` : ''}</h1>
           <p className="text-sm text-muted font-semibold">{fmtDate(today, { weekday: 'long', month: 'long', day: 'numeric' })} · {fmtTime(now, s.settings.timeFormat)}</p>
-          <h1 className="text-2xl font-semibold">{greet}{s.settings.name ? `, ${s.settings.name}` : ''}</h1>
         </div>
         <span className="text-xs text-muted font-semibold md:hidden" aria-hidden>swipe →</span>
       </header>
@@ -40,13 +48,13 @@ export function Bedroom() {
           <img src={BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
           {BEDROOM.hotspots.map((h) => {
             const meta = catMeta(h.cat);
-            const n = badges[h.cat] ?? 0;
+            const n = roomOn(h.cat) ? badges[h.cat] ?? 0 : 0;
             return (
               <button key={h.cat} onClick={() => act(A.openCategory, h.cat)} aria-label={`${h.label}: ${meta.title}${n ? `, ${n} waiting` : ''}`}
                 className={cx('absolute rounded-3xl transition focus-visible:bg-white/20 active:bg-white/25', s.settings.showHotspots && 'outline outline-2 outline-dashed outline-[#e8836b] bg-[#e8836b]/10')}
                 style={{ left: `${(h.x / BEDROOM.width) * 100}%`, top: `${(h.y / BEDROOM.height) * 100}%`, width: `${(h.w / BEDROOM.width) * 100}%`, height: `${(h.h / BEDROOM.height) * 100}%` }}>
                 {n > 0 && <span className="absolute -top-1 -right-1 min-w-6 h-6 px-1.5 rounded-full text-white text-xs font-bold grid place-items-center shadow" style={{ background: h.cat === 'routines' ? 'rgb(var(--bad))' : meta.color }}>{n}</span>}
-                {s.settings.showLabels && <span className="absolute left-1/2 -translate-x-1/2 -bottom-7 whitespace-nowrap rounded-full bg-surface/90 border-2 border-line px-2.5 py-0.5 text-xs font-bold text-ink shadow-sm">{h.label}</span>}
+                {s.settings.showLabels && <span className={cx('absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-surface/90 border-2 border-line px-2.5 py-0.5 text-xs font-bold text-ink shadow-sm', h.labelAt === 'top' ? '-top-7' : '-bottom-7')}>{h.label}</span>}
               </button>
             );
           })}

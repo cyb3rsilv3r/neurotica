@@ -9,20 +9,29 @@
 // ─────────────────────────────────────────────────────────────
 import type { CategoryId } from '../core/types';
 
-export interface Hotspot { cat: CategoryId; label: string; x: number; y: number; w: number; h: number }
+export interface Hotspot { cat: CategoryId; label: string; x: number; y: number; w: number; h: number; /** Where the name tag sits when labels are on. */ labelAt?: 'top' | 'bottom' }
 
 export const BEDROOM = {
   image: './art/bedroom.svg',
-  width: 2300,
+  width: 3300,
   height: 1300,
   /** Where the room starts scrolled to on a phone (0–1 of the scrollable width). */
   initialScroll: 0,
+  // Left to right, roughly in the order you'd reach for them.
   hotspots: [
-    { cat: 'planning', label: 'Calendar', x: 225, y: 190, w: 255, h: 370 },
-    { cat: 'wallet', label: 'Wallet', x: 405, y: 620, w: 160, h: 100 },
-    { cat: 'plant', label: 'Plant', x: 950, y: 420, w: 330, h: 630 },
-    { cat: 'routines', label: 'Alarm clock', x: 1186, y: 672, w: 150, h: 140 },
-    { cat: 'phone', label: 'Phone', x: 1580, y: 815, w: 135, h: 105 },
-    { cat: 'mirror', label: 'Mirror', x: 1890, y: 395, w: 380, h: 520 },
+    { cat: 'planning', label: 'Calendar', x: 225, y: 190, w: 255, h: 370, labelAt: 'top' },
+    { cat: 'laptop', label: 'Laptop', x: 236, y: 570, w: 214, h: 140 },
+    { cat: 'wallet', label: 'Wallet', x: 462, y: 620, w: 152, h: 95 },
+    { cat: 'shopping', label: 'Shopping bag', x: 662, y: 760, w: 160, h: 235 },
+    { cat: 'bookshelf', label: 'Bookshelf', x: 836, y: 620, w: 212, h: 360 },
+    { cat: 'plant', label: 'Plant', x: 1056, y: 420, w: 350, h: 630 },
+    { cat: 'routines', label: 'Alarm clock', x: 1424, y: 670, w: 136, h: 145 },
+    { cat: 'water', label: 'Water bottle', x: 1562, y: 600, w: 92, h: 205, labelAt: 'top' },
+    { cat: 'pillbox', label: 'Pillbox', x: 1436, y: 900, w: 210, h: 120 },
+    { cat: 'phone', label: 'Phone', x: 1926, y: 812, w: 124, h: 112 },
+    { cat: 'pets', label: 'Pet bed', x: 1756, y: 1108, w: 300, h: 140 },
+    { cat: 'fitness', label: 'Dumbbell', x: 2270, y: 670, w: 290, h: 390 },
+    { cat: 'wardrobe', label: 'Wardrobe', x: 2560, y: 240, w: 300, h: 780 },
+    { cat: 'mirror', label: 'Mirror', x: 2900, y: 395, w: 380, h: 640 },
   ] as Hotspot[],
 };

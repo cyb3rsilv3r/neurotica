@@ -8,12 +8,20 @@ import { ringing } from '../core/engine';
 
 export interface CategoryMeta { id: CategoryId; title: string; object: string; emoji: string; color: string; blurb: string }
 export const CATEGORIES: CategoryMeta[] = [
-  { id: 'planning', title: 'Planning', object: 'Wall Calendar', emoji: '🗓️', color: '#e8836b', blurb: 'Your days, deadlines and free time.' },
-  { id: 'routines', title: 'Routines & Accountability', object: 'Alarm Clock', emoji: '⏰', color: '#9d8bd1', blurb: 'Check-ins, routines, habits and alarms.' },
-  { id: 'wallet', title: 'Finances & Shopping', object: 'Wallet', emoji: '👛', color: '#c9894f', blurb: 'Money in, money out, and what’s safe to spend.' },
-  { id: 'mirror', title: 'Health & Self-Care', object: 'Mirror', emoji: '🪞', color: '#d98aa6', blurb: 'Meds, water, food, movement and skin.' },
-  { id: 'plant', title: 'Lifestyle', object: 'Plant', emoji: '🪴', color: '#6f9e5b', blurb: 'Plants, books and movies.' },
-  { id: 'phone', title: 'Settings & Notifications', object: 'Phone', emoji: '📱', color: '#6c8ebf', blurb: 'Inbox, alarms, appearance and setup.' },
+  { id: 'planning', title: 'Planner', object: 'Calendar', emoji: '🗓️', color: '#e8836b', blurb: 'Your days, deadlines and appointments.' },
+  { id: 'laptop', title: 'Study', object: 'Laptop', emoji: '💻', color: '#6c8ebf', blurb: 'Homework, study sessions and focus.' },
+  { id: 'wallet', title: 'Money', object: 'Wallet', emoji: '👛', color: '#c9894f', blurb: 'Budget, bills, spending and what’s safe to spend.' },
+  { id: 'shopping', title: 'Shopping', object: 'Shopping bag', emoji: '🛍️', color: '#d9a441', blurb: 'Shopping lists and wishlists.' },
+  { id: 'bookshelf', title: 'Reading & watching', object: 'Bookshelf', emoji: '📚', color: '#9d8bd1', blurb: 'Books, films and shows.' },
+  { id: 'plant', title: 'Plant care', object: 'Plant', emoji: '🪴', color: '#6f9e5b', blurb: 'Watering, care and plant profiles.' },
+  { id: 'routines', title: 'Routines & habits', object: 'Alarm clock', emoji: '⏰', color: '#9d8bd1', blurb: 'Morning and night, routines, habits and alarms.' },
+  { id: 'water', title: 'Water & food', object: 'Water bottle', emoji: '💧', color: '#5aa2c2', blurb: 'Hydration and what you ate.' },
+  { id: 'pillbox', title: 'Medication', object: 'Pillbox', emoji: '💊', color: '#d98aa6', blurb: 'Schedules, reminders and your log.' },
+  { id: 'phone', title: 'Phone', object: 'Phone', emoji: '📱', color: '#6c8ebf', blurb: 'Social plans, notifications and settings.' },
+  { id: 'pets', title: 'Pet care', object: 'Pet bed', emoji: '🐾', color: '#9d8bd1', blurb: 'Feeding, walks, vet visits and supplies.' },
+  { id: 'fitness', title: 'Fitness', object: 'Dumbbell', emoji: '🏋️', color: '#7fae6b', blurb: 'Workouts and movement.' },
+  { id: 'wardrobe', title: 'Wardrobe', object: 'Wardrobe', emoji: '👗', color: '#c98f63', blurb: 'Outfits and what you own.' },
+  { id: 'mirror', title: 'Skin & beauty', object: 'Mirror', emoji: '🪞', color: '#d98aa6', blurb: 'Skincare routines, products and progress photos.' },
 ];
 export const catMeta = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)!;
 
@@ -26,9 +34,9 @@ export const TRACKERS: TrackerMeta[] = [
   // Planning
   { id: 'calendar', cat: 'planning', title: 'Calendar', icon: '🗓️', blurb: 'Day, week and month', summary: (s, n) => `${agendaFor(s, today(n), today(n)).filter((e) => !e.done).length} things left today` },
   { id: 'todos', cat: 'planning', title: 'To-do list', icon: '✅', blurb: 'Priorities and deadlines', summary: (s) => `${s.tasks.filter((t) => t.kind === 'todo' && !s.completions[`task:${t.id}@once`]).length} open` },
-  { id: 'homework', cat: 'planning', title: 'Homework', icon: '📚', blurb: 'Assignments by class', summary: (s, n) => { const k = s.tasks.filter((t) => t.kind === 'homework' && t.due && t.due <= addDays(today(n), 7) && !s.completions[`task:${t.id}@once`]).length; return `${k} due this week`; } },
-  { id: 'study', cat: 'planning', title: 'Study planner', icon: '📖', blurb: 'Plan work time', summary: (s, n) => `${s.events.filter((e) => e.kind === 'study' && e.schedule.start >= today(n)).length} sessions ahead` },
-  { id: 'availability', cat: 'planning', title: 'Social availability', icon: '🥂', blurb: 'When you’re actually free' },
+  { id: 'homework', cat: 'laptop', title: 'Homework', icon: '📚', blurb: 'Assignments by class', summary: (s, n) => { const k = s.tasks.filter((t) => t.kind === 'homework' && t.due && t.due <= addDays(today(n), 7) && !s.completions[`task:${t.id}@once`]).length; return `${k} due this week`; } },
+  { id: 'study', cat: 'laptop', title: 'Study planner', icon: '📖', blurb: 'Plan work time', summary: (s, n) => `${s.events.filter((e) => e.kind === 'study' && e.schedule.start >= today(n)).length} sessions ahead` },
+  { id: 'availability', cat: 'phone', title: 'Social availability', icon: '🥂', blurb: 'When you’re actually free' },
   { id: 'events', cat: 'planning', title: 'Appointments & events', icon: '🩺', blurb: 'Things with a time and place', summary: (s, n) => `${s.events.filter((e) => e.kind !== 'study' && e.schedule.start >= today(n)).length} upcoming` },
   // Routines
   { id: 'morning', cat: 'routines', title: 'Morning check-in', icon: '🌤️', blurb: 'Plan and prioritise today', summary: (s, n) => (s.morning[today(n)]?.completedAt ? 'Done today ✓' : 'Not yet today') },
@@ -39,7 +47,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'journal', cat: 'routines', title: 'Daily journal', icon: '📓', blurb: 'A few lines a day', summary: (s, n) => (s.journal[today(n)] ? 'Written today ✓' : `${Object.keys(s.journal).length} entries`) },
   { id: 'colors', cat: 'routines', title: 'Colour of the day', icon: '🎨', blurb: 'Your colours, your meanings' },
   { id: 'pixels', cat: 'routines', title: 'Year in pixels', icon: '🟪', blurb: 'Your year at a glance', summary: (s, n) => `${Object.keys(s.colorOfDay).filter((d) => d.startsWith(today(n).slice(0, 4))).length} days coloured` },
-  { id: 'focus', cat: 'routines', title: 'Focus timer', icon: '⏳', blurb: 'Gentle check-ins while you work', summary: (s) => (s.focus.active ? 'Session running' : undefined) },
+  { id: 'focus', cat: 'laptop', title: 'Focus timer', icon: '⏳', blurb: 'Gentle check-ins while you work', summary: (s) => (s.focus.active ? 'Session running' : undefined) },
   // Wallet
   { id: 'safe', cat: 'wallet', title: 'Safe to spend', icon: '🛟', blurb: 'After bills and buffer', summary: (s, n) => money(safeToSpend(s, today(n)).safe, s.finance.currency) },
   { id: 'budget', cat: 'wallet', title: 'Budget', icon: '🧮', blurb: 'Weekly and monthly limits' },
@@ -47,23 +55,23 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'bills', cat: 'wallet', title: 'Bills', icon: '🧾', blurb: 'Recurring and partial payments', summary: (s, n) => { const c = commitments(s, today(n), addDays(today(n), 7)).filter((x) => x.kind === 'bill'); return c.length ? `${c.length} due within a week` : 'Nothing due this week'; } },
   { id: 'subscriptions', cat: 'wallet', title: 'Subscriptions & trials', icon: '🔁', blurb: 'Renewals and trial ends', summary: (s) => `${s.subscriptions.filter((x) => x.active).length} tracked` },
   { id: 'upcoming', cat: 'wallet', title: 'Upcoming payments', icon: '📬', blurb: 'Everything due soon' },
-  { id: 'shopping', cat: 'wallet', title: 'Shopping lists', icon: '🛒', blurb: 'Quantities, prices, totals', summary: (s) => `${s.shopping.reduce((a, l) => a + l.items.length, 0)} items` },
-  { id: 'wishlist', cat: 'wallet', title: 'Wishlist', icon: '🎁', blurb: 'Things you’re saving for' },
+  { id: 'shopping', cat: 'shopping', title: 'Shopping lists', icon: '🛒', blurb: 'Quantities, prices, totals', summary: (s) => `${s.shopping.reduce((a, l) => a + l.items.length, 0)} items` },
+  { id: 'wishlist', cat: 'shopping', title: 'Wishlist', icon: '🎁', blurb: 'Things you’re saving for' },
   { id: 'overview', cat: 'wallet', title: 'Spending overview', icon: '📊', blurb: 'Where it all went' },
   // Mirror
-  { id: 'meds', cat: 'mirror', title: 'Medication', icon: '💊', blurb: 'Schedules, reminders, log', summary: (s, n) => countToday(s, n, (e) => e.src === 'med') },
-  { id: 'water', cat: 'mirror', title: 'Water', icon: '💧', blurb: 'Glasses today', summary: (s, n) => `${s.water[today(n)] ?? 0} / ${s.settings.waterGoal} ${s.settings.waterUnit === 'glass' ? 'glasses' : s.settings.waterUnit}` },
-  { id: 'food', cat: 'mirror', title: 'Food diary', icon: '🍽️', blurb: 'What you actually ate', summary: (s, n) => `${s.food.filter((f) => f.date === today(n)).length} logged today` },
-  { id: 'workouts', cat: 'mirror', title: 'Workouts', icon: '🏃', blurb: 'Did you move? Yes/no', summary: (s, n) => countToday(s, n, (e) => e.src === 'workout') },
+  { id: 'meds', cat: 'pillbox', title: 'Medication', icon: '💊', blurb: 'Schedules, reminders, log', summary: (s, n) => countToday(s, n, (e) => e.src === 'med') },
+  { id: 'water', cat: 'water', title: 'Water', icon: '💧', blurb: 'Glasses today', summary: (s, n) => `${s.water[today(n)] ?? 0} / ${s.settings.waterGoal} ${s.settings.waterUnit === 'glass' ? 'glasses' : s.settings.waterUnit}` },
+  { id: 'food', cat: 'water', title: 'Food diary', icon: '🍽️', blurb: 'What you actually ate', summary: (s, n) => `${s.food.filter((f) => f.date === today(n)).length} logged today` },
+  { id: 'workouts', cat: 'fitness', title: 'Workouts', icon: '🏃', blurb: 'Did you move? Yes/no', summary: (s, n) => countToday(s, n, (e) => e.src === 'workout') },
   { id: 'skincare', cat: 'mirror', title: 'Skincare routines', icon: '🧴', blurb: 'Morning and evening', summary: (s, n) => countToday(s, n, (e) => e.src === 'routine' && e.cat === 'mirror') },
   { id: 'products', cat: 'mirror', title: 'Skincare products', icon: '🫙', blurb: 'What you use and when it expires' },
   { id: 'skinphotos', cat: 'mirror', title: 'Skin progress photos', icon: '🤳', blurb: 'See change over time' },
-  { id: 'ootd', cat: 'mirror', title: 'Outfit of the day', icon: '👗', blurb: 'A photo diary', summary: (s, n) => (s.photos.some((p) => p.kind === 'ootd' && p.date === today(n)) ? 'Logged today ✓' : undefined) },
+  { id: 'ootd', cat: 'wardrobe', title: 'Outfit of the day', icon: '👗', blurb: 'A photo diary', summary: (s, n) => (s.photos.some((p) => p.kind === 'ootd' && p.date === today(n)) ? 'Logged today ✓' : undefined) },
   // Plant
-  { id: 'pets', cat: 'plant', title: 'Pet care', icon: '🐾', blurb: 'Feeding, walks, vet visits, supplies', summary: (s, n) => { const t = today(n); const jobs = agendaFor(s, t, t).filter((e) => e.src === 'petcare' && !e.done).length; return !(s.pets ?? []).length ? 'Add your pet' : jobs ? `${jobs} job${jobs > 1 ? 's' : ''} left today` : 'All cared for today'; } },
+  { id: 'pets', cat: 'pets', title: 'Pet care', icon: '🐾', blurb: 'Feeding, walks, vet visits, supplies', summary: (s, n) => { const t = today(n); const jobs = agendaFor(s, t, t).filter((e) => e.src === 'petcare' && !e.done).length; return !(s.pets ?? []).length ? 'Add your pet' : jobs ? `${jobs} job${jobs > 1 ? 's' : ''} left today` : 'All cared for today'; } },
   { id: 'plants', cat: 'plant', title: 'Plants', icon: '🪴', blurb: 'Profiles, watering, care log', summary: (s, n) => { const k = s.plants.filter((p) => plantDueDate(p) <= today(n)).length; return k ? `${k} need water` : 'Everyone’s happy'; } },
-  { id: 'books', cat: 'plant', title: 'Books', icon: '📚', blurb: 'Lists, progress, ratings', summary: (s) => `${s.books.filter((b) => b.status === 'reading').length} reading` },
-  { id: 'movies', cat: 'plant', title: 'Movies & shows', icon: '🎬', blurb: 'Watchlists and ratings', summary: (s) => `${s.movies.filter((m) => m.status === 'watchlist').length} on the list` },
+  { id: 'books', cat: 'bookshelf', title: 'Books', icon: '📚', blurb: 'Lists, progress, ratings', summary: (s) => `${s.books.filter((b) => b.status === 'reading').length} reading` },
+  { id: 'movies', cat: 'bookshelf', title: 'Movies & shows', icon: '🎬', blurb: 'Watchlists and ratings', summary: (s) => `${s.movies.filter((m) => m.status === 'watchlist').length} on the list` },
   // Phone
   { id: 'personalize', cat: 'phone', title: 'How neurotic are we? ♡', icon: '🎚️', blurb: 'Detail level, modules, simplicity mode', required: true },
   { id: 'account', cat: 'phone', title: 'Account, sync & build status', icon: '☁️', blurb: 'Sign in, sync, what’s built', required: true },
