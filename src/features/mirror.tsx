@@ -78,7 +78,7 @@ export function WaterTracker() {
         <div className="mt-3"><Bar value={v / st.waterGoal} color="#7aa6c2" /></div>
         <div className="flex justify-center gap-3 mt-4">
           <Button size="lg" aria-label="Remove one" onClick={() => act(A.addWater, date, -st.waterStep)} disabled={!v}><Minus /></Button>
-          <Button size="lg" variant="primary" onClick={() => act(A.addWater, date, st.waterStep)}><Plus /> {st.waterStep} {st.waterUnit === 'glass' ? (st.waterStep === 1 ? 'glass' : 'glasses') : st.waterUnit}</Button>
+          <Button size="lg" variant="primary" data-tour="water-add" onClick={() => act(A.addWater, date, st.waterStep)}><Plus /> {st.waterStep} {st.waterUnit === 'glass' ? (st.waterStep === 1 ? 'glass' : 'glasses') : st.waterUnit}</Button>
         </div>
         {v >= st.waterGoal && <p className="mt-3 font-bold text-good">Goal reached 🎉</p>}
       </Card>

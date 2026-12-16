@@ -10,6 +10,7 @@ import { ringing } from '../core/engine';
 import { dateKey, fmtDate, fmtTime } from '../core/time';
 import { Button, askConfirm, cx } from './kit';
 import { startFresh } from '../store/fresh';
+import { Settings } from 'lucide-react';
 
 const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -76,6 +77,8 @@ export function Bedroom() {
           })}
         </div>
       </div>
+      <button type="button" data-tour="settings" onClick={() => act(A.go, { view: 'tracker', cat: 'phone', tracker: 'settings' })} aria-label="Settings"
+        className="fixed z-40 left-3 bottom-3 mb-[env(safe-area-inset-bottom)] h-12 w-12 rounded-full bg-surface border-2 border-line text-muted shadow-cozy grid place-items-center active:scale-95 transition"><Settings size={22} /></button>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Link2, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -17,6 +17,7 @@ import { COMPONENTS } from '../features/registry';
 import { usePersonal, TRACKER_MODULE, setModulePref, MODULES, isBuilt } from '../personal';
 import { Button, Card, Empty, cx } from './kit';
 import { FirstTip } from './Tip';
+import { startTour } from './Tour';
 
 type Icon = ComponentType<LucideProps>;
 interface Tab { id: string; label: string; icon: Icon; color: string }
@@ -106,6 +107,7 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
           : current === 'settings' && !inSettings ? (
             <div className="grid gap-2">
               {SETTINGS.map((t) => <ListButton key={t.id} tab={t} active={false} onClick={() => act(A.go, { view: 'tracker', cat, tracker: t.id })} big />)}
+              <ListButton tab={T('tour', 'Take the tour again', Compass, '#d05c70')} active={false} onClick={() => { act(A.home); setTimeout(startTour, 300); }} big />
               <SummaryNote />
             </div>
           ) : C ? <><FirstTip key={`tip:${shownTracker}`} tracker={shownTracker!} /><C key={`${shownTracker}:${param ?? ''}`} param={param} openDev={openDev} /></> : <Empty icon="🤔" title="Not found" />}

@@ -91,8 +91,8 @@ export function QuickAdd({ sectionId, onSection, accent }: { sectionId: string; 
     <form onSubmit={(e) => { e.preventDefault(); add(); }} className="rounded-3xl border-2 bg-surface p-2" style={{ borderColor: accent }} data-noswipe>
       <div className="flex gap-2">
         <label className="sr-only" htmlFor="sd-quick">Add a task</label>
-        <input id="sd-quick" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task… e.g. “call vet fri 3pm !! ~15m”" className="flex-1 rounded-2xl border-0 bg-transparent px-2 min-h-11 text-base outline-none" autoComplete="off" enterKeyHint="done" />
-        <button type="submit" disabled={!text.trim()} className="rounded-2xl px-4 min-h-11 font-bold text-white disabled:opacity-40" style={{ background: accent }}>Add</button>
+        <input id="sd-quick" data-tour="quick-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task… e.g. “call vet fri 3pm !! ~15m”" className="flex-1 rounded-2xl border-0 bg-transparent px-2 min-h-11 text-base outline-none" autoComplete="off" enterKeyHint="done" />
+        <button type="submit" data-tour="quick-add" disabled={!text.trim()} className="rounded-2xl px-4 min-h-11 font-bold text-white disabled:opacity-40" style={{ background: accent }}>Add</button>
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-1.5 px-1">
         {opts.map((x) => (

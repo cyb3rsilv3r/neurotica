@@ -7,6 +7,7 @@ import { Bedroom } from './ui/Bedroom';
 import { TrackerPage, homeOf } from './ui/Pages';
 import { SectionPage, SECTION_TABS } from './ui/SectionPage';
 import { refreshCalendars } from './features/calendars';
+import { TourHost, startTour, tourSeen } from './ui/Tour';
 import type { CategoryId } from './core/types';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
 import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
@@ -36,6 +37,8 @@ export default function App() {
   const store = useLocal();
   const prefs = readPrefs();
 
+  // First time in the room after setup: offer the guided tour once.
+  useEffect(() => { if (store.ready && prefs.onboardingCompleted && !tourSeen()) { const t = setTimeout(startTour, 900); return () => clearTimeout(t); } }, [store.ready, prefs.onboardingCompleted]);
   // Outside calendars: refresh on open and when you come back to the app (at most every 30 min).
   useEffect(() => { void refreshCalendars(); const v = () => { if (document.visibilityState === 'visible') void refreshCalendars(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
   useEffect(() => {
@@ -70,6 +73,7 @@ export default function App() {
       <DevPanel open={dev} onClose={() => setDev(false)} />
       <ConfirmHost />
       <Toasts />
+      <TourHost />
     </div>
   );
 }

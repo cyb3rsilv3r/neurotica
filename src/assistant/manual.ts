@@ -22,6 +22,10 @@ export const MANUAL: Topic[] = [
   // Getting around
   { id: 'room', section: 'Getting around', title: 'The bedroom', words: 'home room bedroom objects tap where find swipe',
     body: 'Every object in the room opens one area: calendar for planning, the safe for money, mirror for beauty and hygiene, and so on. Swipe sideways to see the whole room. Numbers on objects mean something is waiting.' },
+  { id: 'tour', section: 'Getting around', title: 'The guided tour', words: 'tour tutorial show me around walkthrough guide start where is everything',
+    body: 'A short walk around the room with an on-screen pointer. Replay it from Settings (the gear, bottom left of the room) → Take the tour again.' },
+  { id: 'settings', section: 'Getting around', title: 'Where settings are', words: 'settings gear preferences options',
+    body: 'Tap the gear in the bottom-left corner of the room. Settings are also in the phone.', go: { label: 'Open Settings', route: T('tracker', 'phone', 'settings') } },
   { id: 'home', section: 'Getting around', title: 'Getting back to the room', words: 'home house button back return bedroom lost',
     body: 'The little house in the top-right corner takes you straight back to the bedroom from anywhere. The back arrow goes one step back. Neither one loses what you were typing in an open form.' },
   { id: 'sections', section: 'Getting around', title: 'Icons inside an area', words: 'icons tabs more section switch tools',
@@ -109,7 +113,7 @@ export const MANUAL: Topic[] = [
 ];
 
 const norm = (t: string) => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ');
-const STOP = new Set('how do i to the a an my in on of is it can where what does whats with for and or you me get make use set up'.split(' '));
+const STOP = new Set('how do i to the a an my in on of is are am was it can where what does whats with for and or you me get make use set up'.split(' '));
 
 /** Does this read like a question about the app (not something to log)? */
 export const isHowQuestion = (text: string) => { const t = text.trim(); return /^(how (do|can|does|to)|where (is|are|do|can|did)|what (is|does|are)|whats a|can i|is there a|why (is|does|cant|can’t|can't))\b/i.test(t) || (/\?\s*$/.test(t) && /\b(how|where)\b/i.test(t)); };
