@@ -8,6 +8,8 @@ import { Bedroom } from './ui/Bedroom';
 import { TrackerPage, homeOf } from './ui/Pages';
 import { SectionPage, SECTION_TABS } from './ui/SectionPage';
 import { refreshCalendars } from './features/calendars';
+import { publishFree, syncRequests } from './features/social';
+import { local } from './foundation';
 import { TourHost, startTour, tourSeen } from './ui/Tour';
 import type { CategoryId } from './core/types';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
@@ -49,6 +51,14 @@ export default function App() {
     setTimeout(() => act(A.go, { view: 'tracker', cat: 'routines', tracker: 'briefing' }), 600);
   }); return () => { off(); }; }, []);
   // Outside calendars: refresh on open and when you come back to the app (at most every 30 min).
+  // Social calendar: refresh shared free times and pick up new requests.
+  useEffect(() => {
+    const run = () => { try { publishFree(); syncRequests(); } catch (e) { console.warn(e); } };
+    const t = setTimeout(run, 3000); const unsub = local.subscribe(() => syncRequests());
+    const v = () => { if (document.visibilityState === 'visible') run(); };
+    document.addEventListener('visibilitychange', v);
+    return () => { clearTimeout(t); unsub(); document.removeEventListener('visibilitychange', v); };
+  }, []);
   useEffect(() => { void refreshCalendars(); const v = () => { if (document.visibilityState === 'visible') void refreshCalendars(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
   useEffect(() => {
     document.documentElement.className = `theme-${s.settings.theme}${prefs.reducedMotion ? ' reduce-motion' : ''}`;

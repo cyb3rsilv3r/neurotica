@@ -34,6 +34,7 @@ const countToday = (s: AppState, n: number, pred: (e: ReturnType<typeof agendaFo
 export const TRACKERS: TrackerMeta[] = [
   // Planning
   { id: 'calendar', cat: 'planning', title: 'Calendar', icon: '🗓️', blurb: 'Day, week and month', summary: (s, n) => `${agendaFor(s, today(n), today(n)).filter((e) => !e.done).length} things left today` },
+  { id: 'social', cat: 'planning', title: 'Free-time link', icon: '🔗', blurb: 'Let friends see when you’re free, nothing else', required: true },
   { id: 'weekly', cat: 'planning', title: 'Weekly reset', icon: '🗓️', blurb: 'Five minutes to plan the week', required: true },
   { id: 'todos', cat: 'planning', title: 'To-do list', icon: '✅', blurb: 'Priorities and deadlines', summary: (s) => `${s.tasks.filter((t) => t.kind === 'todo' && !s.completions[`task:${t.id}@once`]).length} open` },
   { id: 'homework', cat: 'laptop', title: 'Homework', icon: '📚', blurb: 'Assignments by class', summary: (s, n) => { const k = s.tasks.filter((t) => t.kind === 'homework' && t.due && t.due <= addDays(today(n), 7) && !s.completions[`task:${t.id}@once`]).length; return `${k} due this week`; } },

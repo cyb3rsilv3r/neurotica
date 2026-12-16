@@ -42,6 +42,8 @@ export const MANUAL: Topic[] = [
     tipFor: 'todos', tip: 'Type naturally: “dentist tue 2pm ~1h”. Dates, times and lengths are understood.' },
   { id: 'move-task', section: 'Planner', title: 'Scheduling and moving tasks', words: 'move drag drop schedule reschedule timeline time slot long press',
     body: 'Long-press a task (or drag it with a mouse) and drop it on a time in the Timeline. Drag a bubble up or down to move it, or drag its top or bottom edge to make it longer or shorter. Drop it back on the Inbox drawer to unschedule it.' },
+  { id: 'social', section: 'Planner', title: 'Free-time link (social calendar)', words: 'social share free available availability friends link hang out meet when free',
+    body: 'Make a link that shows friends only WHEN you’re free: no titles, places or notes. They don’t need the app. They can ask for a time, and it lands in your inbox. Turn a link off any time. Needs you to be signed in.', go: { label: 'Open free-time link', route: T('tracker', 'planning', 'social') } },
   { id: 'weekly', section: 'Planner', title: 'Weekly reset', words: 'week weekly reset sunday plan week ahead priorities',
     body: 'Once a week, look at the days ahead, give inbox tasks a day with one tap, and pick three things that matter. It nudges you on the last day of the week.', go: { label: 'Open weekly reset', route: T('tracker', 'planning', 'weekly') } },
   { id: 'breakdown', section: 'Planner', title: 'Breaking a task into steps', words: 'break down steps subtasks big task overwhelming start',

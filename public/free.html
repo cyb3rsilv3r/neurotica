@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<meta name="referrer" content="no-referrer" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://ysrlsxfyqiqmflhlaxss.supabase.co" />
+<title>When I’m free · Neurotica</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Nunito:wght@500;700;800&display=swap" />
+<style>
+  :root { color-scheme: dark; --bg:#1f171a; --card:#2b2024; --line:#4a3439; --ink:#efe3cf; --muted:#b9a99a; --wine:#a8324a; --wine2:#d05c70; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(120% 50% at 50% 0%, rgb(122 30 48 / .35), transparent 70%), var(--bg); color: var(--ink); font: 500 16px/1.45 Nunito, system-ui, sans-serif; min-height: 100vh; }
+  main { max-width: 520px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font: italic 600 2.2rem/1.1 'Cormorant Garamond', serif; margin: 0 0 4px; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .day { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 12px 14px; margin-top: 12px; }
+  .day h2 { margin: 0 0 8px; font: 800 .8rem Nunito; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .slots { display: flex; flex-wrap: wrap; gap: 8px; }
+  button.slot { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--wine2); background: transparent; color: var(--ink); font: 700 .95rem Nunito; cursor: pointer; }
+  button.slot:hover, button.slot:focus-visible { background: rgb(208 92 112 / .2); outline: none; }
+  dialog { background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 20px; width: min(92vw, 420px); padding: 18px; }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  label { display: block; font-weight: 700; font-size: .85rem; margin-top: 12px; }
+  input, select, textarea { width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btns { display: flex; gap: 8px; margin-top: 16px; }
+  .btns button { flex: 1; min-height: 48px; border-radius: 14px; font: 800 1rem Nunito; border: 2px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  .btns .go { background: var(--wine); border-color: var(--wine); }
+  .msg { margin-top: 20px; padding: 14px; border-radius: 16px; border: 2px dashed var(--line); text-align: center; }
+  footer { margin-top: 28px; text-align: center; font-size: .8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">When I’m free</h1>
+  <p class="muted" id="sub">Loading…</p>
+  <div id="days"></div>
+  <footer>Only free times are shown here. Nothing else from the planner is shared.<br/>Made with Neurotica: for people who find planning sexy.</footer>
+</main>
+<dialog id="ask">
+  <form method="dialog" id="form">
+    <div style="font:italic 600 1.5rem 'Cormorant Garamond',serif" id="askTitle">Ask for this time</div>
+    <div class="row">
+      <label>From<select id="from"></select></label>
+      <label>Until<select id="until"></select></label>
+    </div>
+    <label>Your name<input id="name" maxlength="40" required autocomplete="name" /></label>
+    <label>Note <span class="muted">(optional)</span><textarea id="note" maxlength="280" rows="2" placeholder="Coffee? Study session?"></textarea></label>
+    <div class="btns"><button type="button" id="cancel">Cancel</button><button class="go" id="send" value="send">Send</button></div>
+    <p class="muted" id="err" role="alert"></p>
+  </form>
+</dialog>
+<script>
+(() => {
+  const FN = 'https://ysrlsxfyqiqmflhlaxss.supabase.co/functions/v1/free-time';
+  const KEY = 'sb_publishable_5e5ohGMNEud666RY2FMQXw_pB7zgtuD'; // publishable (public) key only
+  const token = location.hash.slice(1);
+  const $ = (id) => document.getElementById(id);
+  const hm = (m) => { const h = Math.floor(m / 60), mm = m % 60; const ap = h >= 12 ? 'pm' : 'am'; const h12 = h % 12 || 12; return mm ? `${h12}:${String(mm).padStart(2, '0')}${ap}` : `${h12}${ap}`; };
+  const dayLabel = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  const text = (el, s) => { el.textContent = s; return el; };
+  let cur = null, who = 'they';
+
+  async function load() {
+    if (!token) { text($('sub'), 'This link is missing its code. Ask for a new one.'); return; }
+    let r;
+    try { r = await fetch(`${FN}?t=${encodeURIComponent(token)}`, { headers: { apikey: KEY } }); } catch { text($('sub'), 'Couldn’t load. Check your connection and refresh.'); return; }
+    if (r.status === 404) { text($('sub'), 'This link has been turned off or doesn’t exist.'); return; }
+    const data = await r.json();
+    who = data.name || 'they';
+    text($('title'), data.name ? `When ${data.name} is free` : 'When I’m free');
+    document.title = `${$('title').textContent} · Neurotica`;
+    const ago = data.updatedAt ? Math.round((Date.now() - Date.parse(data.updatedAt)) / 3600000) : null;
+    text($('sub'), `Tap a time to ask for it. Times are in ${data.name ? data.name + '’s' : 'their'} local time.${ago != null ? ` Updated ${ago < 1 ? 'within the hour' : ago < 48 ? ago + 'h ago' : Math.round(ago / 24) + ' days ago'}.` : ''}`);
+    const box = $('days'); box.replaceChildren();
+    const days = (data.days || []).filter((x) => x.w && x.w.length);
+    if (!days.length) { const m = document.createElement('div'); m.className = 'msg'; text(m, 'No free time shared right now. Check back later!'); box.append(m); return; }
+    for (const d of days) {
+      const card = document.createElement('section'); card.className = 'day';
+      card.append(text(document.createElement('h2'), dayLabel(d.d)));
+      const wrap = document.createElement('div'); wrap.className = 'slots';
+      for (const [a, b] of d.w) {
+        const btn = document.createElement('button'); btn.className = 'slot'; btn.type = 'button';
+        text(btn, `${hm(a)} – ${hm(b)}`); btn.onclick = () => open(d.d, a, b); wrap.append(btn);
+      }
+      card.append(wrap); box.append(card);
+    }
+  }
+
+  function open(d, a, b) {
+    cur = { d, a, b }; text($('askTitle'), `Ask ${who === 'they' ? '' : who + ' '}for ${dayLabel(d)}`); text($('err'), '');
+    const from = $('from'), until = $('until'); from.replaceChildren(); until.replaceChildren();
+    for (let m = a; m < b; m += 30) from.append(new Option(hm(m), m));
+    const fill = () => { const s = +from.value; until.replaceChildren(); for (let m = s + 30; m <= b; m += 30) until.append(new Option(hm(m), m)); until.value = Math.min(b, s + 60); };
+    from.onchange = fill; fill();
+    try { $('name').value = localStorage.getItem('free.name') || ''; } catch {}
+    $('ask').showModal();
+  }
+  $('cancel').onclick = () => $('ask').close();
+  $('form').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const name = $('name').value.trim(); if (!name) { text($('err'), 'Add your name so they know who’s asking.'); return; }
+    try { localStorage.setItem('free.name', name); } catch {}
+    $('send').disabled = true;
+    try {
+      const r = await fetch(FN, { method: 'POST', headers: { 'content-type': 'application/json', apikey: KEY }, body: JSON.stringify({ t: token, d: cur.d, s: +$('from').value, e: +$('until').value, name, note: $('note').value.trim() }) });
+      if (r.ok) { $('ask').close(); const m = document.createElement('div'); m.className = 'msg'; text(m, 'Sent! They’ll get your request.'); $('days').prepend(m); $('note').value = ''; }
+      else text($('err'), r.status === 409 ? 'That time isn’t free any more. Refresh and pick another.' : r.status === 429 ? 'Lots of requests on this link. Try again in a bit.' : 'Couldn’t send. Try again.');
+    } catch { text($('err'), 'Couldn’t send. Check your connection.'); }
+    $('send').disabled = false;
+  };
+  load();
+})();
+</script>
+</body>
+</html>

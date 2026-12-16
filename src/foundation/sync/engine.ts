@@ -35,10 +35,10 @@ export const SYNCED: { table: string; cursor: string }[] = [
   { table: 'reward_ledger', cursor: 'created_at' }, { table: 'habit_plants', cursor: 'updated_at' },
   { table: 'growth_events', cursor: 'updated_at' }, { table: 'harvests', cursor: 'created_at' },
   { table: 'fruit_ledger', cursor: 'created_at' }, { table: 'owned_items', cursor: 'acquired_at' },
-  { table: 'room_configs', cursor: 'updated_at' }, { table: 'life_records', cursor: 'updated_at' }, { table: 'strike_events', cursor: 'created_at' },
+  { table: 'room_configs', cursor: 'updated_at' }, { table: 'life_records', cursor: 'updated_at' }, { table: 'free_windows', cursor: 'updated_at' }, { table: 'share_links', cursor: 'updated_at' }, { table: 'slot_requests', cursor: 'updated_at' }, { table: 'strike_events', cursor: 'created_at' },
 ];
 /** Rows from these tables are only ever written by server functions. */
-export const SERVER_ONLY = new Set(['completions', 'step_logs', 'reward_ledger', 'growth_events', 'harvests', 'fruit_ledger', 'owned_items', 'strike_events', 'occurrences']);
+export const SERVER_ONLY = new Set(['completions', 'step_logs', 'reward_ledger', 'growth_events', 'harvests', 'fruit_ledger', 'owned_items', 'strike_events', 'occurrences', 'slot_requests']);
 
 export type SyncState = { status: 'idle' | 'syncing' | 'offline' | 'error' | 'signed-out' | 'local-only'; lastSyncAt?: number; lastError?: string };
 
@@ -101,7 +101,13 @@ export class SyncEngine {
     const cursors = { ...((this.store.meta.cursors as Record<string, string>) ?? {}) };
     for (const { table, cursor } of SYNCED) {
       for (let page = 0; page < 20; page++) {
-        const rows = await this.remote!.pull(table, cursors[table] ?? null, 500);
+        let rows: Row[];
+        try { rows = await this.remote!.pull(table, cursors[table] ?? null, 500); }
+        catch (e) {
+          // A table the server doesn't have yet (app deployed before its migration) shouldn't stop the rest syncing.
+          if (!(e instanceof TransientError) && /PGRST205|42P01|does not exist|schema cache/i.test((e as Error).message)) break;
+          throw e;
+        }
         if (!rows.length) break;
         this.store.applyRemote(table, rows);
         cursors[table] = String(rows[rows.length - 1][cursor]);
@@ -113,7 +119,7 @@ export class SyncEngine {
 
   private listen() {
     if (this.unsub || !this.remote?.subscribe) return;
-    this.unsub = this.remote.subscribe(['completions', 'reminders', 'reward_ledger', 'growth_events', 'tasks', 'routines', 'planner_sections', 'life_records'], (t, r) => this.store.applyRemote(t, [r]));
+    this.unsub = this.remote.subscribe(['completions', 'reminders', 'reward_ledger', 'growth_events', 'tasks', 'routines', 'planner_sections', 'life_records', 'slot_requests'], (t, r) => this.store.applyRemote(t, [r]));
   }
   stop() { this.unsub?.(); this.unsub = undefined; if (this.timer) clearTimeout(this.timer); }
 }
