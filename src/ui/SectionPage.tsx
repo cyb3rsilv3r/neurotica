@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -42,7 +42,7 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
 };
 /** Phone settings live behind one "Settings" icon so the phone isn't a wall of switches. */
 const SETTINGS: Tab[] = [
-  T('personalize', 'How neurotic are we? ♡', SlidersHorizontal, '#9d8bd1'), T('account', 'Account & sync', Cloud, '#6c8ebf'), T('reminders', 'Reminders', Bell, '#e9a23b'),
+  T('personalize', 'How neurotic are we? ♡', SlidersHorizontal, '#9d8bd1'), T('account', 'Account & sync', Cloud, '#6c8ebf'), T('calendars', 'Calendar links', Link2, '#7fae6b'), T('reminders', 'Reminders', Bell, '#e9a23b'),
   T('alarmsettings', 'Alarm settings', AlarmClock, '#e8836b'), T('appearance', 'Appearance', Palette, '#d98aa6'), T('trackers', 'Trackers', Puzzle, '#6f9e5b'), T('general', 'General', Settings, '#8a7f99'),
 ];
 const PRIMARY = 5;
@@ -71,13 +71,13 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
   const pick = (id: string) => { try { sessionStorage.setItem(`sec.${cat}`, id); } catch { /* */ } setMore(false); act(A.go, { view: 'tracker', cat, tracker: id }); };
   const primary = all.slice(0, PRIMARY), extra = all.slice(PRIMARY);
   const extraActive = extra.some((t) => t.id === current);
-  const C = current === 'settings' ? null : current ? COMPONENTS[inSettings ? tracker! : current] : null;
+  const C = inSettings ? COMPONENTS[tracker!] : current && current !== 'settings' ? COMPONENTS[current] : null;
   const shownTracker = inSettings ? tracker! : current;
   const sub = inSettings ? SETTINGS.find((t) => t.id === tracker)?.label : undefined;
 
   return (
-    <div className="min-h-full">
-      <div className="sticky top-0 z-30 safe-top bg-bg/95 backdrop-blur border-b-2 border-line">
+    <div className={`min-h-full sec-bg sec-${cat}`}>
+      <div className="sticky top-0 z-30 safe-top bg-bg/90 backdrop-blur border-b-2 border-line">
         <div className="mx-auto max-w-2xl flex items-center gap-2 px-3 h-14">
           <button onClick={() => (inSettings ? pick('settings') : cat === 'planning' ? act(A.openCategory, 'planning') : act(A.home))} className="flex items-center gap-0.5 h-10 pr-3 pl-1 rounded-xl font-bold text-muted hover:bg-surface2" aria-label={inSettings ? 'Back to settings' : cat === 'planning' ? 'Back to planner' : 'Back to bedroom'}><ChevronLeft size={22} />{inSettings ? 'Settings' : cat === 'planning' ? 'Planner' : 'Bedroom'}</button>
           <h1 className="flex-1 text-center text-[1.55rem] truncate" style={{ color: meta.color }}>{sub ?? meta.title}</h1>

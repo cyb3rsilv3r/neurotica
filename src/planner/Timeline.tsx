@@ -13,6 +13,7 @@ import { dayMarks, timelineFor, scheduleAt, unschedule, snap, type Item } from '
 import { dragSource, useAutoScroll, useDrag, useDropTarget } from './dnd';
 import { InboxPanel } from './Inbox';
 import { FirstTip } from '../ui/Tip';
+import { useCalendarsVersion } from '../features/calendars';
 import { toggleDone, undoToast } from './parts';
 
 // Pixels per minute. Day view: 96px an hour. Zoomed: 240px an hour, for planning to the minute.
@@ -34,6 +35,7 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
   const [width, setWidth] = useState(() => Number(localStorage.getItem('sd.drawerW')) || Math.round(Math.min(340, window.innerWidth * 0.42)));
   const [details, setDetails] = useState(false);
   const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+  useCalendarsVersion(); // re-render when outside calendars refresh
   const tl = timelineFor(s, day, today);
   const scroller = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -158,6 +160,7 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
 
         <div ref={scroller} className="flex-1 min-w-0 overflow-y-auto overscroll-contain relative">
           <div className="px-2 pt-2"><FirstTip tracker="timeline" /></div>
+          {tl.allDay.length > 0 && <div className="px-3 pb-1 flex flex-wrap gap-1.5" aria-label="All-day events">{tl.allDay.map((a, i) => <span key={i} className="rounded-full px-2.5 py-0.5 text-xs font-bold text-white" style={{ background: a.color }}>{a.title}</span>)}</div>}
           {tl.unscheduled.length > 0 && (
             <div className="sticky top-0 z-20 bg-bg/95 backdrop-blur border-b-2 border-line px-2 py-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" data-noswipe>
               <span className="text-[11px] font-bold text-muted self-center shrink-0">No time yet:</span>
@@ -272,7 +275,7 @@ function Bubble({ item, lane, lanes, side, lineX, width, day, step, tf, onOpen, 
       <div className={cx('absolute z-20 flex items-center gap-1.5 -translate-y-1/2', side === 'left' && 'flex-row-reverse text-right')}
         style={{ top: labelTop, ...(side === 'right' ? { left: lineX + reach + 4 } : { right: width - (lineX - reach) + 4 }), maxWidth: Math.max(90, labelRoom) }}>
         <span className="h-px shrink-0" style={{ width: 12 + reach - BW / 2 - Math.abs(offset) * 0, background: item.color + '99' }} aria-hidden />
-        <span data-nodrag onPointerDown={(e) => e.stopPropagation()} className="shrink-0"><CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={20} /></span>
+        {item.kind !== 'external' && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} className="shrink-0"><CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={20} /></span>}
         <button type="button" onClick={() => onOpen(item)} className={cx('min-w-0 leading-tight', side === 'left' && 'text-right')}>
           <span className="block font-bold text-[13px] text-ink line-clamp-2">{item.icon} {item.title}</span>
           <span className="block text-[11px] text-muted tabular-nums">{times}{(e0 - s0) >= 45 ? ` · ${fmtDur(e0 - s0)}` : ''}{item.locked && <Lock size={10} className="inline ml-1 -mt-0.5" />}</span>

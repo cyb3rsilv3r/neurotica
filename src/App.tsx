@@ -6,6 +6,7 @@ import type { Route } from './core/types';
 import { Bedroom } from './ui/Bedroom';
 import { TrackerPage, homeOf } from './ui/Pages';
 import { SectionPage, SECTION_TABS } from './ui/SectionPage';
+import { refreshCalendars } from './features/calendars';
 import type { CategoryId } from './core/types';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
 import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
@@ -18,7 +19,7 @@ import { StrucDoist } from './planner/StrucDoist';
 
 setPhotoErrorHandler((t) => toast(t, 'bad'));
 
-const SETTINGS_IDS = new Set(['personalize', 'account', 'reminders', 'alarmsettings', 'appearance', 'trackers', 'general']);
+const SETTINGS_IDS = new Set(['personalize', 'account', 'calendars', 'reminders', 'alarmsettings', 'appearance', 'trackers', 'general']);
 const parent = (r: Route): Route | null => {
   if (r.view === 'tracker' && SETTINGS_IDS.has(r.tracker)) return { view: 'tracker', cat: 'phone', tracker: 'settings' };
   if (r.view === 'tracker' && (r.tracker === 'run' || r.cat === 'planning')) return { view: 'category', cat: r.cat };
@@ -35,6 +36,8 @@ export default function App() {
   const store = useLocal();
   const prefs = readPrefs();
 
+  // Outside calendars: refresh on open and when you come back to the app (at most every 30 min).
+  useEffect(() => { void refreshCalendars(); const v = () => { if (document.visibilityState === 'visible') void refreshCalendars(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
   useEffect(() => {
     document.documentElement.className = `theme-${s.settings.theme}${prefs.reducedMotion ? ' reduce-motion' : ''}`;
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.settings.theme === 'night' ? '#1e1a2b' : s.settings.theme === 'academia' ? '#1d1216' : '#f6ece0');

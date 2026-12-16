@@ -4,7 +4,7 @@
 //  • Hashed build assets: cache first (their names change every build).
 // It does NOT run reminder logic; browsers do not guarantee background
 // execution. Reminder escalation runs only while the app is open.
-const CACHE = 'neurotica-v8';
+const CACHE = 'neurotica-v9';
 // Save the app shell on install, so it works offline right after the first visit.
 self.addEventListener('install', (e) => {
   self.skipWaiting();

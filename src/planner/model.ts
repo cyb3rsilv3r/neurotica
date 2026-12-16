@@ -7,6 +7,7 @@
 //   • `plan.start/dur`   = the block on the Timeline
 // Every mutation returns an undo function.
 // ─────────────────────────────────────────────────────────────
+import { outsideEventsOn } from '../features/calendars';
 import { act, getState } from '../store/store';
 import { agendaFor, trackerOn, EVENT_ICONS } from '../core/agenda';
 import { occursOn, nextOccurrence } from '../core/schedule';
@@ -14,7 +15,7 @@ import { addDays, toMin, fromMin } from '../core/time';
 import type { AppState, CalEvent, DateKey, HHMM, PlannerSection, Priority, Task } from '../core/types';
 import { DEFAULT_SECTIONS } from '../core/defaults';
 
-export type ItemKind = 'task' | 'event' | 'bill' | 'routine' | 'habit';
+export type ItemKind = 'task' | 'event' | 'bill' | 'routine' | 'habit' | 'external';
 export interface Item {
   key: string;            // completion key, e.g. task:abc@once
   kind: ItemKind;
@@ -127,7 +128,13 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
   }
   const deadlines = s.tasks.filter((t) => !isRecurringTask(t) && t.due === date && t.dueTime && !s.completions[taskKey(t, date)]).map((t) => taskItem(s, t, date, today, { start: undefined }));
   const unscheduled = items.filter((i) => !i.start && i.kind !== 'bill' && !i.isDeadlineRow);
-  return { blocks: blocks.sort((a, b) => a.start!.localeCompare(b.start!)), deadlines, unscheduled, bills: items.filter((i) => i.kind === 'bill') };
+  // Events from your other calendars (Google, iCloud…): fixed blocks to plan around.
+  const allDay: { title: string; color: string }[] = [];
+  for (const e of outsideEventsOn(date)) {
+    if (e.allDay || !e.start) { allDay.push({ title: e.title, color: e.cal.color }); continue; }
+    blocks.push({ key: `ext:${e.cal.id}:${e.uid}@${date}`, kind: 'external', id: e.uid, title: e.title, icon: '🗓️', color: e.cal.color, sectionId: 'appointments', date, start: e.start, end: e.end!, done: false, recurring: false, locked: true, note: [e.cal.name, e.location].filter(Boolean).join(' · ') } as Item);
+  }
+  return { blocks: blocks.sort((a, b) => a.start!.localeCompare(b.start!)), deadlines, unscheduled, allDay, bills: items.filter((i) => i.kind === 'bill') };
 }
 
 /** Coloured dots + "!" for a calendar cell. */

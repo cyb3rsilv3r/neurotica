@@ -78,6 +78,7 @@ export const TRACKERS: TrackerMeta[] = [
   // Phone
   { id: 'personalize', cat: 'phone', title: 'How neurotic are we? ♡', icon: '🎚️', blurb: 'Detail level, modules, simplicity mode', required: true },
   { id: 'account', cat: 'phone', title: 'Account, sync & build status', icon: '☁️', blurb: 'Sign in, sync, what’s built', required: true },
+  { id: 'calendars', cat: 'phone', title: 'Calendar links', icon: '🔗', blurb: 'Google & iPhone calendars, both ways', required: true },
   { id: 'inbox', cat: 'phone', title: 'Notification inbox', icon: '📥', blurb: 'Everything I’ve nudged you about', required: true, summary: (s) => { const u = s.inbox.filter((i) => !i.read).length; return u ? `${u} unread` : 'All read'; } },
   { id: 'reminders', cat: 'phone', title: 'Reminder preferences', icon: '🔔', blurb: 'Notifications, quiet hours', required: true },
   { id: 'alarmsettings', cat: 'phone', title: 'Alarm settings', icon: '⏰', blurb: 'Sound, retries, strict mode', required: true },
