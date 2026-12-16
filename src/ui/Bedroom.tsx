@@ -1,5 +1,5 @@
 // The homepage: one wide illustrated room you swipe through.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { act, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
 import { BEDROOM } from '../scene/bedroom';
@@ -8,7 +8,8 @@ import { usePersonal, TRACKER_MODULE } from '../personal';
 import { agendaFor } from '../core/agenda';
 import { ringing } from '../core/engine';
 import { dateKey, fmtDate, fmtTime } from '../core/time';
-import { cx } from './kit';
+import { Button, askConfirm, cx } from './kit';
+import { startFresh } from '../store/fresh';
 
 const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -31,6 +32,7 @@ export function Bedroom() {
     pets: agendaFor(s, today, today).filter((e) => e.src === 'petcare' && !e.done && (!e.time || e.time <= fmtHHMM(now))).length,
   };
   const P = usePersonal();
+  const [hideDemo, setHideDemo] = useState(() => sessionStorageGet('neurotica.hideDemo') === '1');
   const hour = new Date(now).getHours();
   const sky = hour >= 5 && hour < 8 ? 'linear-gradient(#6f7fbf, #e9a98f)'
     : hour >= 8 && hour < 16 ? 'linear-gradient(#7fb4e6, #cfe6f5)'
@@ -48,6 +50,13 @@ export function Bedroom() {
         </div>
         <span className="text-xs text-muted font-semibold md:hidden" aria-hidden>swipe →</span>
       </header>
+      {s.settings.demoData && !hideDemo && (
+        <div className="mx-4 mb-2 flex items-center gap-3 rounded-2xl border-2 border-accent/40 bg-surface px-3 py-2">
+          <p className="flex-1 text-sm"><b>This is example data.</b> <span className="text-muted">Clear it to start with your own.</span></p>
+          <Button size="sm" variant="primary" onClick={() => askConfirm('Clear the example data and start empty? Your settings, theme and name stay.', startFresh)}>Start fresh</Button>
+          <button type="button" aria-label="Hide for now" onClick={() => { setHideDemo(true); sessionStorageSet('neurotica.hideDemo', '1'); }} className="h-8 w-8 grid place-items-center rounded-full text-muted">✕</button>
+        </div>
+      )}
       <div ref={scroller} onScroll={(e) => sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft))} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Bedroom. Scroll sideways to see the whole room.">
         <div className="relative h-full mx-auto" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
           <img src={BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />

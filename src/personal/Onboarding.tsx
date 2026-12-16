@@ -10,6 +10,7 @@ import { Dial, DIAL_TITLE, Preview } from './ui';
 import { CATEGORIES, TRACKERS } from '../features/catalog';
 import { SECTION_TABS } from '../ui/SectionPage';
 import { TRACKER_MODULE } from '.';
+import { loadExamples } from '../store/fresh';
 
 /** Setup is by room object: one plain line each, every built feature on by default. */
 const BLURB: Record<string, string> = {
@@ -71,7 +72,8 @@ export function Onboarding() {
   const [plan, setPlan] = useState<Planning>('flexible');
   const [game, setGame] = useState<Gamification>('balanced');
   const [previewId, setPreviewId] = useState('skincare');
-  const finish = () => completeOnboarding({ modules: modulesFor(objs), level, accountability: acc, planning: plan, gamification: game });
+  const [demo, setDemo] = useState(false);
+  const finish = () => { if (demo) loadExamples(); completeOnboarding({ modules: modulesFor(objs), level, accountability: acc, planning: plan, gamification: game }); };
 
   return (
     <div className="fixed inset-0 z-[70] bg-bg overflow-y-auto">
@@ -136,6 +138,10 @@ export function Onboarding() {
             <div className="text-6xl" aria-hidden>🗝️</div>
             <h1 className="text-2xl font-semibold mt-4">Your place is ready</h1>
             <p className="text-muted mt-2">{objs.length} object{objs.length === 1 ? '' : 's'} in your room · detail level {level}</p>
+            <label className="mt-5 flex items-center gap-3 rounded-2xl border-2 border-line bg-surface p-3 text-left cursor-pointer">
+              <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} className="h-5 w-5 accent-[rgb(var(--accent))]" />
+              <span><span className="font-bold block">Fill it with example stuff</span><span className="text-xs text-muted">To look around first. One tap clears it later. Leave off to start empty.</span></span>
+            </label>
             <p className="text-sm text-muted mt-3">Having a rough day? Phone → How neurotic are we? has a simplicity mode that tidies everything down for a while without changing your settings.</p>
           </div>
         )}

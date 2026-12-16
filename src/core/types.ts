@@ -300,6 +300,8 @@ export type Route =
 export interface Settings {
   name: string;
   theme: 'academia' | 'cozy' | 'night';
+  /** True while the example data is still loaded, so the room can offer a fresh start. */
+  demoData?: boolean;
   timeFormat: '12h' | '24h';
   weekStart: 0 | 1;
   showLabels: boolean;

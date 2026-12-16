@@ -45,7 +45,8 @@ export const DEFAULT_SECTIONS: PlannerSection[] = [
   { id: 'wishlist', name: 'Wishlist', color: '#a07ad8', icon: '✨', builtin: 'wishlist' },
 ];
 
-export function initialState(now = Date.now(), withSamples = true): AppState {
+// New people start with an empty planner. Example data is opt-in (setup or Settings → General).
+export function initialState(now = Date.now(), withSamples = false): AppState {
   const today = dateKey(now);
   const s: AppState = {
     version: STATE_VERSION, createdAt: now, clockOffsetMs: 0, settings: { ...DEFAULT_SETTINGS, enabledTrackers: {} },
@@ -59,6 +60,7 @@ export function initialState(now = Date.now(), withSamples = true): AppState {
     route: { view: 'home' },
   };
   if (!withSamples) return s;
+  s.settings.demoData = true;
 
   // Sample data so every tracker has something to show. All editable/deletable.
   const med = { id: uid('med'), name: 'Morning medication', dosage: 'As prescribed', times: ['08:30'], schedule: sched(today), alarm: { enabled: true, retryMin: 10 }, active: true };
@@ -134,6 +136,7 @@ export function migrate(raw: any): AppState {
   const base = initialState(Date.now(), false);
   const s = { ...base, ...raw, settings: { ...base.settings, ...(raw.settings || {}) }, finance: { ...base.finance, ...(raw.finance || {}) }, focus: { ...base.focus, ...(raw.focus || {}) } } as AppState;
   for (const a of DEFAULT_APPS) if (!s.apps.find((x) => x.id === a.id)) s.apps.push({ ...a });
+  if (s.settings.demoData === undefined && s.tasks.some((t) => t.sample)) s.settings.demoData = true;
   // Dark academia became the house style: move people off the old default once.
   if (!(s.settings as { academiaSeen?: boolean }).academiaSeen) { if (s.settings.theme === 'cozy') s.settings.theme = 'academia'; (s.settings as { academiaSeen?: boolean }).academiaSeen = true; }
   // Task ids become UUIDs (they sync to Postgres). Old ids are rewritten

@@ -1,4 +1,5 @@
 // Phone — settings & notifications.
+import { loadExamples, startFresh } from '../store/fresh';
 import { useRef, useState } from 'react';
 import { Download, Upload, RotateCcw, Trash2, Bell } from 'lucide-react';
 import type { AppState, Settings } from '../core/types';
@@ -177,7 +178,8 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
           <div className="grid grid-cols-2 gap-2"><Button onClick={exportData}><Download size={16} /> Export</Button><Button onClick={() => fileRef.current?.click()}><Upload size={16} /> Import</Button></div>
           <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importData(f); }} />
           <div className="grid grid-cols-2 gap-2 mt-2">
-            <Button onClick={() => askConfirm('Reset to the sample data? Your current data is erased.', () => replaceState(initialState(Date.now(), true), 'Sample data restored.'))}><RotateCcw size={16} /> Sample data</Button>
+            <Button onClick={() => askConfirm('Load example data? What you’ve logged is replaced; your settings stay.', loadExamples)}><RotateCcw size={16} /> Example data</Button>
+            <Button onClick={() => askConfirm('Clear everything you’ve logged and start empty? Your settings, theme and name stay.', startFresh)}>Start fresh</Button>
             <Button variant="danger" onClick={() => askConfirm('Erase ALL data on this device? This can’t be undone.', () => replaceState(initialState(Date.now(), false), 'Fresh start.'))}><Trash2 size={16} /> Erase all</Button>
           </div>
         </Card>

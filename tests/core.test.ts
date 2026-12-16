@@ -14,7 +14,7 @@ function run(s: AppState, t: number, fn?: (d: AppState, t: number, fx: Fx) => vo
   const fx: Fx = [];
   return { s: produce(s, (d) => { fn?.(d, t, fx); reconcile(d, t, fx); }), fx };
 }
-const fresh = () => { const s = initialState(T0 - 86_400_000); s.settings.checkInAlarms = false; return s; };
+const fresh = () => { const s = initialState(T0 - 86_400_000, true); s.settings.checkInAlarms = false; return s; };
 
 describe('agenda & interconnection', () => {
   it('pulls homework, bills, meds, routines, plants, events into one agenda', () => {
