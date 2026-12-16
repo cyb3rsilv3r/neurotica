@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -31,7 +31,7 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
   wallet: [T('budget', 'Budget', Wallet, '#c9894f'), T('transactions', 'Expenses', Coins, '#d9a441'), T('bills', 'Bills', Receipt, '#e8836b'), T('savings', 'Savings', PiggyBank, '#9d8bd1'), T('shopping', 'Shopping', ShoppingCart, '#6f9e5b'),
     T('safe', 'Safe to spend', ShieldCheck, '#5aa2c2'), T('wishlist', 'Wishlist', Gift, '#d98aa6'), T('subscriptions', 'Subscriptions', Repeat, '#d98aa6'), T('upcoming', 'Upcoming', CalendarClock, '#6c8ebf'), T('overview', 'Overview', ChartPie, '#c98f63')],
   shopping: [T('shopping', 'Shopping list', ShoppingCart, '#6f9e5b'), T('wishlist', 'Wishlist', Gift, '#9d8bd1')],
-  routines: [T('routines', 'Routines', Repeat, '#9d8bd1'), T('morning', 'Morning', Sun, '#e9a23b'), T('night', 'Night', Moon, '#6c7bbf'), T('habits', 'Habits', Sprout, '#6f9e5b'), T('alarms', 'Alarms', AlarmClock, '#e8836b'),
+  routines: [T('briefing', 'Today', Sun, '#e9a23b'), T('routines', 'Routines', Repeat, '#9d8bd1'), T('morning', 'Morning', Sunrise, '#e9a23b'), T('night', 'Night', Moon, '#6c7bbf'), T('habits', 'Habits', Sprout, '#6f9e5b'), T('alarms', 'Alarms', AlarmClock, '#e8836b'),
     T('journal', 'Journal', NotebookPen, '#c98f63'), T('colors', 'Colour of the day', Palette, '#d98aa6'), T('pixels', 'Year in pixels', Grid3x3, '#9d8bd1')],
   mirror: [T('products', 'Products', Package, '#c98f63'), T('skincare', 'Skincare', Sparkles, '#d98aa6'), T('hygiene', 'Hygiene', ShowerHead, '#5aa2c2'), T('skinphotos', 'Skin diary', Camera, '#9d8bd1')],
   water: [T('water', 'Hydration', Droplets, '#5aa2c2'), T('food', 'Food log', Utensils, '#e9a23b')],

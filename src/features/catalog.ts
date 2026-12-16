@@ -40,6 +40,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'availability', cat: 'phone', title: 'Social availability', icon: '🥂', blurb: 'When you’re actually free' },
   { id: 'events', cat: 'planning', title: 'Appointments & events', icon: '🩺', blurb: 'Things with a time and place', summary: (s, n) => `${s.events.filter((e) => e.kind !== 'study' && e.schedule.start >= today(n)).length} upcoming` },
   // Routines
+  { id: 'briefing', cat: 'routines', title: 'Today’s briefing', icon: '☀️', blurb: 'Your day at a glance, then plan it', required: true },
   { id: 'morning', cat: 'routines', title: 'Morning check-in', icon: '🌤️', blurb: 'Plan and prioritise today', summary: (s, n) => (s.morning[today(n)]?.completedAt ? 'Done today ✓' : 'Not yet today') },
   { id: 'night', cat: 'routines', title: 'Nightly check-in', icon: '🌙', blurb: 'What got done, journal, colour', summary: (s, n) => (s.night[today(n)]?.completedAt ? 'Done today ✓' : 'Not yet today') },
   { id: 'routines', cat: 'routines', title: 'Routines', icon: '🔁', blurb: 'Step-by-step recurring routines', summary: (s, n) => countToday(s, n, (e) => e.src === 'routine' && e.cat === 'routines') },

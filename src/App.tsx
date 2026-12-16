@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Wrench } from 'lucide-react';
-import { act, toast, useApp } from './store/store';
+import { act, getState, subscribeApp, toast, useApp } from './store/store';
+import { dateKey } from './core/time';
 import * as A from './core/actions';
 import type { Route } from './core/types';
 import { Bedroom } from './ui/Bedroom';
@@ -39,6 +40,14 @@ export default function App() {
 
   // First time in the room after setup: offer the guided tour once.
   useEffect(() => { if (store.ready && prefs.onboardingCompleted && !tourSeen()) { const t = setTimeout(startTour, 900); return () => clearTimeout(t); } }, [store.ready, prefs.onboardingCompleted]);
+  // Finishing your morning routine opens today's briefing, once a day.
+  useEffect(() => { const off = subscribeApp(() => {
+    const st = getState(); const d = dateKey(Date.now());
+    const done = st.routines.some((r) => r.category === 'morning' && st.completions[`routine:${r.id}@${d}`]);
+    if (!done) return;
+    try { if (localStorage.getItem('neurotica.briefed') === d) return; localStorage.setItem('neurotica.briefed', d); } catch { return; }
+    setTimeout(() => act(A.go, { view: 'tracker', cat: 'routines', tracker: 'briefing' }), 600);
+  }); return () => { off(); }; }, []);
   // Outside calendars: refresh on open and when you come back to the app (at most every 30 min).
   useEffect(() => { void refreshCalendars(); const v = () => { if (document.visibilityState === 'visible') void refreshCalendars(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
   useEffect(() => {
@@ -78,5 +87,4 @@ export default function App() {
   );
 }
 
-import { getState } from './store/store';
 function useAppRoute() { return getState().route; }

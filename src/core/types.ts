@@ -302,6 +302,8 @@ export interface Settings {
   theme: 'academia' | 'cozy' | 'night';
   /** True while the example data is still loaded, so the room can offer a fresh start. */
   demoData?: boolean;
+  /** Getting-settled progress: skipped steps, and the day a step was last done. */
+  settle?: { skipped: string[]; day?: string; finished?: string[]; count?: number };
   timeFormat: '12h' | '24h';
   weekStart: 0 | 1;
   showLabels: boolean;
