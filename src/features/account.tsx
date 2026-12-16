@@ -1,6 +1,6 @@
 // Phone → Account & sync, and Phone → Build status (feature registry).
 import { useState } from 'react';
-import { CloudOff, Cloud, RefreshCw, LogOut } from 'lucide-react';
+import { CloudOff, Cloud, RefreshCw, LogOut, Eye, EyeOff } from 'lucide-react';
 import { useAuth, auth } from '../foundation/auth';
 import { backendConfigured } from '../foundation/supabase';
 import { useLocal, useSync, sync } from '../foundation';
@@ -71,7 +71,7 @@ export function AccountTracker() {
           <Segmented value={mode} onChange={setMode} options={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Create account' }, { value: 'link', label: 'Email link' }]} />
           <form className="mt-2" onSubmit={(e) => { e.preventDefault(); void go(); }}>
             <Field label="Email"><input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-            {mode !== 'link' && <Field label="Password" hint={mode === 'up' ? 'At least 8 characters.' : undefined}><input type="password" autoComplete={mode === 'up' ? 'new-password' : 'current-password'} minLength={8} required value={pw} onChange={(e) => setPw(e.target.value)} /></Field>}
+            {mode !== 'link' && <Field label="Password" hint={mode === 'up' ? 'At least 8 characters.' : undefined}><PasswordInput value={pw} onChange={setPw} isNew={mode === 'up'} /></Field>}
             <Button type="submit" block variant="primary" className="mt-3" disabled={busy}>{busy ? 'One moment…' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send link'}</Button>
           </form>
           <p className="text-xs text-muted mt-3">Your data is private to your account (row-level security). Photos are stored in private buckets.</p>
@@ -101,5 +101,20 @@ export function BuildStatus() {
       </div>
       <p className="text-xs text-muted mt-2 px-1">“Prototype” = works today on this device in the current app; it moves onto the cloud foundation in its phase.</p>
     </Section>
+  );
+}
+
+/** Password field with a show/hide toggle (works with password managers). */
+function PasswordInput({ value, onChange, isNew }: { value: string; onChange: (v: string) => void; isNew: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input type={show ? 'text' : 'password'} autoComplete={isNew ? 'new-password' : 'current-password'} minLength={8} required value={value}
+        onChange={(e) => onChange(e.target.value)} className="!pr-12" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}
+        className="absolute right-1 top-1/2 -translate-y-1/2 h-10 w-10 grid place-items-center rounded-full text-muted hover:bg-surface2">
+        {show ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
   );
 }

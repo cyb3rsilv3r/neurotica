@@ -97,3 +97,7 @@ export const TRACKER_MODULE: Record<string, string | null> = {
   plants: 'plants', books: 'reading', movies: 'media',
   inbox: null, reminders: null, alarmsettings: null, appearance: null, trackers: null, general: null, account: null, personalize: null,
 };
+
+/** Modules that have a working screen today. The rest show "Coming soon". */
+export const BUILT_MODULES = new Set<string>([...Object.values(TRACKER_MODULE).filter((x): x is string => !!x), 'apartment']);
+export const isBuilt = (moduleId: string) => BUILT_MODULES.has(moduleId);

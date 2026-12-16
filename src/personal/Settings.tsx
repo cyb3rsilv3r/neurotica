@@ -6,7 +6,7 @@ import { LEVELS, type Level } from '../../supabase/functions/_shared/modules.ts'
 import type { ResolvedModule } from '../../supabase/functions/_shared/personalize.ts';
 import { askConfirm, Badge, Button, Card, Section, Segmented, Toggle, cx } from '../ui/kit';
 import { toast } from '../store/store';
-import { MODULES, resetPreferences, setItemPref, setModulePref, setPrefs, setSimplicity, usePersonal } from '.';
+import { MODULES, isBuilt, resetPreferences, setItemPref, setModulePref, setPrefs, setSimplicity, usePersonal } from '.';
 import { Dial, DIAL_TITLE, ROOM_LABEL } from './ui';
 import { ACCOUNTABILITY, GAME_OPTS, PLANNING_OPTS, Pick } from './Onboarding';
 
@@ -78,7 +78,7 @@ function ModuleRow({ r, global }: { r: ResolvedModule; global: Level }) {
           <span className="text-2xl" aria-hidden>{d.icon}</span>
           <span className="min-w-0">
             <span className="block font-semibold">{d.name}</span>
-            <span className="block text-xs text-muted">{ROOM_LABEL[d.room] ?? d.room} · {r.enabled ? `level ${r.detailLevel}${custom ? ' (custom)' : ''}` : 'off'}</span>
+            <span className="block text-xs text-muted">{ROOM_LABEL[d.room] ?? d.room} · {!isBuilt(d.id) ? 'coming soon' : r.enabled ? `level ${r.detailLevel}${custom ? ' (custom)' : ''}` : 'off'}</span>
           </span>
           <ChevronDown size={18} className={cx('ml-auto text-muted transition', open && 'rotate-180')} />
         </button>

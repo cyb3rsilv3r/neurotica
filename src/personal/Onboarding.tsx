@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { MODULES, type Level } from '../../supabase/functions/_shared/modules.ts';
 import type { Accountability, Gamification, Planning } from '../../supabase/functions/_shared/personalize.ts';
 import { Button, Card, Chips, cx } from '../ui/kit';
-import { completeOnboarding, skipOnboarding } from '.';
+import { completeOnboarding, isBuilt, skipOnboarding } from '.';
 import { byRoom, Dial, DIAL_TITLE, Preview, ROOM_LABEL } from './ui';
 
 const STEPS = ['Welcome', 'Modules', 'Detail', 'Style', 'Done'] as const;
@@ -59,7 +59,7 @@ export function Onboarding() {
         {step === 1 && (
           <div className="pt-6">
             <h1 className="text-2xl font-semibold">What do you want help with?</h1>
-            <p className="text-sm text-muted">Pick as few or as many as you like. Turning one off later never deletes anything.</p>
+            <p className="text-sm text-muted">Pick as few or as many as you like. Turning one off later never deletes anything. “Coming soon” ones switch on automatically when they’re built.</p>
             {Object.entries(groups).map(([room, ms]) => (
               <div key={room} className="mt-4">
                 <div className="text-xs font-bold uppercase tracking-wide text-muted mb-2">{ROOM_LABEL[room] ?? room}</div>
@@ -68,6 +68,7 @@ export function Onboarding() {
                     <button key={m.id} type="button" aria-pressed={mods.includes(m.id)} onClick={() => toggle(m.id)}
                       className={cx('text-left rounded-2xl border-2 p-3 transition', mods.includes(m.id) ? 'border-accent bg-accent/10' : 'border-line bg-surface')}>
                       <div className="font-semibold"><span aria-hidden>{m.icon}</span> {m.name}</div>
+                      {!isBuilt(m.id) && <div className="inline-block text-[10px] font-bold uppercase tracking-wide rounded-full bg-surface2 text-muted px-2 py-0.5 mt-1">Coming soon</div>}
                       <div className="text-xs text-muted mt-0.5 line-clamp-2">{m.description}</div>
                     </button>
                   ))}
