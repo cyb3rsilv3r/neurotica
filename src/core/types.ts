@@ -62,6 +62,8 @@ export interface Task {
   color?: string;
   /** When you plan to DO it (separate from the `due` deadline). date only = on the Agenda; with start = a Timeline block. */
   plan?: { date: DateKey; start?: HHMM; dur?: number };
+  /** Demo item from first launch; never uploaded. */
+  sample?: boolean;
 }
 
 /** StrucDoist Inbox section. Built-ins draw from other trackers' data. */

@@ -5,6 +5,7 @@ import { SyncEngine } from './sync/engine';
 import { supabaseRemote } from './sync/supabaseRemote';
 import { supabase } from './supabase';
 import { auth } from './auth';
+import { startBridge } from './bridge';
 
 export const local = new LocalStore(new IdbDB());
 export const sync = new SyncEngine(local, supabase ? supabaseRemote(supabase) : null, auth.userId);
@@ -13,6 +14,7 @@ let started = false;
 export async function startFoundation() {
   if (started) return; started = true;
   try { await local.load(); } catch (e) { console.error('local store unavailable', e); } finally { local.markReady(); }
+  startBridge(local, () => !!auth.userId());
   auth.subscribe(() => sync.soon(0));
   window.addEventListener('online', () => sync.soon(0));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.soon(0); });

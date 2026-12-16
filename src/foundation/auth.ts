@@ -19,7 +19,7 @@ export const auth = {
   get: () => state,
   userId: () => state.session?.user.id ?? null,
   subscribe: (l: () => void) => { ls.add(l); return () => ls.delete(l); },
-  async signUp(email: string, password: string) { must(); const { error } = await supabase!.auth.signUp({ email, password }); if (error) throw error; },
+  async signUp(email: string, password: string) { must(); const { error } = await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; },
   async signIn(email: string, password: string) { must(); const { error } = await supabase!.auth.signInWithPassword({ email, password }); if (error) throw error; },
   async magicLink(email: string) { must(); const { error } = await supabase!.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } }); if (error) throw error; },
   async signOut() { must(); await supabase!.auth.signOut(); },

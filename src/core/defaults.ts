@@ -1,5 +1,5 @@
 import type { AppEntry, AppState, PlannerSection, Recurrence, Schedule, Settings } from './types';
-import { uid } from './ids';
+import { isUuid, uid, uuid } from './ids';
 import { addDays, dateKey } from './time';
 
 export const STATE_VERSION = 2;
@@ -81,10 +81,10 @@ export function initialState(now = Date.now(), withSamples = true): AppState {
     { id: uid('hb'), name: 'Stretch', icon: '🧘', color: '#8ab17d', schedule: sched(today, undefined, { kind: 'weekly', days: [1, 3, 5] }) },
   );
   s.tasks.push(
-    { id: uid('tk'), title: 'Reply to landlord', kind: 'todo', priority: 'high', due: today, dueTime: '12:00', subtasks: [], createdAt: now, sectionId: 'home', estMin: 20, plan: { date: today, start: '10:30', dur: 30 } },
-    { id: uid('tk'), title: 'Book dentist cleaning', kind: 'todo', priority: 'medium', subtasks: [], createdAt: now, sectionId: 'errands', estMin: 15 },
-    { id: uid('tk'), title: 'Lab report: enzymes', kind: 'homework', courseId: bio.id, assignmentType: 'Lab report', priority: 'high', due: addDays(today, 3), dueTime: '23:59', subtasks: [{ id: uid('sb'), title: 'Graph results', done: false }, { id: uid('sb'), title: 'Write discussion', done: false }], createdAt: now },
-    { id: uid('tk'), title: 'Read chapters 4–5', kind: 'homework', courseId: lit.id, assignmentType: 'Reading', priority: 'medium', due: addDays(today, 1), subtasks: [], createdAt: now },
+    { id: uid('tk'), title: 'Reply to landlord', kind: 'todo', priority: 'high', due: today, dueTime: '12:00', subtasks: [], createdAt: now, sample: true, sectionId: 'home', estMin: 20, plan: { date: today, start: '10:30', dur: 30 } },
+    { id: uid('tk'), title: 'Book dentist cleaning', kind: 'todo', priority: 'medium', subtasks: [], createdAt: now, sample: true, sectionId: 'errands', estMin: 15 },
+    { id: uid('tk'), title: 'Lab report: enzymes', kind: 'homework', courseId: bio.id, assignmentType: 'Lab report', priority: 'high', due: addDays(today, 3), dueTime: '23:59', subtasks: [{ id: uid('sb'), title: 'Graph results', done: false }, { id: uid('sb'), title: 'Write discussion', done: false }], createdAt: now, sample: true },
+    { id: uid('tk'), title: 'Read chapters 4–5', kind: 'homework', courseId: lit.id, assignmentType: 'Reading', priority: 'medium', due: addDays(today, 1), subtasks: [], createdAt: now, sample: true },
   );
   s.events.push(
     { id: uid('ev'), title: 'Biology lecture', kind: 'class', schedule: sched(today, '10:00', { kind: 'weekly', days: [1, 3] }, '11:30'), location: 'Hall B', blocksTime: true, courseId: bio.id },
@@ -134,6 +134,19 @@ export function migrate(raw: any): AppState {
   const base = initialState(Date.now(), false);
   const s = { ...base, ...raw, settings: { ...base.settings, ...(raw.settings || {}) }, finance: { ...base.finance, ...(raw.finance || {}) }, focus: { ...base.focus, ...(raw.focus || {}) } } as AppState;
   for (const a of DEFAULT_APPS) if (!s.apps.find((x) => x.id === a.id)) s.apps.push({ ...a });
+  // Task ids become UUIDs (they sync to Postgres). Old ids are rewritten
+  // everywhere they appear (completion keys, alarms, plans) in one pass.
+  const legacy = s.tasks.filter((t) => !isUuid(t.id));
+  if (legacy.length) {
+    let json = JSON.stringify(s);
+    for (const t of legacy) json = json.split(t.id).join(uuid());
+    Object.assign(s, JSON.parse(json));
+  }
+  // Demo tasks from before the `sample` flag existed: same titles, created
+  // in the same instant at first launch. Flag them so they never upload.
+  const DEMO = new Set(["Reply to landlord", "Book dentist cleaning", "Lab report: enzymes", "Read chapters 4–5"]);
+  const demo = s.tasks.filter((t) => DEMO.has(t.title));
+  if (demo.length >= 2 && demo.every((t) => t.createdAt === demo[0].createdAt)) for (const t of demo) if (t.sample === undefined) t.sample = true;
   // StrucDoist: make sure every built-in section exists (older saves have none).
   if (!Array.isArray(s.plannerSections)) s.plannerSections = [];
   for (const d of DEFAULT_SECTIONS) if (d.builtin && !s.plannerSections.find((x) => x.id === d.id)) s.plannerSections.push({ ...d });

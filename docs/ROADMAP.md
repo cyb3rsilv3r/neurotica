@@ -40,4 +40,12 @@ The master spec is the source of truth; this is the build order. Live status for
 - [x] Agenda calendar (week/2w/month), dots, "!", filters, overdue, drop-to-date
 - [x] Timeline: 24h, drag/resize, 15/30 snapping, free time, deadlines, locked recurring items
 - [x] Resizable Inbox drawer with drag-to-schedule and edge auto-scroll; undo everywhere
-- [ ] Sync tasks/sections/plans to Supabase (Phase 1, next)
+- [x] Sync tasks/sections/plans to Supabase (Phase 1)
+
+## Phase 1: sync (in progress)
+- [x] Planner tasks, sections, plans and task completions sync (bridge: src/foundation/bridge.ts)
+- [x] Completions go through complete_occurrence (server awards coins); undo voids them
+- [x] Offline outbox, last-write-wins, remote deletes, demo tasks never upload
+- [ ] Routines & habits (next)
+- [ ] Events, bills, shopping, wishlist
+- [ ] Server reminders (deploy Edge Functions + cron)

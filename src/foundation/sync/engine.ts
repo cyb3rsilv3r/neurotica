@@ -26,7 +26,7 @@ export const SYNCED: { table: string; cursor: string }[] = [
   { table: 'custom_field_definitions', cursor: 'updated_at' }, { table: 'custom_field_values', cursor: 'updated_at' }, { table: 'vacations', cursor: 'updated_at' },
   { table: 'schedules', cursor: 'updated_at' }, { table: 'schedule_pauses', cursor: 'updated_at' },
   { table: 'tags', cursor: 'updated_at' }, { table: 'projects', cursor: 'updated_at' },
-  { table: 'tasks', cursor: 'updated_at' }, { table: 'task_dependencies', cursor: 'updated_at' }, { table: 'task_tags', cursor: 'updated_at' },
+  { table: 'tasks', cursor: 'updated_at' }, { table: 'planner_sections', cursor: 'updated_at' }, { table: 'task_dependencies', cursor: 'updated_at' }, { table: 'task_tags', cursor: 'updated_at' },
   { table: 'routines', cursor: 'updated_at' }, { table: 'routine_steps', cursor: 'updated_at' }, { table: 'habits', cursor: 'updated_at' },
   { table: 'completions', cursor: 'updated_at' }, { table: 'step_logs', cursor: 'updated_at' },
   { table: 'reminder_policies', cursor: 'updated_at' }, { table: 'reminders', cursor: 'updated_at' },
@@ -113,7 +113,7 @@ export class SyncEngine {
 
   private listen() {
     if (this.unsub || !this.remote?.subscribe) return;
-    this.unsub = this.remote.subscribe(['completions', 'reminders', 'reward_ledger', 'growth_events', 'tasks', 'routines'], (t, r) => this.store.applyRemote(t, [r]));
+    this.unsub = this.remote.subscribe(['completions', 'reminders', 'reward_ledger', 'growth_events', 'tasks', 'routines', 'planner_sections'], (t, r) => this.store.applyRemote(t, [r]));
   }
   stop() { this.unsub?.(); this.unsub = undefined; if (this.timer) clearTimeout(this.timer); }
 }

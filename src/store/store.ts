@@ -101,6 +101,8 @@ export async function init() {
 // ── hooks ───────────────────────────────────────────────────
 const sub = (cb: () => void) => { listeners.add(cb); return () => listeners.delete(cb); };
 export const useApp = () => useSyncExternalStore(sub, () => state);
+/** Non-React subscription (used by the sync bridge). */
+export const subscribeApp = sub;
 export function useNow(ms = 1000) {
   const [, set] = useState(0);
   useEffect(() => { const i = setInterval(() => set((x) => x + 1), ms); return () => clearInterval(i); }, [ms]);

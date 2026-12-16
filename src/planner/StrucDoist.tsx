@@ -3,7 +3,8 @@
 // change shows everywhere at once.
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Inbox as InboxIcon, CalendarDays, AlignStartVertical, MoreHorizontal } from 'lucide-react';
-import { act, now as clock } from '../store/store';
+import { act, now as clock, useApp } from '../store/store';
+import type { AppState } from '../core/types';
 import * as A from '../core/actions';
 import { dateKey } from '../core/time';
 import { Sheet, cx } from '../ui/kit';
@@ -14,6 +15,7 @@ import { ItemEditor, undoToast } from './parts';
 import { InboxPanel } from './Inbox';
 import { AgendaPanel } from './Agenda';
 import { TimelinePanel } from './Timeline';
+import { SyncBadge } from './SyncBadge';
 
 const ICONS = { inbox: InboxIcon, agenda: CalendarDays, timeline: AlignStartVertical };
 
@@ -72,6 +74,7 @@ export function StrucDoist() {
           <div className="font-display text-xl font-semibold leading-tight" style={{ color: panel.color }}>{panel.label}</div>
           <div className="text-[11px] text-muted -mt-0.5">StrucDoist · swipe to switch</div>
         </div>
+        <SyncBadge />
         <button type="button" onClick={() => setTools(true)} aria-label="More planning tools" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><MoreHorizontal size={22} /></button>
       </header>
 
@@ -104,6 +107,7 @@ export function StrucDoist() {
       <DragGhost />
       <ItemEditor item={editing} onClose={() => setEditing(null)} />
       <Sheet open={tools} onClose={() => setTools(false)} title="More planning tools">
+        <DemoCleanup onDone={() => setTools(false)} />
         <div className="grid grid-cols-2 gap-2">
           {planningTools.map((t) => (
             <button key={t.id} type="button" onClick={() => { setTools(false); act(A.go, { view: 'tracker', cat: 'planning', tracker: t.id }); }} className="rounded-2xl border-2 border-line bg-surface p-3 text-left min-h-16">
@@ -112,6 +116,26 @@ export function StrucDoist() {
           ))}
         </div>
       </Sheet>
+    </div>
+  );
+}
+
+/** Removes the first-launch demo tasks (they never sync). */
+function DemoCleanup({ onDone }: { onDone: () => void }) {
+  const s = useApp();
+  const demo = s.tasks.filter((t) => t.sample);
+  if (!demo.length) return null;
+  const remove = () => {
+    const before = structuredClone(demo);
+    act((st: AppState) => { st.tasks = st.tasks.filter((t) => !t.sample); });
+    onDone();
+    undoToast(`Removed ${before.length} demo task${before.length > 1 ? 's' : ''}`, () => act((st: AppState) => { st.tasks.push(...before); }));
+  };
+  return (
+    <div className="rounded-2xl border-2 border-line bg-surface2/60 p-3 mb-3">
+      <div className="font-semibold">🧹 {demo.length} demo task{demo.length > 1 ? 's' : ''} from first launch</div>
+      <p className="text-xs text-muted">They stay on this device and never sync to your account.</p>
+      <button type="button" onClick={remove} className="mt-2 rounded-full border-2 border-line px-3 min-h-9 text-sm font-bold">Remove demo tasks</button>
     </div>
   );
 }

@@ -73,6 +73,7 @@ export const PK: Record<string, (r: Row) => string> = {
   task_dependencies: (r) => `${r.task_id}:${r.depends_on_id}`,
   task_tags: (r) => `${r.task_id}:${r.tag_id}`,
   owned_items: (r) => String(r.item_id),
+  planner_sections: (r) => `sec:${r.key}`,
 };
 
 export class LocalStore {

@@ -85,6 +85,18 @@ describe('StrucDoist model', () => {
     expect(q).toMatchObject({ title: 'Call vet', due: '2026-12-18', dueTime: '15:00', priority: 'high', estMin: 20, sectionId: 'errands' });
   });
 
+  it('old saves: legacy task ids become UUIDs everywhere; demo tasks are flagged', () => {
+    const base = D.initialState(Date.parse('2026-12-01T12:00:00Z'), true) as any;
+    const t0 = base.tasks[0];
+    base.tasks = base.tasks.map((t: any) => ({ ...t, id: `tk_old${t.title.length}`, sample: undefined }));
+    base.completions = { [`task:tk_old${t0.title.length}@once`]: { at: 1 } };
+    const m = D.migrate(base);
+    const fixed = m.tasks.find((t) => t.title === t0.title)!;
+    expect(fixed.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(m.completions[`task:${fixed.id}@once`]).toBeTruthy();
+    expect(m.tasks.filter((t) => t.sample).length).toBeGreaterThanOrEqual(2);
+  });
+
   it('snapping', () => {
     expect(M.snap(607, 15)).toBe(600);
     expect(M.snap(623, 15)).toBe(630);
