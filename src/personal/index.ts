@@ -93,7 +93,7 @@ export const TRACKER_MODULE: Record<string, string | null> = {
   calendar: null, todos: 'tasks', homework: 'school_work', study: 'school_work', availability: 'social', events: null,
   morning: 'routines', night: 'routines', routines: 'routines', habits: 'habits', alarms: 'routines', journal: 'journal', colors: 'journal', pixels: 'journal', focus: 'tasks', run: null,
   safe: 'finances', budget: 'finances', transactions: 'finances', bills: 'finances', subscriptions: 'finances', upcoming: 'finances', shopping: 'groceries', wishlist: 'finances', overview: 'finances',
-  meds: 'medication', water: 'hydration', food: 'meals', workouts: 'routines', skincare: 'skincare', products: 'skincare', skinphotos: 'skincare', ootd: 'outfits',
+  meds: 'medication', water: 'hydration', food: 'meals', workouts: 'routines', skincare: 'skincare', products: 'skincare', skinphotos: 'skincare', hygiene: 'routines', savings: 'finances', ootd: 'outfits',
   plants: 'plants', pets: 'pets', books: 'reading', movies: 'media',
   inbox: null, reminders: null, alarmsettings: null, appearance: null, trackers: null, general: null, account: null, personalize: null,
 };

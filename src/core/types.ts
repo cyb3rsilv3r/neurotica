@@ -101,7 +101,7 @@ export interface Routine {
   name: string;
   icon: string;
   color: string;
-  category: 'general' | 'morning' | 'evening' | 'skincare-am' | 'skincare-pm';
+  category: 'general' | 'morning' | 'evening' | 'skincare-am' | 'skincare-pm' | 'skincare-special';
   schedule: Schedule;
   steps: RoutineStep[];
   alarm?: AlarmConfig;
@@ -116,6 +116,8 @@ export interface Habit {
   schedule: Schedule;
   alarm?: AlarmConfig;
   archived?: boolean;
+  /** Which hub shows it as well as Habits: 'hygiene' (Mirror → Hygiene), 'skin' (skin photo reminder). */
+  area?: 'hygiene' | 'skin';
 }
 
 export interface DayColor { id: ID; hex: string; meaning: string }
@@ -139,7 +141,7 @@ export interface Transaction {
   type: 'income' | 'expense';
   category: string;
   note?: string;
-  source?: { kind: 'shopping' | 'bill' | 'subscription' | 'wish'; id: ID };
+  source?: { kind: 'shopping' | 'bill' | 'subscription' | 'wish' | 'savings'; id: ID };
   createdAt: number;
 }
 
@@ -175,6 +177,24 @@ export interface BudgetCategory { id: ID; name: string; limit: number; period: '
 export interface ShoppingItem { id: ID; name: string; qty: number; price: number; checked: boolean; category?: string }
 export interface ShoppingList { id: ID; name: string; items: ShoppingItem[] }
 
+// ── Savings ─────────────────────────────────────────────────
+// Two pots (cash, digital). Goals don't hold money of their own: they are
+// labels on part of the pots, so moving money into a goal never changes the
+// total (no double counting).
+export type SavingsPot = 'cash' | 'digital';
+export interface SavingsGoal { id: ID; name: string; icon: string; color: string; target: number; targetDate?: DateKey; createdAt: number; archived?: boolean }
+export interface SavingsTx {
+  id: ID; date: DateKey; createdAt: number;
+  /** deposit: +pot · withdraw: −pot · transfer: from→to · allocate: unassigned→goal (negative = back to unassigned) */
+  kind: 'deposit' | 'withdraw' | 'transfer' | 'allocate';
+  amount: number;
+  pot?: SavingsPot; to?: SavingsPot;
+  goalId?: ID;
+  note?: string;
+  /** The spending-money transaction this created, if it came from / went to the budget. */
+  txId?: ID;
+}
+
 export interface WishItem { id: ID; name: string; price?: number; link?: string; priority: Priority; notes?: string; bought?: boolean }
 
 export interface FinanceSettings {
@@ -198,16 +218,21 @@ export interface Medication {
   active: boolean;
 }
 
-export interface FoodEntry { id: ID; date: DateKey; time?: HHMM; meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink'; text: string; photoId?: ID; calories?: number }
+export interface FoodEntry { id: ID; date: DateKey; time?: HHMM; meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink'; text: string; photoId?: ID; notes?: string; /** @deprecated legacy, never shown */ calories?: number }
 
 export interface Workout { id: ID; name: string; schedule: Schedule; alarm?: AlarmConfig; active: boolean }
 
 export interface Product {
   id: ID; name: string; brand?: string; type: string; use: 'am' | 'pm' | 'both' | 'none';
-  openedOn?: DateKey; paoMonths?: number; notes?: string; finished?: boolean;
+  openedOn?: DateKey; paoMonths?: number; notes?: string;
+  /** Stopped using it (kept for the skin diary's product history). */
+  finished?: boolean;
+  photoId?: ID; purchasedOn?: DateKey; expiresOn?: DateKey;
+  stock?: 'stocked' | 'low' | 'empty';
+  startedOn?: DateKey; stoppedOn?: DateKey;
 }
 
-export interface PhotoEntry { id: ID; kind: 'skin' | 'ootd'; date: DateKey; photoId: ID; note?: string }
+export interface PhotoEntry { id: ID; kind: 'skin' | 'ootd'; date: DateKey; /** '' for a notes-only skin diary entry */ photoId: ID; note?: string; tags?: string[] }
 
 // ── Plant (lifestyle) ───────────────────────────────────────
 export interface PlantLog { id: ID; date: DateKey; action: 'water' | 'fertilise' | 'repot' | 'prune' | 'note'; note?: string }
@@ -331,6 +356,8 @@ export interface AppState {
   // wallet
   finance: FinanceSettings;
   transactions: Transaction[];
+  savingsGoals: SavingsGoal[];
+  savingsTx: SavingsTx[];
   bills: Bill[];
   subscriptions: Subscription[];
   budgets: BudgetCategory[];

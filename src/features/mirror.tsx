@@ -5,7 +5,7 @@ import type { FoodEntry, Medication, PhotoEntry, Product, Workout } from '../cor
 import { act, useApp } from '../store/store';
 import * as A from '../core/actions';
 import { agendaFor } from '../core/agenda';
-import { addDays, fmtDate, fmtTime, relDay } from '../core/time';
+import { addDays, fmtDate, fmtTime, hhmm, relDay } from '../core/time';
 import { describeRec, occursOn } from '../core/schedule';
 import { productExpiry } from '../core/derive';
 import { uid } from '../core/ids';
@@ -95,30 +95,42 @@ const MEALS = [{ value: 'breakfast', label: '🍳 Breakfast' }, { value: 'lunch'
 export function FoodTracker() {
   const s = useApp(); const today = useToday();
   const [date, setDate] = useState(today);
+  const [view, setView] = useState<'day' | 'history'>('day');
   const [edit, setEdit] = useState<FoodEntry | null>(null);
-  const list = s.food.filter((f) => f.date === date).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
-  const cal = list.reduce((a, f) => a + (f.calories ?? 0), 0);
+  const byTime = (a: FoodEntry, b: FoodEntry) => (a.time ?? '').localeCompare(b.time ?? '');
+  const list = s.food.filter((f) => f.date === date).sort(byTime);
   const fields: FieldSpec<FoodEntry>[] = [
-    { key: 'meal', label: 'Meal', type: 'chips', options: MEALS }, { key: 'text', label: 'What did you have?', type: 'textarea', required: true },
-    { key: 'time', label: 'Time', type: 'time' }, { key: 'photoId', label: 'Photo (optional)', type: 'photo' },
-    ...(s.settings.calorieLogging ? [{ key: 'calories', label: 'Calories (optional)', type: 'number', min: 0, max: 10000 } as FieldSpec<FoodEntry>] : []),
+    { key: 'meal', label: 'Meal or snack', type: 'chips', options: MEALS }, { key: 'text', label: 'What did you have?', type: 'textarea', required: true },
+    { key: 'date', label: 'Date', type: 'date' }, { key: 'time', label: 'Time', type: 'time' }, { key: 'photoId', label: 'Photo (optional)', type: 'photo' },
+    { key: 'notes', label: 'Notes (optional)', type: 'textarea', placeholder: 'Where, who with, how you felt…' },
   ];
+  const card = (f: FoodEntry) => (
+    <Card key={f.id} onClick={() => setEdit(f)}>
+      <div className="flex gap-3">
+        {f.photoId && <Photo id={f.photoId} className="h-20 w-20 rounded-2xl shrink-0" />}
+        <div className="min-w-0"><div className="text-xs font-bold text-muted">{MEALS.find((m) => m.value === f.meal)?.label}{f.time ? ` · ${fmtTime(f.time, s.settings.timeFormat)}` : ''}</div><div className="font-semibold whitespace-pre-wrap">{f.text}</div>{f.notes && <div className="text-sm text-muted whitespace-pre-wrap mt-0.5">{f.notes}</div>}</div>
+      </div>
+    </Card>
+  );
+  const days = [...new Set(s.food.map((f) => f.date))].sort().reverse().slice(0, 60);
   return (
     <div>
-      <DateNav date={date} onChange={setDate} today={today} />
-      {s.settings.calorieLogging && cal > 0 && <p className="text-sm text-muted mt-2 text-center">{cal} kcal logged</p>}
-      <div className="space-y-3 mt-3">
-        {list.map((f) => (
-          <Card key={f.id} onClick={() => setEdit(f)}>
-            <div className="flex gap-3">
-              {f.photoId && <Photo id={f.photoId} className="h-20 w-20 rounded-2xl shrink-0" />}
-              <div className="min-w-0"><div className="text-xs font-bold text-muted">{MEALS.find((m) => m.value === f.meal)?.label}{f.time ? ` · ${fmtTime(f.time, s.settings.timeFormat)}` : ''}</div><div className="font-semibold whitespace-pre-wrap">{f.text}</div>{f.calories ? <div className="text-xs text-muted">{f.calories} kcal</div> : null}</div>
-            </div>
-          </Card>
-        ))}
-        {!list.length && <Empty icon="🍽️" title="Nothing logged" body="Just write what you ate. No counting needed." />}
-      </div>
-      <AddButton onClick={() => setEdit({ id: uid('fd'), date, meal: new Date().getHours() < 11 ? 'breakfast' : new Date().getHours() < 16 ? 'lunch' : 'dinner', text: '' })}>Log food</AddButton>
+      <Segmented value={view} onChange={setView} options={[{ value: 'day', label: 'By day' }, { value: 'history', label: 'History' }]} />
+      {view === 'day' ? (
+        <>
+          <div className="mt-3"><DateNav date={date} onChange={setDate} today={today} /></div>
+          <div className="space-y-3 mt-3">
+            {list.map(card)}
+            {!list.length && <Empty icon="🍽️" title="Nothing logged" body="Just write what you ate. No counting." />}
+          </div>
+        </>
+      ) : (
+        <div className="mt-3 space-y-4">
+          {days.map((d) => <div key={d}><h3 className="text-lg mb-1.5">{relDay(d, today)}</h3><div className="space-y-2">{s.food.filter((f) => f.date === d).sort(byTime).map(card)}</div></div>)}
+          {!days.length && <Empty icon="🍽️" title="No history yet" />}
+        </div>
+      )}
+      <AddButton onClick={() => setEdit({ id: uid('fd'), date: view === 'day' ? date : today, time: hhmm(Date.now()), meal: new Date().getHours() < 11 ? 'breakfast' : new Date().getHours() < 16 ? 'lunch' : 'dinner', text: '' })}>Log a meal or snack</AddButton>
       {edit && <FormSheet title="Food" value={edit} fields={fields} onClose={() => setEdit(null)} onSave={(f) => act(A.upsert, 'food', f)} onDelete={s.food.some((f) => f.id === edit.id) ? () => { void deletePhoto(edit.photoId); act(A.remove, 'food', edit.id); } : undefined} />}
     </div>
   );

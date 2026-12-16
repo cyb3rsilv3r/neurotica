@@ -14,7 +14,7 @@ import { addDays, toMin, fromMin } from '../core/time';
 import type { AppState, CalEvent, DateKey, HHMM, PlannerSection, Priority, Task } from '../core/types';
 import { DEFAULT_SECTIONS } from '../core/defaults';
 
-export type ItemKind = 'task' | 'event' | 'bill' | 'routine';
+export type ItemKind = 'task' | 'event' | 'bill' | 'routine' | 'habit';
 export interface Item {
   key: string;            // completion key, e.g. task:abc@once
   kind: ItemKind;
@@ -117,6 +117,13 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
     const dur = Math.max(10, r.steps.reduce((m, x) => m + (x.minutes ?? 0), 0) || 20);
     const key = `routine:${r.id}@${date}`;
     blocks.push({ key, kind: 'routine', id: r.id, title: r.name, icon: r.icon, color: r.color, sectionId: 'routine', date, start: r.schedule.time, end: fromMin(Math.min(toMin(r.schedule.time) + dur, 1439)), done: !!s.completions[key], recurring: true, locked: true });
+  }
+  // Habits with a time (hygiene, the weekly skin photo…) are short locked blocks too.
+  for (const h of s.habits) {
+    if (h.archived || !h.schedule.time || !occursOn(h.schedule, date)) continue;
+    if (!h.area && !trackerOn(s, 'habits')) continue;
+    const key = `habit:${h.id}@${date}`;
+    blocks.push({ key, kind: 'habit', id: h.id, title: h.name, icon: h.icon, color: h.color, sectionId: 'routine', date, start: h.schedule.time, end: fromMin(Math.min(toMin(h.schedule.time) + (h.area === 'hygiene' ? 10 : 15), 1439)), done: !!s.completions[key], recurring: true, locked: true });
   }
   const deadlines = s.tasks.filter((t) => !isRecurringTask(t) && t.due === date && t.dueTime && !s.completions[taskKey(t, date)]).map((t) => taskItem(s, t, date, today, { start: undefined }));
   const unscheduled = items.filter((i) => !i.start && i.kind !== 'bill' && !i.isDeadlineRow);

@@ -112,12 +112,13 @@ export function rowsToRoutine(r: Row, sched: Row, steps: Row[]): Routine {
   return rt;
 }
 export function habitToRows(h: Habit) {
-  return { schedule: scheduleToRow(h.id, h.schedule), habit: { id: h.id, name: h.name.slice(0, 120) || 'Habit', icon: h.icon, color: h.color, schedule_id: h.id, alarm: h.alarm ?? null, archived_at: h.archived ? new Date(0).toISOString() : null, module_id: 'habits' } as Row };
+  return { schedule: scheduleToRow(h.id, h.schedule), habit: { id: h.id, name: h.name.slice(0, 120) || 'Habit', icon: h.icon, color: h.color, schedule_id: h.id, alarm: h.alarm ?? null, archived_at: h.archived ? new Date(0).toISOString() : null, category: h.area ?? null, module_id: 'habits' } as Row };
 }
 export function rowsToHabit(r: Row, sched: Row): Habit {
   const h: Habit = { id: String(r.id), name: String(r.name), icon: String(r.icon ?? '🌱'), color: String(r.color ?? '#8ab17d'), schedule: rowToSchedule(sched) };
   if (r.alarm) h.alarm = r.alarm as Habit['alarm'];
   if (r.archived_at) h.archived = true;
+  if (r.category === 'hygiene' || r.category === 'skin') h.area = r.category;
   return h;
 }
 /** Canonical forms for comparing an app object with what came back from the server. */

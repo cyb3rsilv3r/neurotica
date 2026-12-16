@@ -1,3 +1,4 @@
+import { isSavingsMove } from './savings';
 // Derived values shared by several trackers (pure, no side effects).
 import type { AppState, Bill, DateKey, Habit, Plant, Routine } from './types';
 import { addDays, daysBetween, dateKey, startOfWeek, monthKey } from './time';
@@ -83,12 +84,12 @@ export function periodRange(period: 'weekly' | 'monthly', today: DateKey, weekSt
 }
 
 export function spentIn(s: AppState, from: DateKey, to: DateKey, category?: string) {
-  return s.transactions.filter((t) => t.type === 'expense' && t.date >= from && t.date <= to && (!category || t.category === category)).reduce((a, t) => a + t.amount, 0);
+  return s.transactions.filter((t) => t.type === 'expense' && !isSavingsMove(t) && t.date >= from && t.date <= to && (!category || t.category === category)).reduce((a, t) => a + t.amount, 0);
 }
 
 export function spendingByCategory(s: AppState, from: DateKey, to: DateKey) {
   const m = new Map<string, number>();
-  for (const t of s.transactions) if (t.type === 'expense' && t.date >= from && t.date <= to) m.set(t.category, (m.get(t.category) ?? 0) + t.amount);
+  for (const t of s.transactions) if (t.type === 'expense' && !isSavingsMove(t) && t.date >= from && t.date <= to) m.set(t.category, (m.get(t.category) ?? 0) + t.amount);
   return [...m.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
 }
 

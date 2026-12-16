@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -14,7 +14,7 @@ import { act, useApp } from '../store/store';
 import * as A from '../core/actions';
 import { TRACKERS, catMeta, trackerMeta } from '../features/catalog';
 import { COMPONENTS } from '../features/registry';
-import { usePersonal, TRACKER_MODULE, setModulePref, MODULES } from '../personal';
+import { usePersonal, TRACKER_MODULE, setModulePref, MODULES, isBuilt } from '../personal';
 import { Button, Card, Empty, cx } from './kit';
 
 type Icon = ComponentType<LucideProps>;
@@ -25,12 +25,12 @@ const T = (id: string, label: string, icon: Icon, color: string): Tab => ({ id, 
  *  appear in a second section (same data, not a copy): shopping and savings
  *  show in the wallet as well as the shopping bag. */
 export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
-  wallet: [T('budget', 'Budget', PiggyBank, '#c9894f'), T('transactions', 'Expenses', Coins, '#d9a441'), T('bills', 'Bills', Receipt, '#e8836b'), T('wishlist', 'Savings', Gift, '#9d8bd1'), T('shopping', 'Shopping', ShoppingCart, '#6f9e5b'),
-    T('safe', 'Safe to spend', ShieldCheck, '#5aa2c2'), T('subscriptions', 'Subscriptions', Repeat, '#d98aa6'), T('upcoming', 'Upcoming', CalendarClock, '#6c8ebf'), T('overview', 'Overview', ChartPie, '#c98f63')],
+  wallet: [T('budget', 'Budget', Wallet, '#c9894f'), T('transactions', 'Expenses', Coins, '#d9a441'), T('bills', 'Bills', Receipt, '#e8836b'), T('savings', 'Savings', PiggyBank, '#9d8bd1'), T('shopping', 'Shopping', ShoppingCart, '#6f9e5b'),
+    T('safe', 'Safe to spend', ShieldCheck, '#5aa2c2'), T('wishlist', 'Wishlist', Gift, '#d98aa6'), T('subscriptions', 'Subscriptions', Repeat, '#d98aa6'), T('upcoming', 'Upcoming', CalendarClock, '#6c8ebf'), T('overview', 'Overview', ChartPie, '#c98f63')],
   shopping: [T('shopping', 'Shopping list', ShoppingCart, '#6f9e5b'), T('wishlist', 'Wishlist', Gift, '#9d8bd1')],
   routines: [T('routines', 'Routines', Repeat, '#9d8bd1'), T('morning', 'Morning', Sun, '#e9a23b'), T('night', 'Night', Moon, '#6c7bbf'), T('habits', 'Habits', Sprout, '#6f9e5b'), T('alarms', 'Alarms', AlarmClock, '#e8836b'),
     T('journal', 'Journal', NotebookPen, '#c98f63'), T('colors', 'Colour of the day', Palette, '#d98aa6'), T('pixels', 'Year in pixels', Grid3x3, '#9d8bd1')],
-  mirror: [T('skincare', 'Skincare', Sparkles, '#d98aa6'), T('products', 'Products', Package, '#c98f63'), T('skinphotos', 'Progress photos', Camera, '#6c8ebf')],
+  mirror: [T('products', 'Products', Package, '#c98f63'), T('skincare', 'Skincare', Sparkles, '#d98aa6'), T('hygiene', 'Hygiene', ShowerHead, '#5aa2c2'), T('skinphotos', 'Skin diary', Camera, '#9d8bd1')],
   water: [T('water', 'Hydration', Droplets, '#5aa2c2'), T('food', 'Food log', Utensils, '#e9a23b')],
   laptop: [T('homework', 'Homework', GraduationCap, '#6c8ebf'), T('study', 'Study planner', BookOpen, '#9d8bd1'), T('focus', 'Focus timer', Timer, '#e8836b')],
   bookshelf: [T('books', 'Books', BookMarked, '#9d8bd1'), T('movies', 'Films & shows', Clapperboard, '#e8836b')],
@@ -59,7 +59,10 @@ function useVisible() {
 export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId; tracker?: string; param?: string; openDev: () => void }) {
   const meta = catMeta(cat);
   const visible = useVisible();
-  const all = (SECTION_TABS[cat] ?? TRACKERS.filter((t) => t.cat === cat).map((t) => T(t.id, t.title, Sparkles, meta.color))).filter((t) => visible(t.id));
+  const every = SECTION_TABS[cat] ?? TRACKERS.filter((t) => t.cat === cat).map((t) => T(t.id, t.title, Sparkles, meta.color));
+  const all = every.filter((t) => visible(t.id));
+  // Tools here whose module is switched off: offer them, quietly, instead of hiding them for good.
+  const offMods = [...new Set(every.filter((t) => !visible(t.id)).map((t) => TRACKER_MODULE[t.id]).filter((m): m is string => !!m && isBuilt(m)))];
   const remembered = (() => { try { return sessionStorage.getItem(`sec.${cat}`) ?? undefined; } catch { return undefined; } })();
   const inSettings = !!tracker && SETTINGS.some((t) => t.id === tracker);
   const current = (inSettings ? 'settings' : tracker && all.some((t) => t.id === tracker) ? tracker : undefined) ?? (remembered && all.some((t) => t.id === remembered) ? remembered : undefined) ?? all[0]?.id;
@@ -92,6 +95,12 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
         )}
       </div>
       <div className="mx-auto max-w-2xl px-4 pt-4 pb-24">
+        {all.length > 0 && offMods.length > 0 && !inSettings && (
+          <div className="mb-3 flex flex-wrap gap-1.5 items-center text-xs text-muted">
+            <span>Also in here:</span>
+            {offMods.map((m) => <button key={m} type="button" onClick={() => setModulePref(m, { enabled: true })} className="rounded-full border-2 border-dashed border-line px-2.5 min-h-8 font-bold">+ {MODULES.find((x) => x.id === m)?.name ?? m}</button>)}
+          </div>
+        )}
         {!all.length ? <SwitchedOff cat={cat} />
           : current === 'settings' && !inSettings ? (
             <div className="grid gap-2">

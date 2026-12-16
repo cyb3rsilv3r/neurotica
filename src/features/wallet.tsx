@@ -1,3 +1,4 @@
+import { isSavingsMove } from '../core/savings';
 // Wallet — finances & shopping.
 import { relLower } from '../core/time';
 import { useMemo, useState } from 'react';
@@ -68,8 +69,8 @@ export function TransactionsTracker() {
   const [month, setMonth] = useState(monthKey(today));
   const [edit, setEdit] = useState<Transaction | null>(null);
   const list = s.transactions.filter((t) => t.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-  const inc = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
-  const exp = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+  const inc = list.filter((t) => t.type === 'income' && !isSavingsMove(t)).reduce((a, t) => a + t.amount, 0);
+  const exp = list.filter((t) => t.type === 'expense' && !isSavingsMove(t)).reduce((a, t) => a + t.amount, 0);
   const shift = (n: number) => { const d = new Date(month + '-15T12:00'); d.setMonth(d.getMonth() + n); setMonth(dateKey(d.getTime()).slice(0, 7)); };
   const blank = (type: Transaction['type']): Transaction => ({ id: uid('tx'), date: today, amount: 0, type, category: type === 'income' ? 'Income' : 'Other', createdAt: Date.now() });
   return (
@@ -281,7 +282,7 @@ export function OverviewTracker() {
   const cats = spendingByCategory(s, from, to);
   const total = cats.reduce((a, c) => a + c.amount, 0);
   const max = Math.max(1, ...cats.map((c) => c.amount));
-  const months = useMemo(() => Array.from({ length: 6 }, (_, i) => { const d = new Date(today + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() - (5 - i)); const k = dateKey(d.getTime()).slice(0, 7); return { k, v: s.transactions.filter((t) => t.type === 'expense' && t.date.startsWith(k)).reduce((a, t) => a + t.amount, 0) }; }), [s.transactions, today]);
+  const months = useMemo(() => Array.from({ length: 6 }, (_, i) => { const d = new Date(today + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() - (5 - i)); const k = dateKey(d.getTime()).slice(0, 7); return { k, v: s.transactions.filter((t) => t.type === 'expense' && !isSavingsMove(t) && t.date.startsWith(k)).reduce((a, t) => a + t.amount, 0) }; }), [s.transactions, today]);
   const mmax = Math.max(1, ...months.map((x) => x.v));
   return (
     <div>

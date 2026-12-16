@@ -142,6 +142,14 @@ function StepsEditor({ value, onChange, skincare }: { value: RoutineStep[]; onCh
             </div>
           </div>
         ))}
+        {skincare && s.products.some((p) => !p.finished && !value.some((x) => x.productId === p.id)) && (
+          <div>
+            <p className="text-xs font-bold text-muted mb-1">Add from your products (in the order you apply them):</p>
+            <div className="flex flex-wrap gap-1.5">{s.products.filter((p) => !p.finished && !value.some((x) => x.productId === p.id)).map((p) => (
+              <button key={p.id} type="button" onClick={() => onChange([...value, { id: uid('st'), title: `${p.type}: ${p.name}`, productId: p.id }])} className={cx('rounded-full border-2 px-2.5 min-h-9 text-xs font-semibold bg-surface', p.stock === 'empty' ? 'border-bad/40 text-muted' : 'border-line')}>+ {p.name}{p.stock === 'empty' ? ' (empty)' : ''}</button>
+            ))}</div>
+          </div>
+        )}
         <div className="flex gap-2"><input value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="Add a step" /><Button onClick={add} aria-label="Add step"><Plus size={18} /></Button></div>
         {s.meds.length > 0 && <p className="text-xs text-muted">Link a medication and ticking that step logs the dose in your Medication tracker.</p>}
       </div>
@@ -154,7 +162,7 @@ export function routineFields(skincare: boolean): FieldSpec<Routine>[] {
     { key: 'name', label: 'Name', type: 'text', required: true },
     { key: 'icon', label: 'Icon', type: 'emoji' },
     { key: 'color', label: 'Colour', type: 'color' },
-    { key: 'category', label: 'Kind', type: 'chips', options: skincare ? [{ value: 'skincare-am', label: '☀️ Morning' }, { value: 'skincare-pm', label: '🌙 Evening' }] : [{ value: 'general', label: 'General' }, { value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }] },
+    { key: 'category', label: 'Kind', type: 'chips', options: skincare ? [{ value: 'skincare-am', label: '☀️ Morning' }, { value: 'skincare-pm', label: '🌙 Evening' }, { value: 'skincare-special', label: '✨ Special (exfoliate, mask, recovery…)' }] : [{ value: 'general', label: 'General' }, { value: 'morning', label: 'Morning' }, { value: 'evening', label: 'Evening' }] },
     { key: 'schedule', label: 'When', type: 'schedule' },
     { key: 'steps', label: 'Steps', type: 'custom', render: (d, set) => <StepsEditor value={d.steps} skincare={skincare} onChange={(steps) => set({ steps })} /> },
     { key: 'alarm', label: 'Alarm', type: 'alarm' },
@@ -184,13 +192,30 @@ export function RoutineList({ skincare, param }: { skincare: boolean; param?: st
                 </button>
                 {todayOn && (s.completions[key] ? <Badge tone="good">Done</Badge> : <Button size="sm" variant="primary" onClick={() => act(A.go, { view: 'tracker', cat: skincare ? 'mirror' : 'routines', tracker: 'run', param: key })}><Play size={14} /> {n ? `${n}/${r.steps.length}` : 'Start'}</Button>)}
               </div>
+              <History routine={r} today={today} />
             </Card>
           );
         })}
-        {!list.length && <Empty icon={skincare ? '🧴' : '🔁'} title="No routines yet" />}
+        {!list.length && <Empty icon={skincare ? '🧴' : '🔁'} title="No routines yet" body={skincare ? 'Try a morning and an evening routine, plus special ones like exfoliating on Tuesdays and Fridays.' : undefined} />}
       </div>
       <AddButton onClick={() => setEdit(newRoutine(skincare ? 'skincare-am' : 'general', today))}>{skincare ? 'Add skincare routine' : 'Add routine'}</AddButton>
       {edit && <FormSheet title={edit.name || 'New routine'} value={edit} fields={routineFields(skincare)} validate={(r) => (r.steps.length ? null : 'Add at least one step.')} onClose={() => setEdit(null)} onSave={(r) => act(A.upsert, 'routines', r)} onDelete={s.routines.some((r) => r.id === edit.id) ? () => act(A.remove, 'routines', edit.id) : undefined} />}
+    </div>
+  );
+}
+/** Last two weeks at a glance: filled = done, ring = scheduled but missed, blank = not scheduled. */
+function History({ routine: r, today }: { routine: Routine; today: string }) {
+  const s = useApp();
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13));
+  const on = days.filter((d) => occursOn(r.schedule, d) && d <= today);
+  if (!on.length) return null;
+  const done = on.filter((d) => s.completions[`routine:${r.id}@${d}`]).length;
+  return (
+    <div className="mt-2.5 flex items-center gap-2">
+      <div className="flex gap-1 flex-1" aria-label={`Done ${done} of ${on.length} times in the last two weeks`}>
+        {days.map((d) => { const sch = occursOn(r.schedule, d); const ok = !!s.completions[`routine:${r.id}@${d}`]; return <span key={d} title={fmtDate(d)} className="h-2.5 flex-1 rounded-full" style={{ background: ok ? r.color : 'transparent', border: sch && d <= today && !ok ? `1.5px solid ${r.color}66` : sch ? `1.5px dashed ${r.color}33` : '1.5px solid transparent' }} />; })}
+      </div>
+      <span className="text-[11px] text-muted font-bold tabular-nums">{done}/{on.length}</span>
     </div>
   );
 }

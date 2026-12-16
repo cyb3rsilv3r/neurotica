@@ -169,7 +169,6 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
             <Field label="Unit"><select value={st.waterUnit} onChange={(e) => set({ waterUnit: e.target.value as Settings['waterUnit'], waterStep: e.target.value === 'glass' ? 1 : e.target.value === 'ml' ? 250 : 8, waterGoal: e.target.value === 'glass' ? 8 : e.target.value === 'ml' ? 2000 : 64 })}><option value="glass">glasses</option><option value="ml">ml</option><option value="oz">oz</option></select></Field>
             <Field label="Per tap"><NumberInput value={st.waterStep} min={1} max={2000} onChange={(n) => set({ waterStep: n })} /></Field>
           </div>
-          <Toggle checked={st.calorieLogging} onChange={(v) => set({ calorieLogging: v })} label="Optional calorie field in food diary" hint="Off by default. The diary is about what you ate, not numbers." />
         </Card>
       </Section>
       <Section title="Your data">
