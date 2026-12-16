@@ -84,7 +84,8 @@ export function Onboarding() {
           <div className="pt-10 text-center">
             <div className="text-6xl" aria-hidden>🛋️</div>
             <h1 className="text-3xl font-semibold mt-4">Welcome to Neurotica</h1>
-            <p className="text-muted mt-2">As simple as you need. As neurotic as you want.</p>
+            <p className="serif-italic text-xl text-accent mt-2">for people who find planning sexy</p>
+            <p className="text-muted mt-1 text-sm">As simple as you need. As neurotic as you want.</p>
             <p className="text-sm text-muted mt-4">A few quick choices so your apartment fits how you actually live. Takes about a minute, and you can change all of it later.</p>
           </div>
         )}
