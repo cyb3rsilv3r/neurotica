@@ -31,7 +31,7 @@ export function AlarmRinger() {
         {checkin ? (
           <div className="grid gap-2 mt-6">
             <Button size="lg" variant="primary" onClick={() => act(A.startCheckInFromAlarm, key)}>Start check-in</Button>
-            <Button onClick={() => act(A.answerAlarm, key, false)}>Not yet (ask again in {s.settings.defaultRetryMin} min)</Button>
+            <Later k={key} checkin />
           </div>
         ) : (
           <>
@@ -40,11 +40,25 @@ export function AlarmRinger() {
               <Button size="lg" variant="primary" onClick={() => act(A.answerAlarm, key, true)}><Check size={20} /> Yes, I did it</Button>
               <Button size="lg" onClick={() => act(A.answerAlarm, key, false)}><X size={20} /> No, I didn’t</Button>
             </div>
+            <Later k={key} />
             <p className="text-xs text-muted mt-3">“No” rings again in {e?.alarm?.retryMin ?? s.settings.defaultRetryMin} min.{s.settings.strictMode ? ` Strict mode: each “No” is a strike (${rt?.strikes ?? 0}/${s.settings.strikeThreshold}).` : ''}</p>
           </>
         )}
         {keys.length > 1 && <Badge className="mt-3">{keys.length - 1} more waiting</Badge>}
       </div>
+    </div>
+  );
+}
+
+/** Snooze choices plus “not today”, so an alarm never nags on a loop. */
+function Later({ k, checkin }: { k: string; checkin?: boolean }) {
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-bold text-muted mb-1.5">{checkin ? 'Not yet? Ask me again in' : 'Not now? Remind me in'}</p>
+      <div className="grid grid-cols-3 gap-2">
+        {[10, 30, 60].map((m) => <Button key={m} size="sm" onClick={() => act(A.snoozeAlarm, k, m)}>{m === 60 ? '1 hour' : `${m} min`}</Button>)}
+      </div>
+      <button type="button" onClick={() => act(A.dismissAlarmToday, k)} className="mt-2 text-sm font-bold text-muted underline min-h-10">{checkin ? 'Skip the check-in today' : 'Stop reminding me today'}</button>
     </div>
   );
 }

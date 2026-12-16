@@ -1,7 +1,7 @@
 // User actions. Signature: (draft, now, fx, ...args). The store runs
 // reconcile() after each one.
 import type { AppState, CategoryId, DateKey, MorningPlan, NightReview, Route, Settings, ShoppingItem } from './types';
-import { setEntryDone, answerAlarm as answer, payBill as pay, startOverride as override, pushInbox, type Fx } from './engine';
+import { setEntryDone, snoozeAlarm as snooze, dismissAlarmToday as dismissToday, answerAlarm as answer, payBill as pay, startOverride as override, pushInbox, type Fx } from './engine';
 import { findEntry, type Entry } from './agenda';
 import { dateKey, addDays, MIN, hhmm } from './time';
 import { uid } from './ids';
@@ -41,6 +41,8 @@ export const toggleKey: A<[string, boolean]> = (s, now, fx, key, done) => {
   else delete s.completions[key];
 };
 export const answerAlarm: A<[string, boolean]> = (s, now, fx, key, yes) => answer(s, fx, now, key, yes);
+export const snoozeAlarm: A<[string, number]> = (s, now, fx, key, min) => snooze(s, fx, now, key, min);
+export const dismissAlarmToday: A<[string]> = (s, now, fx, key) => dismissToday(s, fx, now, key);
 export const startCheckInFromAlarm: A<[string]> = (s, now, fx, key) => {
   const rt = s.alarms[key]; if (rt) rt.nextRingAt = now + 30 * MIN;
   s.route = { view: 'tracker', cat: 'routines', tracker: key.startsWith('checkin:morning') ? 'morning' : 'night' };

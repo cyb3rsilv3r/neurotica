@@ -120,3 +120,22 @@ describe('alarms', () => {
     expect(s.inbox.length).toBe(n);
   });
 });
+
+describe('alarm snooze and skip', () => {
+  it('snooze pushes the ring out; "not today" silences it until tomorrow', async () => {
+    const E = await import('../src/core/engine');
+    const s = initialState(T0 - 86_400_000, false);
+    s.settings.checkInAlarms = true; s.settings.morningTime = '08:00';
+    const fx: any[] = [];
+    const nine = new Date(T0); nine.setHours(9, 0, 0, 0);
+    E.reconcile(s, +nine, fx);
+    const key = Object.keys(s.alarms).find((k) => k.startsWith('checkin:morning'))!;
+    expect(key).toBeTruthy();
+    E.snoozeAlarm(s, fx, +nine, key, 60);
+    expect(E.ringing(s, +nine + 30 * 60000)).not.toContain(key);
+    expect(E.ringing(s, +nine + 61 * 60000)).toContain(key);
+    E.dismissAlarmToday(s, fx, +nine, key);
+    E.reconcile(s, +nine + 3 * 3600000, fx);
+    expect(E.ringing(s, +nine + 3 * 3600000)).not.toContain(key);
+  });
+});

@@ -1,6 +1,7 @@
 // StrucDoist: Inbox → Agenda → Timeline, swiping in a loop, with a
 // fixed bottom bar. All three panels read the same records, so any
 // change shows everywhere at once.
+import { AreaSettings } from '../features/areaSettings';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Inbox as InboxIcon, CalendarDays, AlignStartVertical, MoreHorizontal, Home } from 'lucide-react';
 import { act, now as clock, useApp } from '../store/store';
@@ -107,7 +108,7 @@ export function StrucDoist() {
 
       <DragGhost />
       <ItemEditor item={editing} onClose={() => setEditing(null)} />
-      <Sheet open={tools} onClose={() => setTools(false)} title="More planning tools">
+      <Sheet open={tools} onClose={() => setTools(false)} title="Planning tools & settings">
         <DemoCleanup onDone={() => setTools(false)} />
         <div className="grid grid-cols-2 gap-2">
           {planningTools.map((t) => (
@@ -116,6 +117,8 @@ export function StrucDoist() {
             </button>
           ))}
         </div>
+        <h3 className="text-lg mt-5 mb-2">Planner settings</h3>
+        <AreaSettings cat="planning" />
       </Sheet>
     </div>
   );

@@ -151,7 +151,7 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
   // Alarms: only today's undone entries; past days never re-ring.
   const live = new Set<string>();
   for (const e of entries) {
-    if (!e.alarm?.enabled || e.done) continue;
+    if (!e.alarm?.enabled || e.done || s.sentReminders[`dismissed:${e.key}`]) continue;
     const ringAt = at(today, e.alarm.time ?? e.time ?? '09:00');
     if (now < ringAt || ringAt < s.createdAt) continue;
     live.add(e.key);
@@ -161,10 +161,12 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
   // Check-in alarms
   if (s.settings.checkInAlarms) {
     for (const [type, time] of [['morning', s.settings.morningTime], ['night', s.settings.nightTime]] as const) {
-      const done = type === 'morning' ? s.morning[today]?.completedAt : s.night[today]?.completedAt;
+      // Doing your morning (or evening) routine counts: no nagging about a check-in after you've clearly started the day.
+      const routineDone = s.routines.some((r) => r.category === (type === 'morning' ? 'morning' : 'evening') && s.completions[`routine:${r.id}@${today}`]);
+      const done = (type === 'morning' ? s.morning[today]?.completedAt : s.night[today]?.completedAt) || routineDone;
       const key = `checkin:${type}@${today}`;
       const ringAt = at(today, time);
-      if (done || now < ringAt || ringAt < s.createdAt || !trackerEnabled(s, type)) continue;
+      if (done || now < ringAt || ringAt < s.createdAt || !trackerEnabled(s, type) || s.sentReminders[`dismissed:${key}`]) continue;
       live.add(key);
       const rt = (s.alarms[key] ??= { key, firstRingAt: ringAt, nextRingAt: Math.max(ringAt, now - 1), rings: 0, noCount: 0, strikes: 0 });
       ringOnce(s, fx, now, rt, type === 'morning' ? 'Morning check-in' : 'Nightly check-in', type === 'morning' ? 'Time to plan your day.' : 'Time to close out the day.');
@@ -195,6 +197,19 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
       fx.push({ type: 'vibrate', pattern: [60] });
     }
   }
+}
+
+/** “Remind me in…”: push the next ring out without counting it as a “No”. */
+export function snoozeAlarm(s: AppState, fx: Fx, now: number, key: string, minutes: number) {
+  const rt = s.alarms[key]; if (!rt) return;
+  rt.nextRingAt = now + minutes * MIN;
+  fx.push({ type: 'toast', text: minutes >= 60 ? `Okay, I’ll ask again in ${minutes / 60} hour${minutes > 60 ? 's' : ''}.` : `Okay, I’ll ask again in ${minutes} min.` });
+}
+/** “Not today”: this alarm stays quiet until tomorrow. The item itself isn’t marked done. */
+export function dismissAlarmToday(s: AppState, fx: Fx, now: number, key: string) {
+  s.sentReminders[`dismissed:${key}`] = now;
+  delete s.alarms[key];
+  fx.push({ type: 'toast', text: 'Okay, no more reminders for this today.' });
 }
 
 function ringOnce(s: AppState, fx: Fx, now: number, rt: AppState['alarms'][string], title: string, body: string) {

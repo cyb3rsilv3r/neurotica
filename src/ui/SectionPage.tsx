@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -15,7 +15,8 @@ import * as A from '../core/actions';
 import { TRACKERS, catMeta, trackerMeta } from '../features/catalog';
 import { COMPONENTS } from '../features/registry';
 import { usePersonal, TRACKER_MODULE, setModulePref, MODULES, isBuilt } from '../personal';
-import { Button, Card, Empty, cx } from './kit';
+import { Button, Card, Empty, Sheet, cx } from './kit';
+import { AreaSettings } from '../features/areaSettings';
 import { FirstTip } from './Tip';
 import { startTour } from './Tour';
 
@@ -43,7 +44,7 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
 };
 /** Phone settings live behind one "Settings" icon so the phone isn't a wall of switches. */
 const SETTINGS: Tab[] = [
-  T('personalize', 'How neurotic are we? ♡', SlidersHorizontal, '#9d8bd1'), T('account', 'Account & sync', Cloud, '#6c8ebf'), T('calendars', 'Calendar links', Link2, '#7fae6b'), T('reminders', 'Reminders', Bell, '#e9a23b'),
+  T('personalize', 'How neurotic are we? ♡', SlidersHorizontal, '#9d8bd1'), T('areasettings', 'Settings for each area', LayoutGrid, '#d9a441'), T('account', 'Account & sync', Cloud, '#6c8ebf'), T('calendars', 'Calendar links', Link2, '#7fae6b'), T('reminders', 'Reminders', Bell, '#e9a23b'),
   T('alarmsettings', 'Alarm settings', AlarmClock, '#e8836b'), T('appearance', 'Appearance', Palette, '#d98aa6'), T('trackers', 'Trackers', Puzzle, '#6f9e5b'), T('general', 'General', Settings, '#8a7f99'),
 ];
 const PRIMARY = 5;
@@ -69,6 +70,7 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
   const inSettings = !!tracker && SETTINGS.some((t) => t.id === tracker);
   const current = (inSettings ? 'settings' : tracker && all.some((t) => t.id === tracker) ? tracker : undefined) ?? (remembered && all.some((t) => t.id === remembered) ? remembered : undefined) ?? all[0]?.id;
   const [more, setMore] = useState(false);
+  const [gear, setGear] = useState(false);
   const pick = (id: string) => { try { sessionStorage.setItem(`sec.${cat}`, id); } catch { /* */ } setMore(false); act(A.go, { view: 'tracker', cat, tracker: id }); };
   const primary = all.slice(0, PRIMARY), extra = all.slice(PRIMARY);
   const extraActive = extra.some((t) => t.id === current);
@@ -82,6 +84,7 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
         <div className="mx-auto max-w-2xl flex items-center gap-2 px-3 h-14">
           <button onClick={() => (inSettings ? pick('settings') : cat === 'planning' ? act(A.openCategory, 'planning') : act(A.home))} className="flex items-center gap-0.5 h-10 pr-3 pl-1 rounded-xl font-bold text-muted hover:bg-surface2" aria-label={inSettings ? 'Back to settings' : cat === 'planning' ? 'Back to planner' : 'Back to bedroom'}><ChevronLeft size={22} />{inSettings ? 'Settings' : cat === 'planning' ? 'Planner' : 'Bedroom'}</button>
           <h1 className="flex-1 text-center text-[1.55rem] truncate" style={{ color: meta.color }}>{sub ?? meta.title}</h1>
+          {cat !== 'phone' && <button onClick={() => setGear(true)} className="h-10 w-10 grid place-items-center rounded-xl text-muted hover:bg-surface2" aria-label={`${meta.object} settings`}><Settings size={20} /></button>}
           <button onClick={() => act(A.home)} className="h-10 w-10 grid place-items-center rounded-xl text-muted hover:bg-surface2" aria-label="Home: bedroom"><Home size={21} /></button>
         </div>
         {all.length > 1 && !inSettings && (
@@ -96,6 +99,7 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
           </div>
         )}
       </div>
+      <Sheet open={gear} onClose={() => setGear(false)} title={`${meta.object} settings`}><AreaSettings cat={cat} /></Sheet>
       <div className="mx-auto max-w-2xl px-4 pt-4 pb-24">
         {all.length > 0 && offMods.length > 0 && !inSettings && (
           <div className="mb-3 flex flex-wrap gap-1.5 items-center text-xs text-muted">

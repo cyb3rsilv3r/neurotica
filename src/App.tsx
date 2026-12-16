@@ -20,7 +20,7 @@ import { StrucDoist } from './planner/StrucDoist';
 
 setPhotoErrorHandler((t) => toast(t, 'bad'));
 
-const SETTINGS_IDS = new Set(['personalize', 'account', 'calendars', 'reminders', 'alarmsettings', 'appearance', 'trackers', 'general']);
+const SETTINGS_IDS = new Set(['personalize', 'account', 'calendars', 'areasettings', 'reminders', 'alarmsettings', 'appearance', 'trackers', 'general']);
 const parent = (r: Route): Route | null => {
   if (r.view === 'tracker' && SETTINGS_IDS.has(r.tracker)) return { view: 'tracker', cat: 'phone', tracker: 'settings' };
   if (r.view === 'tracker' && (r.tracker === 'run' || r.cat === 'planning')) return { view: 'category', cat: r.cat };

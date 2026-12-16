@@ -154,24 +154,10 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
     <div>
       <Card>
         <Field label="Your name"><input value={st.name} onChange={(e) => set({ name: e.target.value.slice(0, 30) })} placeholder="For the greeting" /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Morning check-in"><input type="time" value={st.morningTime} onChange={(e) => e.target.value && set({ morningTime: e.target.value })} /></Field>
-          <Field label="Nightly check-in"><input type="time" value={st.nightTime} onChange={(e) => e.target.value && set({ nightTime: e.target.value })} /></Field>
-          <Field label="Awake from" hint="For availability"><input type="time" value={st.availStart} onChange={(e) => e.target.value && set({ availStart: e.target.value })} /></Field>
-          <Field label="Until"><input type="time" value={st.availEnd} onChange={(e) => e.target.value && set({ availEnd: e.target.value })} /></Field>
-        </div>
         <Field label="Time format"><Segmented value={st.timeFormat} onChange={(timeFormat) => set({ timeFormat })} options={[{ value: '12h', label: '12-hour' }, { value: '24h', label: '24-hour' }]} /></Field>
         <Field label="Week starts"><Segmented value={String(st.weekStart) as '0' | '1'} onChange={(v) => set({ weekStart: Number(v) as 0 | 1 })} options={[{ value: '1', label: 'Monday' }, { value: '0', label: 'Sunday' }]} /></Field>
       </Card>
-      <Section title="Tracker settings">
-        <Card>
-          <div className="grid grid-cols-3 gap-2">
-            <Field label="Water goal"><NumberInput value={st.waterGoal} min={1} max={5000} onChange={(n) => set({ waterGoal: n })} /></Field>
-            <Field label="Unit"><select value={st.waterUnit} onChange={(e) => set({ waterUnit: e.target.value as Settings['waterUnit'], waterStep: e.target.value === 'glass' ? 1 : e.target.value === 'ml' ? 250 : 8, waterGoal: e.target.value === 'glass' ? 8 : e.target.value === 'ml' ? 2000 : 64 })}><option value="glass">glasses</option><option value="ml">ml</option><option value="oz">oz</option></select></Field>
-            <Field label="Per tap"><NumberInput value={st.waterStep} min={1} max={2000} onChange={(n) => set({ waterStep: n })} /></Field>
-          </div>
-        </Card>
-      </Section>
+      <p className="text-xs text-muted mt-2 px-1">Water goal, money, check-in times and other area settings are under Settings for each area, or the ⚙ inside each area.</p>
       <Section title="Your data">
         <Card>
           <p className="text-sm text-muted mb-3">Everything stays on this device. Export a backup now and then.</p>
