@@ -130,6 +130,7 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
   const unscheduled = items.filter((i) => !i.start && i.kind !== 'bill' && !i.isDeadlineRow);
   // Events from your other calendars (Google, iCloud…): fixed blocks to plan around.
   const allDay: { title: string; color: string }[] = [];
+  for (const o of s.outfits ?? []) if (o.scheduled === date) allDay.push({ title: `👗 ${o.name}`, color: '#c98f63' });
   for (const e of outsideEventsOn(date)) {
     if (e.allDay || !e.start) { allDay.push({ title: e.title, color: e.cal.color }); continue; }
     blocks.push({ key: `ext:${e.cal.id}:${e.uid}@${date}`, kind: 'external', id: e.uid, title: e.title, icon: '🗓️', color: e.cal.color, sectionId: 'appointments', date, start: e.start, end: e.end!, done: false, recurring: false, locked: true, note: [e.cal.name, e.location].filter(Boolean).join(' · ') } as Item);

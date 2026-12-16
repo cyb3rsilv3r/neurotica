@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, Plus, Heart, WashingMachine, Archive, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -39,7 +39,7 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
   bookshelf: [T('books', 'Books', BookMarked, '#9d8bd1'), T('movies', 'Films & shows', Clapperboard, '#e8836b')],
   planning: [T('calendar', 'Calendar', CalendarDays, '#e8836b'), T('todos', 'To-dos', ListChecks, '#6f9e5b'), T('events', 'Appointments', Stethoscope, '#6c8ebf')],
   phone: [T('availability', 'Social', Users, '#d98aa6'), T('inbox', 'Notifications', Inbox, '#6c8ebf'), T('settings', 'Settings', Settings, '#8a7f99')],
-  pillbox: [T('meds', 'Medication', Pill, '#d98aa6')], fitness: [T('workouts', 'Workouts', Dumbbell, '#7fae6b')], wardrobe: [T('ootd', 'Outfits', Shirt, '#c98f63')],
+  pillbox: [T('meds', 'Medication', Pill, '#d98aa6')], fitness: [T('workouts', 'Workouts', Dumbbell, '#7fae6b')], wardrobe: [T('closet', 'Closet', Shirt, '#c98f63'), T('closetadd', 'Add', Plus, '#7fae6b'), T('dress', 'Dressing room', Sparkles, '#d98aa6'), T('outfits', 'Saved outfits', Heart, '#d05c70'), T('ootd', 'OOTD', Camera, '#9d8bd1'), T('laundry', 'Laundry', WashingMachine, '#5aa2c2'), T('storage', 'Storage', Archive, '#c9a24a')],
   pets: [T('pets', 'Pets', PawPrint, '#9d8bd1')], plant: [T('plants', 'Plants', Leaf, '#6f9e5b')],
 };
 /** Phone settings live behind one "Settings" icon so the phone isn't a wall of switches. */
@@ -72,7 +72,8 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
   const [more, setMore] = useState(false);
   const [gear, setGear] = useState(false);
   const pick = (id: string) => { try { sessionStorage.setItem(`sec.${cat}`, id); } catch { /* */ } setMore(false); act(A.go, { view: 'tracker', cat, tracker: id }); };
-  const primary = all.slice(0, PRIMARY), extra = all.slice(PRIMARY);
+  const nPrimary = cat === 'wardrobe' ? 6 : PRIMARY; // the closet has six everyday tools
+  const primary = all.slice(0, nPrimary), extra = all.slice(nPrimary);
   const extraActive = extra.some((t) => t.id === current);
   const C = inSettings ? COMPONENTS[tracker!] : current && current !== 'settings' ? COMPONENTS[current] : null;
   const shownTracker = inSettings ? tracker! : current;
@@ -89,8 +90,8 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
         </div>
         {all.length > 1 && !inSettings && (
           <nav aria-label={`${meta.title} sections`} className="mx-auto max-w-2xl flex justify-center gap-1 px-2 pb-2">
-            {primary.map((t) => <NavIcon key={t.id} tab={t} active={t.id === current} onClick={() => pick(t.id)} />)}
-            {extra.length > 0 && <NavIcon tab={T('more', 'More', Ellipsis, meta.color)} active={extraActive || more} onClick={() => setMore((m) => !m)} />}
+            {primary.map((t) => <NavIcon key={t.id} tab={t} active={t.id === current} onClick={() => pick(t.id)} narrow={primary.length + (extra.length ? 1 : 0) > 5} />)}
+            {extra.length > 0 && <NavIcon tab={T('more', 'More', Ellipsis, meta.color)} active={extraActive || more} onClick={() => setMore((m) => !m)} narrow={primary.length + 1 > 5} />}
           </nav>
         )}
         {more && (
@@ -120,11 +121,11 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
   );
 }
 
-function NavIcon({ tab, active, onClick }: { tab: Tab; active: boolean; onClick: () => void }) {
+function NavIcon({ tab, active, onClick, narrow }: { tab: Tab; active: boolean; onClick: () => void; narrow?: boolean }) {
   const I = tab.icon;
   return (
     <button type="button" onClick={onClick} aria-pressed={active} aria-label={tab.label}
-      className="group flex flex-col items-center gap-1 w-[4.4rem] min-h-[3.6rem] pt-1 rounded-2xl">
+      className={cx('group flex flex-col items-center gap-1 min-h-[3.6rem] pt-1 rounded-2xl', narrow ? 'w-[3.3rem]' : 'w-[4.4rem]')}>
       <span className={cx('h-10 w-10 grid place-items-center rounded-2xl transition-all duration-300', active ? 'text-white scale-105' : 'bg-surface2 group-hover:bg-surface')}
         style={active ? { background: `linear-gradient(160deg, ${tab.color}cc, ${tab.color})`, boxShadow: `0 0 0 2px ${tab.color}22, 0 0 14px 2px ${tab.color}66, 0 6px 14px -6px ${tab.color}` } : { color: tab.color }}>
         <I size={20} strokeWidth={2} />

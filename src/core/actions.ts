@@ -11,7 +11,7 @@ import { initialState } from './defaults';
 type A<Args extends unknown[] = []> = (s: AppState, now: number, fx: Fx, ...args: Args) => void;
 
 /** Collections that hold `{ id }` records and can be edited generically. */
-export type Coll = 'tasks' | 'courses' | 'events' | 'routines' | 'habits' | 'transactions' | 'bills' | 'subscriptions' | 'budgets' | 'shopping' | 'wishlist' | 'meds' | 'food' | 'workouts' | 'products' | 'photos' | 'plants' | 'books' | 'movies' | 'dayColors' | 'pets' | 'petCare' | 'petVisits' | 'savingsGoals' | 'savingsTx';
+export type Coll = 'tasks' | 'courses' | 'events' | 'routines' | 'habits' | 'transactions' | 'bills' | 'subscriptions' | 'budgets' | 'shopping' | 'wishlist' | 'meds' | 'food' | 'workouts' | 'products' | 'photos' | 'plants' | 'books' | 'movies' | 'dayColors' | 'pets' | 'petCare' | 'petVisits' | 'savingsGoals' | 'savingsTx' | 'closet' | 'closetSpots' | 'outfits' | 'ootdLog';
 
 export const upsert: A<[Coll, { id: string; [k: string]: any }]> = (s, now, fx, coll, item) => {
   const list = s[coll] as { id: string }[];

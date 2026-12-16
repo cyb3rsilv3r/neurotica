@@ -191,7 +191,7 @@ export function ProductsTracker() {
 export const SkinPhotosTracker = () => <PhotoDiary kind="skin" />;
 export const OotdTracker = () => <PhotoDiary kind="ootd" />;
 
-function PhotoDiary({ kind }: { kind: PhotoEntry['kind'] }) {
+export function PhotoDiary({ kind }: { kind: PhotoEntry['kind'] }) {
   const s = useApp(); const today = useToday();
   const [edit, setEdit] = useState<PhotoEntry | null>(null);
   const [view, setView] = useState<PhotoEntry | null>(null);

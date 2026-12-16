@@ -18,6 +18,13 @@ export async function savePhoto(file: File, max = 1000): Promise<string> {
   cache.set(id, data);
   return id;
 }
+/** Save an already-processed image (e.g. a transparent PNG from the closet editor). */
+export async function savePhotoData(data: string): Promise<string> {
+  const id = uid('photo');
+  await services.storage.save(`photo:${id}`, data);
+  cache.set(id, data);
+  return id;
+}
 export async function deletePhoto(id?: string) { if (!id) return; cache.delete(id); await services.storage.remove(`photo:${id}`); }
 export async function loadPhoto(id: string) {
   if (cache.has(id)) return cache.get(id)!;

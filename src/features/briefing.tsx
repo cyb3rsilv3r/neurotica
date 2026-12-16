@@ -44,6 +44,7 @@ export function BriefingTracker() {
   const skin = s.routines.filter((r) => r.category.startsWith('skincare') && r.active && occursOn(r.schedule, today));
   const hygiene = s.habits.filter((h) => h.area === 'hygiene' && !h.archived && occursOn(h.schedule, today)).length;
   const pets = by((e) => e.src === 'petcare' && !e.done).length;
+  const outfit = (s.outfits ?? []).find((o) => o.scheduled === today);
   const plants = by((e) => e.src === 'plant' && !e.done);
   const low = [...s.products.filter((p) => !p.finished && (p.stock === 'low' || p.stock === 'empty')).map((p) => p.name), ...(s.pets ?? []).flatMap((p) => p.supplies.filter((x) => x.level !== 'plenty').map((x) => x.name))];
   const free = freeMinutes(s, today, Math.max(toMin(hhmm(Date.now())), toMin(s.settings.morningTime)));
@@ -61,6 +62,7 @@ export function BriefingTracker() {
             {meds.length > 0 && <div>💊 {meds.map((m) => `${m.title}${m.time ? ` ${fmtTime(m.time, tf)}` : ''}`).join(', ')}</div>}
             {skin.length > 0 && <div>🧴 Skincare: {skin.map((r) => `${r.name}${r.schedule.time ? ` (${fmtTime(r.schedule.time, tf)})` : ''}`).join(', ')}</div>}
             {hygiene > 0 && <div>🪥 {hygiene} hygiene thing{hygiene > 1 ? 's' : ''}</div>}
+            {outfit && <div>👗 Wearing: {outfit.name}</div>}
             <div>💧 Water goal: {s.settings.waterGoal} {s.settings.waterUnit === 'glass' ? 'glasses' : s.settings.waterUnit}</div>
           </Line>
         )}

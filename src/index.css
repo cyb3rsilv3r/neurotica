@@ -158,10 +158,12 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
   radial-gradient(circle at 20% 20%, rgb(255 244 214 / .45) 0 2px, transparent 3px),
   radial-gradient(circle at 55% 8%, rgb(255 244 214 / .4) 0 2px, transparent 3px),
   linear-gradient(#1c2148, #3d2a52 55%, #5a3044); background-attachment: local; }
-/* wardrobe: dark wood back panel and a rail */
+/* wardrobe: a walk-in dressing room. Blush velvet walls, brass rail, warm vanity light */
 .theme-academia .sec-wardrobe { background:
-  linear-gradient(transparent 118px, #c9a24a 118px 122px, transparent 122px) ,
-  repeating-linear-gradient(90deg, #241b1d 0 90px, #1f171a 90px 92px); }
+  radial-gradient(ellipse 70% 35% at 50% 0%, rgb(255 214 170 / .16), transparent 70%),
+  linear-gradient(transparent 112px, #c9a24a 112px 116px, rgb(0 0 0 / .25) 116px 122px, transparent 122px),
+  repeating-linear-gradient(90deg, rgb(255 255 255 / .025) 0 2px, transparent 2px 46px),
+  linear-gradient(#3a1f2a, #2b1820 60%, #241419); }
 /* bookshelf: shelves every so often */
 .theme-academia .sec-bookshelf { background: repeating-linear-gradient(#22161a 0 220px, #4a2c20 220px 236px, #2a1712 236px 244px); }
 /* pillbox: nightstand top, warm wood grain */

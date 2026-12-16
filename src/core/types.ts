@@ -195,6 +195,31 @@ export interface SavingsTx {
   txId?: ID;
 }
 
+// ── Closet ──────────────────────────────────────────────────
+/** Where a garment sits on the body in the dressing room. */
+export type ClosetSlot = 'head' | 'top' | 'outer' | 'full' | 'bottom' | 'shoes' | 'accessory';
+export type Laundry = 'clean' | 'worn' | 'dirty' | 'washing';
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
+/** Placement over the base photo, as fractions of its width/height (x,y = centre). */
+export interface Placement { x: number; y: number; w: number }
+export interface ClothingItem {
+  id: ID; createdAt: number;
+  name?: string; category: string; sub?: string;
+  color: string; colorName?: string;
+  brand?: string; size?: string; seasons?: Season[]; price?: number;
+  locationId?: ID; laundry: Laundry; wears: number; lastWorn?: DateKey;
+  tags?: string[]; fav?: boolean;
+  /** Garment on its own (transparent PNG when the background was removed). */
+  garmentPhoto?: ID;
+  /** Cropped from a photo of you wearing it, lined up with your base photo. */
+  bodyPhoto?: ID;
+  placement?: Placement;
+}
+/** Bags, drawers, shelves… nfcId / ledId are reserved for the future locator hardware. */
+export interface StorageSpot { id: ID; name: string; kind: 'bag' | 'drawer' | 'shelf' | 'wardrobe' | 'box' | 'other'; parentId?: ID; nfcId?: string; ledId?: string }
+export interface Outfit { id: ID; name: string; items: Partial<Record<ClosetSlot, ID>>; tags?: string[]; fav?: boolean; scheduled?: DateKey; photoId?: ID; createdAt: number }
+export interface OotdLog { id: ID; date: DateKey; outfitId?: ID; itemIds: ID[]; photoId?: ID; note?: string }
+
 export interface WishItem { id: ID; name: string; price?: number; link?: string; priority: Priority; notes?: string; bought?: boolean; /** Set when it grew into a savings goal. */ goalId?: ID }
 
 export interface FinanceSettings {
@@ -361,6 +386,12 @@ export interface AppState {
   finance: FinanceSettings;
   transactions: Transaction[];
   savingsGoals: SavingsGoal[];
+  closet: ClothingItem[];
+  closetSpots: StorageSpot[];
+  outfits: Outfit[];
+  ootdLog: OotdLog[];
+  /** Your full-body base photo for the dressing room (private, on this device). */
+  closetBase?: { photoId: ID; takenAt: number };
   savingsTx: SavingsTx[];
   bills: Bill[];
   subscriptions: Subscription[];
