@@ -124,3 +124,55 @@ describe('planner sync (Phase 1)', () => {
     bridge.stop();
   });
 });
+
+describe('routines & habits sync (Phase 1)', () => {
+  const A1 = new LocalStore(new MemoryDB());
+  const E1 = new SyncEngine(A1, pgRemote(), () => U);
+  const B1 = new LocalStore(new MemoryDB());
+  const E2 = new SyncEngine(B1, pgRemote(), () => U);
+  let br: ReturnType<typeof startBridge>;
+  const rid = id(), s1 = id(), s2 = id(), hid = id();
+
+  it('schedule/routine/steps round-trip through the relational rows', async () => {
+    const { routineToRows, rowsToRoutine } = await import('../src/foundation/bridge');
+    const rt = { id: rid, name: 'Morning', icon: '🌤️', color: '#f2b880', category: 'morning' as const, active: true, schedule: { start: '2026-12-01', time: '08:15', rec: { kind: 'weekly' as const, days: [1, 3, 5] } }, steps: [{ id: s1, title: 'Water', minutes: 1 }, { id: s2, title: 'Meds', medId: 'm1' }], alarm: { enabled: true, retryMin: 10 } };
+    const rows = routineToRows(rt);
+    expect(rowsToRoutine(rows.routine, { ...rows.schedule, times: ['08:15:00'] }, rows.steps)).toEqual(rt);
+  });
+
+  it('a new routine and habit upload; completing them awards coins; B sees all of it', async () => {
+    br = startBridge(A1, () => true);
+    store.act(A.upsert, 'routines', { id: rid, name: 'Evening reset', icon: '🌙', color: '#9d8bd1', category: 'evening', active: true, schedule: { start: today, time: '21:00', rec: { kind: 'daily', every: 1 } }, steps: [{ id: s1, title: 'Tidy' }, { id: s2, title: 'Charge phone' }] });
+    store.act(A.upsert, 'habits', { id: hid, name: 'Stretch', icon: '🧘', color: '#8ab17d', schedule: { start: today, rec: { kind: 'weekly', days: [1, 3, 5] } } });
+    br.pushNow(); await E1.sync();
+    const coins0 = Number(((await asUser(db, U, `select coalesce(sum(coins),0)::int c from public.reward_ledger`)).rows[0] as any).c);
+    store.act(A.toggleKey, `routine:${rid}@${today}`, true);
+    store.act(A.toggleKey, `habit:${hid}@${today}`, true);
+    br.pushNow(); await E1.sync();
+    const coins1 = Number(((await asUser(db, U, `select coalesce(sum(coins),0)::int c from public.reward_ledger`)).rows[0] as any).c);
+    expect(coins1).toBeGreaterThan(coins0);
+    const steps = (await asUser(db, U, `select title from public.routine_steps where routine_id = $1 and deleted_at is null order by position`, [rid])).rows as any[];
+    expect(steps.map((x) => x.title)).toEqual(['Tidy', 'Charge phone']);
+    await E2.sync();
+    expect(B1.get('routines', rid)?.name).toBe('Evening reset');
+    expect(B1.get('habits', hid)?.name).toBe('Stretch');
+  });
+
+  it('B renames the routine and drops a step; A gets the change without duplicates', async () => {
+    B1.upsert('routines', { ...B1.get('routines', rid)!, name: 'Evening wind-down' });
+    B1.remove('routine_steps', s2);
+    await E2.sync(); await E1.sync(); br.pullNow();
+    const rt = S().routines.filter((x) => x.id === rid);
+    expect(rt).toHaveLength(1);
+    expect(rt[0].name).toBe('Evening wind-down');
+    expect(rt[0].steps.map((x) => x.title)).toEqual(['Tidy']);
+    expect(S().completions[`routine:${rid}@${today}`]).toBeTruthy();
+  });
+
+  it('undoing the habit check-in voids it on the server', async () => {
+    store.act(A.toggleKey, `habit:${hid}@${today}`, false);
+    br.pushNow(); await E1.sync();
+    expect(((await asUser(db, U, `select count(*)::int c from public.completions where source_id = $1 and voided_at is null`, [hid])).rows[0] as any).c).toBe(0);
+    br.stop();
+  });
+});

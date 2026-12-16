@@ -46,6 +46,6 @@ The master spec is the source of truth; this is the build order. Live status for
 - [x] Planner tasks, sections, plans and task completions sync (bridge: src/foundation/bridge.ts)
 - [x] Completions go through complete_occurrence (server awards coins); undo voids them
 - [x] Offline outbox, last-write-wins, remote deletes, demo tasks never upload
-- [ ] Routines & habits (next)
+- [x] Routines (+ steps, schedules) & habits, with completions through the server
 - [ ] Events, bills, shopping, wishlist
 - [ ] Server reminders (deploy Edge Functions + cron)

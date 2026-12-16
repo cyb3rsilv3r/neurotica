@@ -136,10 +136,12 @@ export function migrate(raw: any): AppState {
   for (const a of DEFAULT_APPS) if (!s.apps.find((x) => x.id === a.id)) s.apps.push({ ...a });
   // Task ids become UUIDs (they sync to Postgres). Old ids are rewritten
   // everywhere they appear (completion keys, alarms, plans) in one pass.
-  const legacy = s.tasks.filter((t) => !isUuid(t.id));
+  const legacy = [
+    ...s.tasks.map((t) => t.id), ...s.routines.flatMap((r) => [r.id, ...r.steps.map((x) => x.id)]), ...s.habits.map((h) => h.id),
+  ].filter((id) => !isUuid(id));
   if (legacy.length) {
     let json = JSON.stringify(s);
-    for (const t of legacy) json = json.split(t.id).join(uuid());
+    for (const id of legacy) json = json.split(id).join(uuid());
     Object.assign(s, JSON.parse(json));
   }
   // Demo tasks from before the `sample` flag existed: same titles, created

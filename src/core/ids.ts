@@ -10,8 +10,8 @@ export function uuid(): string {
 }
 
 export function uid(prefix = 'id'): string {
-  // Tasks sync to Postgres, whose ids are UUIDs.
-  if (prefix === 'tk') return uuid();
+  // Tasks, routines, routine steps and habits sync to Postgres (UUID ids).
+  if (prefix === 'tk' || prefix === 'rt' || prefix === 'st' || prefix === 'hb') return uuid();
   n = (n + 1) % 1e6;
   return `${prefix}_${Date.now().toString(36)}${n.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }

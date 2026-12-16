@@ -9,11 +9,12 @@
 //   • Edits: last write wins (the server's updated_at).
 //   • Completions go through complete_occurrence / void_completion,
 //     so coins and history stay server-authoritative.
+//   • Also routines (+ steps + schedule) and habits (+ schedule).
 //   • Demo tasks from first launch (sample: true) never upload.
 // ─────────────────────────────────────────────────────────────
 import { act, getState, subscribeApp } from '../store/store';
-import type { AppState, PlannerSection, Task } from '../core/types';
-import { dateKey } from '../core/time';
+import type { AppState, Habit, PlannerSection, Routine, Schedule, Task } from '../core/types';
+import { dateKey, toMin, fromMin } from '../core/time';
 import { isUuid } from '../core/ids';
 import type { LocalStore, Row } from './sync/store';
 import { completeOccurrence, undoCompletion } from './services';
@@ -68,22 +69,81 @@ export function rowToSection(r: Row): PlannerSection {
   return s;
 }
 
+// ── schedules, routines, habits ───────────────────────────────
+// A routine/habit's schedule row reuses the routine/habit id (separate table).
+export function scheduleToRow(id: string, sc: Schedule): Row {
+  const r = sc.rec;
+  return {
+    id, repeat: r.kind === 'none' ? 'once' : r.kind, every_n: r.kind === 'daily' ? Math.max(1, r.every || 1) : 1,
+    weekdays: r.kind === 'weekly' ? r.days : [], month_day: r.kind === 'monthly' ? r.day : null, dates: [],
+    times: sc.time ? [sc.time] : [], start_date: sc.start, until_date: sc.until ?? null,
+    window_start_min: null, window_end_min: sc.endTime ? toMin(sc.endTime) : null,
+  } as Row;
+}
+export function rowToSchedule(r: Row): Schedule {
+  const kind = String(r.repeat);
+  const rec: Schedule['rec'] = kind === 'daily' ? { kind: 'daily', every: Number(r.every_n ?? 1) }
+    : kind === 'weekly' ? { kind: 'weekly', days: ((r.weekdays as number[]) ?? []).map(Number) }
+    : kind === 'monthly' ? { kind: 'monthly', day: Number(r.month_day ?? 1) }
+    : kind === 'yearly' ? { kind: 'yearly' } : { kind: 'none' };
+  const sc: Schedule = { start: dayOf(r.start_date), rec };
+  const t = (r.times as string[] | undefined)?.[0]; if (t) sc.time = hhmmOf(t);
+  if (r.window_end_min != null) sc.endTime = fromMin(Number(r.window_end_min));
+  if (r.until_date) sc.until = dayOf(r.until_date);
+  return sc;
+}
+export function routineToRows(rt: Routine) {
+  return {
+    schedule: scheduleToRow(rt.id, rt.schedule),
+    routine: { id: rt.id, name: rt.name.slice(0, 120) || 'Routine', icon: rt.icon, color: rt.color, category: rt.category, schedule_id: rt.id, active: rt.active, alarm: rt.alarm ?? null, module_id: 'routines' } as Row,
+    steps: rt.steps.map((x, i) => ({ id: x.id, routine_id: rt.id, position: i, title: x.title || 'Step', minutes: x.minutes ?? null, type: x.medId ? 'medication' : x.productId ? 'product' : 'check', essential: true, extra: { ...(x.medId ? { medId: x.medId } : {}), ...(x.productId ? { productId: x.productId } : {}) } }) as Row),
+  };
+}
+export function rowsToRoutine(r: Row, sched: Row, steps: Row[]): Routine {
+  const rt: Routine = {
+    id: String(r.id), name: String(r.name), icon: String(r.icon ?? '✨'), color: String(r.color ?? '#9d8bd1'), category: (r.category as Routine['category']) ?? 'general',
+    schedule: rowToSchedule(sched), active: r.active !== false,
+    steps: [...steps].sort((a, b) => Number(a.position) - Number(b.position)).map((x) => {
+      const e = (x.extra ?? {}) as { medId?: string; productId?: string };
+      return { id: String(x.id), title: String(x.title), ...(x.minutes != null ? { minutes: Number(x.minutes) } : {}), ...(e.medId ? { medId: e.medId } : {}), ...(e.productId ? { productId: e.productId } : {}) };
+    }),
+  };
+  if (r.alarm) rt.alarm = r.alarm as Routine['alarm'];
+  return rt;
+}
+export function habitToRows(h: Habit) {
+  return { schedule: scheduleToRow(h.id, h.schedule), habit: { id: h.id, name: h.name.slice(0, 120) || 'Habit', icon: h.icon, color: h.color, schedule_id: h.id, alarm: h.alarm ?? null, archived_at: h.archived ? new Date(0).toISOString() : null, module_id: 'habits' } as Row };
+}
+export function rowsToHabit(r: Row, sched: Row): Habit {
+  const h: Habit = { id: String(r.id), name: String(r.name), icon: String(r.icon ?? '🌱'), color: String(r.color ?? '#8ab17d'), schedule: rowToSchedule(sched) };
+  if (r.alarm) h.alarm = r.alarm as Habit['alarm'];
+  if (r.archived_at) h.archived = true;
+  return h;
+}
+/** Canonical forms for comparing an app object with what came back from the server. */
+const canonRoutine = (rt: Routine) => JSON.stringify(rowsToRoutine(routineToRows(rt).routine, routineToRows(rt).schedule, routineToRows(rt).steps));
+const canonHabit = (h: Habit) => JSON.stringify(rowsToHabit(habitToRows(h).habit, habitToRows(h).schedule));
+
 /** Comparable form, so a row and the task it came from compare equal. */
 const canon = (t: Task) => JSON.stringify(taskToRow(t));
 const canonSec = (s: PlannerSection, i: number) => JSON.stringify(sectionToRow(s, i));
 
 // App completion key ⇄ server completion
-const appKeyFor = (c: Row, tasks: Map<string, Task>): string | null => {
+const appKeyFor = (c: Row, tasks: Map<string, Task>, known: Set<string>): string | null => {
+  if (c.source_type === 'routine' || c.source_type === 'habit') return known.has(String(c.source_id)) ? `${c.source_type}:${c.source_id}@${dayOf(c.occurs_on)}` : null;
   const t = tasks.get(String(c.source_id));
   if (!t) return null;
   return isRecurring(t) ? `task:${t.id}@${dayOf(c.occurs_on)}` : `task:${t.id}@once`;
 };
-const taskIdOfKey = (k: string) => k.match(/^task:([0-9a-f-]{36})@/i)?.[1];
+const KEY_RE = /^(task|routine|habit):([0-9a-f-]{36})@(once|\d{4}-\d{2}-\d{2})$/i;
+const parseKey = (k: string) => { const m = k.match(KEY_RE); return m ? { type: m[1] as 'task' | 'routine' | 'habit', id: m[2], when: m[3] } : null; };
 
 // ── the bridge ────────────────────────────────────────────────
 export function startBridge(local: LocalStore, signedIn: () => boolean) {
   const sentTasks = new Map<string, string>();    // id → canon last agreed with the mirror
   const sentSecs = new Map<string, string>();
+  const sentRoutines = new Map<string, string>();
+  const sentHabits = new Map<string, string>();
   let lastAppDone = new Set<string>();
   let lastServerDone = new Set<string>();
   let applying = false;
@@ -92,16 +152,23 @@ export function startBridge(local: LocalStore, signedIn: () => boolean) {
   // Seed "already agreed" from what the mirror holds, so a reload doesn't re-upload everything.
   for (const r of local.all('tasks')) if (!r.deleted_at) sentTasks.set(String(r.id), canon(rowToTask(r)));
   for (const r of local.all('planner_sections')) if (!r.deleted_at) sentSecs.set(String(r.key), JSON.stringify(sectionToRow(rowToSection(r), Number(r.position ?? 0))));
+  const stepsOf = (id: string) => local.all('routine_steps').filter((x) => x.routine_id === id);
+  for (const r of local.all('routines')) { const sc = local.get('schedules', String(r.id)); if (sc) sentRoutines.set(String(r.id), JSON.stringify(rowsToRoutine(r, sc, stepsOf(String(r.id))))); }
+  for (const r of local.all('habits')) { const sc = local.get('schedules', String(r.id)); if (sc) sentHabits.set(String(r.id), JSON.stringify(rowsToHabit(r, sc))); }
 
   const liveTaskCompletions = () => {
-    const tasks = new Map(getState().tasks.map((t) => [t.id, t]));
+    const st = getState();
+    const tasks = new Map(st.tasks.map((t) => [t.id, t]));
+    const known = new Set([...st.routines.map((r) => r.id), ...st.habits.map((h) => h.id)]);
     const out = new Map<string, Row>();
     for (const c of local.all('completions')) {
-      if (c.source_type !== 'task' || c.voided_at || !['full', 'essential'].includes(String(c.status))) continue;
-      const k = appKeyFor(c, tasks); if (k) out.set(k, c);
+      if (!['task', 'routine', 'habit'].includes(String(c.source_type)) || c.voided_at || !['full', 'essential'].includes(String(c.status))) continue;
+      const k = appKeyFor(c, tasks, known); if (k) out.set(k, c);
     }
     return out;
   };
+  const syncedIds = () => { const st = getState(); return new Set([...st.tasks.filter((t) => !t.sample && isUuid(t.id)).map((t) => t.id), ...st.routines.filter((r) => isUuid(r.id)).map((r) => r.id), ...st.habits.filter((h) => isUuid(h.id)).map((h) => h.id)]); };
+  const isSyncedKey = (k: string, ids: Set<string>) => { const p = parseKey(k); return !!p && ids.has(p.id); };
 
   /** App → mirror. */
   function pushApp() {
@@ -119,13 +186,43 @@ export function startBridge(local: LocalStore, signedIn: () => boolean) {
     secs.forEach((sec, i) => { const c = canonSec(sec, i); if (sentSecs.get(sec.id) !== c) { local.upsert('planner_sections', sectionToRow(sec, i)); sentSecs.set(sec.id, c); } });
     for (const key of [...sentSecs.keys()]) if (!secs.some((x) => x.id === key)) { local.remove('planner_sections', `sec:${key}`); sentSecs.delete(key); }
 
+    // Routines (schedule → routine → steps, in that order for the foreign keys).
+    const rtIds = new Set<string>();
+    for (const rt of s.routines) {
+      if (!isUuid(rt.id) || rt.steps.some((x) => !isUuid(x.id))) continue;
+      rtIds.add(rt.id);
+      const c = canonRoutine(rt); if (sentRoutines.get(rt.id) === c) continue;
+      const rows = routineToRows(rt);
+      local.upsert('schedules', rows.schedule); local.upsert('routines', rows.routine);
+      const keep = new Set(rows.steps.map((x) => String(x.id)));
+      for (const x of rows.steps) local.upsert('routine_steps', x);
+      for (const old of stepsOf(rt.id)) if (!keep.has(String(old.id))) local.remove('routine_steps', String(old.id));
+      sentRoutines.set(rt.id, c);
+    }
+    for (const id of [...sentRoutines.keys()]) if (!rtIds.has(id) && !s.routines.some((r) => r.id === id)) {
+      for (const x of stepsOf(id)) local.remove('routine_steps', String(x.id));
+      local.remove('routines', id); local.remove('schedules', id); sentRoutines.delete(id);
+    }
+    // Habits
+    const hbIds = new Set<string>();
+    for (const h of s.habits) {
+      if (!isUuid(h.id)) continue;
+      hbIds.add(h.id);
+      const c = canonHabit(h); if (sentHabits.get(h.id) === c) continue;
+      const rows = habitToRows(h);
+      local.upsert('schedules', rows.schedule); local.upsert('habits', rows.habit);
+      sentHabits.set(h.id, c);
+    }
+    for (const id of [...sentHabits.keys()]) if (!hbIds.has(id) && !s.habits.some((h) => h.id === id)) { local.remove('habits', id); local.remove('schedules', id); sentHabits.delete(id); }
+
     // Completions: only react to what changed in the app since last time.
-    const done = new Set(Object.keys(s.completions).filter((k) => { const id = taskIdOfKey(k); return !!id && ids.has(id); }));
+    const synced = syncedIds();
+    const done = new Set(Object.keys(s.completions).filter((k) => isSyncedKey(k, synced)));
     const live = liveTaskCompletions();
     for (const k of done) if (!lastAppDone.has(k) && !live.has(k)) {
-      const id = taskIdOfKey(k)!;
-      const date = k.endsWith('@once') ? dateKey(s.completions[k].at) : k.split('@')[1];
-      completeOccurrence(local, { sourceType: 'task', sourceId: id, date, status: 'full', now: s.completions[k].at, meta: { from: 'planner' } });
+      const p = parseKey(k)!;
+      const date = p.when === 'once' ? dateKey(s.completions[k].at) : p.when;
+      completeOccurrence(local, { sourceType: p.type, sourceId: p.id, date, status: 'full', now: s.completions[k].at, meta: { from: 'app' } });
     }
     for (const k of lastAppDone) if (!done.has(k)) { const c = live.get(k); if (c) undoCompletion(local, String(c.id)); }
     lastAppDone = done;
@@ -158,13 +255,39 @@ export function startBridge(local: LocalStore, signedIn: () => boolean) {
       if (sentSecs.get(key) === c) continue;
       secUps.push({ sec, pos: Number(r.position ?? 0) }); sentSecs.set(key, c);
     }
+    const rtUps: Routine[] = []; const rtDel: string[] = [];
+    for (const r of local.all('routines', true)) {
+      if (r._pending) continue;
+      const id = String(r.id);
+      if (r.deleted_at) { if (sentRoutines.has(id)) { rtDel.push(id); sentRoutines.delete(id); } continue; }
+      const sc = local.get('schedules', id); if (!sc) continue;
+      const incoming = rowsToRoutine(r, sc, stepsOf(id)); const c = JSON.stringify(incoming);
+      if (sentRoutines.get(id) === c) continue;
+      const mine = s.routines.find((x) => x.id === id);
+      if (mine && canonRoutine(mine) === c) { sentRoutines.set(id, c); continue; }
+      if (mine && sentRoutines.has(id) && canonRoutine(mine) !== sentRoutines.get(id)) continue;
+      rtUps.push(incoming); sentRoutines.set(id, c);
+    }
+    const hbUps: Habit[] = []; const hbDel: string[] = [];
+    for (const r of local.all('habits', true)) {
+      if (r._pending) continue;
+      const id = String(r.id);
+      if (r.deleted_at) { if (sentHabits.has(id)) { hbDel.push(id); sentHabits.delete(id); } continue; }
+      const sc = local.get('schedules', id); if (!sc) continue;
+      const incoming = rowsToHabit(r, sc); const c = JSON.stringify(incoming);
+      if (sentHabits.get(id) === c) continue;
+      const mine = s.habits.find((x) => x.id === id);
+      if (mine && canonHabit(mine) === c) { sentHabits.set(id, c); continue; }
+      if (mine && sentHabits.has(id) && canonHabit(mine) !== sentHabits.get(id)) continue;
+      hbUps.push(incoming); sentHabits.set(id, c);
+    }
     const live = liveTaskCompletions();
     const serverDone = new Set(live.keys());
     const addDone = [...serverDone].filter((k) => !lastServerDone.has(k) && !s.completions[k]);
     const removeDone = [...lastServerDone].filter((k) => !serverDone.has(k) && s.completions[k]);
     lastServerDone = serverDone;
 
-    if (!upserts.length && !deletes.length && !secUps.length && !secDel.length && !addDone.length && !removeDone.length) return;
+    if (!upserts.length && !deletes.length && !secUps.length && !secDel.length && !addDone.length && !removeDone.length && !rtUps.length && !rtDel.length && !hbUps.length && !hbDel.length) return;
     applying = true;
     try {
       act((st: AppState) => {
@@ -176,17 +299,21 @@ export function startBridge(local: LocalStore, signedIn: () => boolean) {
           st.plannerSections.splice(Math.min(pos, st.plannerSections.length), 0, sec);
         }
         if (secDel.length) st.plannerSections = st.plannerSections.filter((x) => !secDel.includes(x.id) || x.builtin === 'inbox');
+        for (const rt of rtUps) { const i = st.routines.findIndex((x) => x.id === rt.id); if (i >= 0) st.routines[i] = rt; else st.routines.push(rt); }
+        if (rtDel.length) st.routines = st.routines.filter((x) => !rtDel.includes(x.id));
+        for (const h of hbUps) { const i = st.habits.findIndex((x) => x.id === h.id); if (i >= 0) st.habits[i] = h; else st.habits.push(h); }
+        if (hbDel.length) st.habits = st.habits.filter((x) => !hbDel.includes(x.id));
         for (const k of addDone) { const c = live.get(k)!; st.completions[k] = { at: Date.parse(String(c.completed_at ?? c.created_at ?? new Date().toISOString())) }; }
         for (const k of removeDone) delete st.completions[k];
       });
     } finally { applying = false; }
-    lastAppDone = new Set(Object.keys(getState().completions).filter((k) => !!taskIdOfKey(k)));
+    lastAppDone = new Set(Object.keys(getState().completions).filter((k) => isSyncedKey(k, syncedIds())));
   }
 
   const schedule = () => { if (timer) clearTimeout(timer); timer = setTimeout(pushApp, 400); };
   const unsubApp = subscribeApp(() => { if (!applying) schedule(); });
   const unsubLocal = local.subscribe(() => { if (signedIn()) pullMirror(); });
-  lastAppDone = new Set(Object.keys(getState().completions).filter((k) => !!taskIdOfKey(k)));
+  lastAppDone = new Set(Object.keys(getState().completions).filter((k) => isSyncedKey(k, syncedIds())));
   lastServerDone = new Set(liveTaskCompletions().keys());
   pushApp();
   return { stop() { unsubApp(); unsubLocal(); if (timer) clearTimeout(timer); }, pushNow: pushApp, pullNow: pullMirror };
