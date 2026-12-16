@@ -1,7 +1,10 @@
 // The assistant button + chat panel. Everything it saves goes through
 // the same store as the trackers; this file is only presentation.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { MessageCircleHeart, Send, X, Undo2, Mic, Check, ArrowRight, ListTree } from 'lucide-react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { MessageCircleHeart, Send, X, Undo2, Mic, Check, ArrowRight, ListTree, BookOpen, ChevronDown } from 'lucide-react';
+import { act } from '../store/store';
+import * as A from '../core/actions';
+import { MANUAL, SECTIONS, type Topic } from './manual';
 import { cx } from '../ui/kit';
 import { useNow } from '../store/store';
 import * as E from './engine';
@@ -36,6 +39,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   const due = E.checkInDue();
 
   return (
+    <CloseCtx.Provider value={onClose}>
     <div className="fixed inset-0 z-[65] flex flex-col bg-bg/60 backdrop-blur-sm sm:items-start sm:justify-end sm:p-4" role="dialog" aria-label="Assistant">
       <div className="flex flex-col bg-bg h-full sm:h-[min(720px,90vh)] w-full sm:max-w-md sm:rounded-3xl sm:border-2 sm:border-line shadow-cozy overflow-hidden">
         <header className="flex items-center gap-2 px-4 py-3 border-b-2 border-line safe-top">
@@ -58,7 +62,8 @@ function Panel({ onClose }: { onClose: () => void }) {
               { l: '🧠 Brain dump', f: E.startDump },
               { l: '📋 What’s left?', f: () => E.whatsLeft() },
               { l: '🎯 Where do I start?', f: E.pickTop3 },
-              { l: '❔ Help', f: () => void E.send('help') },
+              { l: '📖 Manual', f: E.openManual },
+              { l: '❔ What can you do?', f: () => void E.send('help') },
             ].map((x) => <button key={x.l} type="button" onClick={() => void x.f()} className="shrink-0 rounded-full border-2 border-line bg-surface px-3 min-h-10 text-sm font-semibold whitespace-nowrap">{x.l}</button>)}
           </div>
         )}
@@ -75,6 +80,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         <p className="px-4 pb-2 -mt-1 text-[11px] text-muted flex items-center gap-1"><Mic size={11} /> Use your keyboard’s mic to talk. Say “undo” to take back the last change.</p>
       </div>
     </div>
+    </CloseCtx.Provider>
   );
 }
 
@@ -107,9 +113,41 @@ function CardView({ card }: { card: E.Card }) {
       {card.entries.length > 12 && <div className="text-xs text-muted">+ {card.entries.length - 12} more</div>}
     </div>
   );
+  if (card.kind === 'help') return <div className="space-y-2 max-w-[94%]">{card.topics.map((t) => <TopicCard key={t.id} t={t} />)}</div>;
+  if (card.kind === 'manual') return <ManualCard />;
   return (
     <div className="rounded-2xl border-2 border-line bg-surface p-2 max-w-[96%] space-y-1">
       {card.entries.map((e) => <Nudge key={e.key} e={e} />)}
+    </div>
+  );
+}
+
+const CloseCtx = createContext<() => void>(() => {});
+
+function TopicCard({ t }: { t: Topic }) {
+  const close = useContext(CloseCtx);
+  return (
+    <div className="rounded-2xl border-2 border-line bg-surface p-3">
+      <div className="text-[11px] font-bold uppercase tracking-wide text-muted">{t.section}</div>
+      <div className="font-display text-lg leading-tight">{t.title}</div>
+      <p className="text-sm mt-1">{t.body}</p>
+      {t.go && <button type="button" onClick={() => { act(A.go, t.go!.route); close(); }} className="mt-2 rounded-full bg-accent text-accentInk px-3.5 min-h-10 text-sm font-bold inline-flex items-center gap-1.5">{t.go.label} <ArrowRight size={14} /></button>}
+    </div>
+  );
+}
+
+/** The whole manual, by section. Tapping a topic opens it in the chat. */
+function ManualCard() {
+  const [open, setOpen] = useState<string | null>(SECTIONS[0]);
+  return (
+    <div className="rounded-2xl border-2 border-line bg-surface p-2 max-w-[94%]">
+      <div className="flex items-center gap-2 px-1.5 pt-1 pb-2"><BookOpen size={18} className="text-accent" /><span className="font-display text-lg">Neurotica manual</span></div>
+      {SECTIONS.map((sec) => (
+        <div key={sec} className="border-t-2 border-line/60">
+          <button type="button" aria-expanded={open === sec} onClick={() => setOpen(open === sec ? null : sec)} className="w-full flex items-center justify-between px-1.5 min-h-11 font-bold text-sm">{sec}<ChevronDown size={16} className={cx('transition', open === sec && 'rotate-180')} /></button>
+          {open === sec && <div className="pb-2 flex flex-wrap gap-1.5 px-1">{MANUAL.filter((t) => t.section === sec).map((t) => <button key={t.id} type="button" onClick={() => E.showTopic(t)} className="rounded-full border-2 border-line bg-bg px-3 min-h-9 text-sm font-semibold">{t.title}</button>)}</div>}
+        </div>
+      ))}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { TRACKERS, catMeta, trackerMeta } from '../features/catalog';
 import { COMPONENTS } from '../features/registry';
 import { usePersonal, TRACKER_MODULE, setModulePref, MODULES, isBuilt } from '../personal';
 import { Button, Card, Empty, cx } from './kit';
+import { FirstTip } from './Tip';
 
 type Icon = ComponentType<LucideProps>;
 interface Tab { id: string; label: string; icon: Icon; color: string }
@@ -107,7 +108,7 @@ export function SectionPage({ cat, tracker, param, openDev }: { cat: CategoryId;
               {SETTINGS.map((t) => <ListButton key={t.id} tab={t} active={false} onClick={() => act(A.go, { view: 'tracker', cat, tracker: t.id })} big />)}
               <SummaryNote />
             </div>
-          ) : C ? <C key={`${shownTracker}:${param ?? ''}`} param={param} openDev={openDev} /> : <Empty icon="🤔" title="Not found" />}
+          ) : C ? <><FirstTip key={`tip:${shownTracker}`} tracker={shownTracker!} /><C key={`${shownTracker}:${param ?? ''}`} param={param} openDev={openDev} /></> : <Empty icon="🤔" title="Not found" />}
       </div>
     </div>
   );

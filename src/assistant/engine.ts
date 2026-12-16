@@ -10,6 +10,7 @@
 // Conversation text is kept in memory only; preferences live in the
 // structured settings tables, not in chat history.
 // ─────────────────────────────────────────────────────────────
+import { isHowQuestion, searchManual, type Topic } from './manual';
 import { act, getState, now as clock } from '../store/store';
 import * as A from '../core/actions';
 import { agendaFor, findEntry, trackerOn, type Entry } from '../core/agenda';
@@ -30,6 +31,8 @@ export type Ask =
 
 export interface ReceiptLine { id: string; text: string; undo?: () => void; undone?: boolean }
 export type Card =
+  | { kind: 'help'; topics: Topic[] }
+  | { kind: 'manual' }
   | { kind: 'receipt'; lines: ReceiptLine[] }
   | { kind: 'agenda'; title: string; entries: { key: string; title: string; time?: string; icon: string; overdue?: boolean; done: boolean }[] }
   | { kind: 'nudges'; entries: { key: string; title: string; icon: string; overdue?: boolean; taskId?: string }[] };
@@ -117,6 +120,12 @@ export async function send(text: string) {
   if (/^(what'?s left|whats left|what do i have|today|overdue|what'?s next)\??$/i.test(body)) return whatsLeft();
   if (/^(undo|undo that|oops)$/i.test(body)) return undoLast();
   if (/^(help|\?)$/i.test(body)) return help();
+  if (/^(manual|the manual|guide|user guide|instructions|how does this work|how do i use this)\??$/i.test(body)) { show({ kind: 'manual' }); return; }
+  if (isHowQuestion(body)) {
+    const found = searchManual(body);
+    if (found.length) { show({ kind: 'help', topics: found }); return; }
+    say('I don’t have a guide for that yet. Here’s the manual to browse:'); show({ kind: 'manual' }); return;
+  }
   if (/^(i'?m |im )?(overwhelmed|stressed|too much|where do i start|what first|help me prioriti[sz]e)/i.test(body)) return pickTop3();
   await handleText(body);
 }
@@ -620,8 +629,13 @@ export async function pickTop3() {
   }
 }
 
+export function openManual() { show({ kind: 'manual' }); }
+export function showTopic(t: Topic) { messages.push({ id: uid('m'), from: 'me', text: t.title, at: Date.now() }); show({ kind: 'help', topics: [t] }); }
+
 function help() {
   say([
+    'Ask me how anything works (“how do I move a task?”), or say “manual” to browse the guide.',
+    '',
     'Things you can say:',
     '• “drank 2 glasses of water and spent $8 on lunch”',
     '• “remind me to call the pharmacy tomorrow at 10”',

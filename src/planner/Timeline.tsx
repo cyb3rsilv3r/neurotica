@@ -12,6 +12,7 @@ import type { DateKey } from '../core/types';
 import { dayMarks, timelineFor, scheduleAt, unschedule, snap, type Item } from './model';
 import { dragSource, useAutoScroll, useDrag, useDropTarget } from './dnd';
 import { InboxPanel } from './Inbox';
+import { FirstTip } from '../ui/Tip';
 import { toggleDone, undoToast } from './parts';
 
 const PPM = 1.6;                // pixels per minute (96px per hour): 60 min is exactly twice 30 min
@@ -149,6 +150,7 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
         )}
 
         <div ref={scroller} className="flex-1 min-w-0 overflow-y-auto overscroll-contain relative">
+          <div className="px-2 pt-2"><FirstTip tracker="timeline" /></div>
           {tl.unscheduled.length > 0 && (
             <div className="sticky top-0 z-20 bg-bg/95 backdrop-blur border-b-2 border-line px-2 py-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" data-noswipe>
               <span className="text-[11px] font-bold text-muted self-center shrink-0">No time yet:</span>

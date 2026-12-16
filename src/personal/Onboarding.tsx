@@ -6,7 +6,42 @@ import { MODULES, type Level } from '../../supabase/functions/_shared/modules.ts
 import type { Accountability, Gamification, Planning } from '../../supabase/functions/_shared/personalize.ts';
 import { Button, Card, Chips, cx } from '../ui/kit';
 import { completeOnboarding, isBuilt, skipOnboarding } from '.';
-import { byRoom, Dial, DIAL_TITLE, Preview, ROOM_LABEL } from './ui';
+import { Dial, DIAL_TITLE, Preview } from './ui';
+import { CATEGORIES, TRACKERS } from '../features/catalog';
+import { SECTION_TABS } from '../ui/SectionPage';
+import { TRACKER_MODULE } from '.';
+
+/** Setup is by room object: one plain line each, every built feature on by default. */
+const BLURB: Record<string, string> = {
+  planning: 'Your planner: tasks, appointments and a timeline of your day.',
+  laptop: 'Homework, study sessions and a focus timer.',
+  wallet: 'Budget, expenses, bills, savings and what’s safe to spend.',
+  shopping: 'Your shopping list and a wishlist of things for later.',
+  bookshelf: 'Books, films and shows you’re on or want to get to.',
+  plant: 'Watering reminders and care notes for real plants.',
+  routines: 'Morning and night check-ins, routines, habits and alarms.',
+  water: 'Glasses of water and a simple food log. No counting.',
+  pillbox: 'Your meds and when to take them, logged when you do.',
+  phone: 'Social plans and when you’re actually free.',
+  pets: 'Feeding, walks, vet visits and supplies for your pets.',
+  fitness: 'Planned workouts and a simple “did I move?”.',
+  wardrobe: 'A photo diary of your outfits.',
+  mirror: 'Skincare products and routines, hygiene and a skin diary.',
+};
+const objectModules = (cat: string) => {
+  const ids = new Set([...TRACKERS.filter((t) => t.cat === cat).map((t) => t.id), ...(SECTION_TABS[cat as keyof typeof SECTION_TABS] ?? []).map((t) => t.id)]);
+  return [...new Set([...ids].map((id) => TRACKER_MODULE[id]).filter((m): m is string => !!m && isBuilt(m)))];
+};
+let cached: { cat: string; emoji: string; object: string; blurb: string; modules: string[] }[] | null = null;
+/** Built lazily: catalog ↔ settings import each other, so nothing here runs at load time. */
+export const setupObjects = () => (cached ??= CATEGORIES.map((c) => ({ cat: c.id, emoji: c.emoji, object: c.object, blurb: BLURB[c.id] ?? c.blurb, modules: objectModules(c.id) })).filter((o) => o.modules.length));
+/** Modules for the chosen objects, plus built ones no object owns (e.g. apartment). Unbuilt ones stay off until they exist. */
+export function modulesFor(objs: string[]) {
+  const owned = new Set(setupObjects().flatMap((o) => o.modules));
+  const chosen = setupObjects().filter((o) => objs.includes(o.cat)).flatMap((o) => o.modules);
+  const loose = MODULES.map((m) => m.id).filter((m) => isBuilt(m) && !owned.has(m));
+  return [...new Set([...chosen, ...loose])];
+}
 
 const STEPS = ['Welcome', 'Modules', 'Detail', 'Style', 'Done'] as const;
 export const ACCOUNTABILITY: { value: Accountability; label: string; hint: string }[] = [
@@ -30,15 +65,13 @@ export const GAME_OPTS: { value: Gamification; label: string; hint: string }[] =
 
 export function Onboarding() {
   const [step, setStep] = useState(0);
-  const [mods, setMods] = useState<string[]>(MODULES.filter((m) => m.inMinimalSetup).map((m) => m.id));
+  const [objs, setObjs] = useState<string[]>(setupObjects().map((o) => o.cat));
   const [level, setLevel] = useState<Level>(2);
   const [acc, setAcc] = useState<Accountability>(1);
   const [plan, setPlan] = useState<Planning>('flexible');
   const [game, setGame] = useState<Gamification>('balanced');
   const [previewId, setPreviewId] = useState('skincare');
-  const toggle = (id: string) => setMods((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
-  const finish = () => completeOnboarding({ modules: mods, level, accountability: acc, planning: plan, gamification: game });
-  const groups = byRoom();
+  const finish = () => completeOnboarding({ modules: modulesFor(objs), level, accountability: acc, planning: plan, gamification: game });
 
   return (
     <div className="fixed inset-0 z-[70] bg-bg overflow-y-auto">
@@ -58,23 +91,22 @@ export function Onboarding() {
 
         {step === 1 && (
           <div className="pt-6">
-            <h1 className="text-2xl font-semibold">What do you want help with?</h1>
-            <p className="text-sm text-muted">Pick as few or as many as you like. Turning one off later never deletes anything. “Coming soon” ones switch on automatically when they’re built.</p>
-            {Object.entries(groups).map(([room, ms]) => (
-              <div key={room} className="mt-4">
-                <div className="text-xs font-bold uppercase tracking-wide text-muted mb-2">{ROOM_LABEL[room] ?? room}</div>
-                <div className="grid grid-cols-2 gap-2">
-                  {ms.map((m) => (
-                    <button key={m.id} type="button" aria-pressed={mods.includes(m.id)} onClick={() => toggle(m.id)}
-                      className={cx('text-left rounded-2xl border-2 p-3 transition', mods.includes(m.id) ? 'border-accent bg-accent/10' : 'border-line bg-surface')}>
-                      <div className="font-semibold"><span aria-hidden>{m.icon}</span> {m.name}</div>
-                      {!isBuilt(m.id) && <div className="inline-block text-[10px] font-bold uppercase tracking-wide rounded-full bg-surface2 text-muted px-2 py-0.5 mt-1">Coming soon</div>}
-                      <div className="text-xs text-muted mt-0.5 line-clamp-2">{m.description}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+            <h1 className="text-3xl">What should your room have?</h1>
+            <p className="text-sm text-muted mt-1">Each object opens one part of Neurotica. They’re all on to start; tap any you don’t need. Nothing is deleted if you change your mind later.</p>
+            <div className="grid grid-cols-2 gap-2 mt-4">
+              {setupObjects().map((o) => {
+                const on = objs.includes(o.cat);
+                return (
+                  <button key={o.cat} type="button" aria-pressed={on} onClick={() => setObjs((x) => (on ? x.filter((c) => c !== o.cat) : [...x, o.cat]))}
+                    className={cx('text-left rounded-2xl border-2 p-3 transition flex flex-col', on ? 'border-accent bg-accent/10' : 'border-line bg-surface opacity-70')}>
+                    <div className="flex items-center justify-between"><span className="text-2xl" aria-hidden>{o.emoji}</span><span className={cx('h-5 w-5 rounded-full border-2 grid place-items-center text-[11px] font-bold', on ? 'bg-accent border-accent text-white' : 'border-line')} aria-hidden>{on ? '✓' : ''}</span></div>
+                    <div className="font-bold mt-1">{o.object}</div>
+                    <div className="text-xs text-muted mt-0.5">{o.blurb}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted mt-3">The phone is always there for settings. Fine-tune single features any time in Phone → Settings → How neurotic are we?</p>
           </div>
         )}
 
@@ -102,7 +134,7 @@ export function Onboarding() {
           <div className="pt-10 text-center">
             <div className="text-6xl" aria-hidden>🗝️</div>
             <h1 className="text-2xl font-semibold mt-4">Your place is ready</h1>
-            <p className="text-muted mt-2">{mods.length} module{mods.length === 1 ? '' : 's'} on · level {level}</p>
+            <p className="text-muted mt-2">{objs.length} object{objs.length === 1 ? '' : 's'} in your room · detail level {level}</p>
             <p className="text-sm text-muted mt-3">Having a rough day? Phone → How neurotic are we? has a simplicity mode that tidies everything down for a while without changing your settings.</p>
           </div>
         )}

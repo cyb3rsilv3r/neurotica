@@ -182,7 +182,7 @@ export interface ShoppingList { id: ID; name: string; items: ShoppingItem[] }
 // labels on part of the pots, so moving money into a goal never changes the
 // total (no double counting).
 export type SavingsPot = 'cash' | 'digital';
-export interface SavingsGoal { id: ID; name: string; icon: string; color: string; target: number; targetDate?: DateKey; createdAt: number; archived?: boolean }
+export interface SavingsGoal { id: ID; name: string; icon: string; color: string; target: number; targetDate?: DateKey; createdAt: number; archived?: boolean; /** The wishlist item it started as. */ wishId?: ID }
 export interface SavingsTx {
   id: ID; date: DateKey; createdAt: number;
   /** deposit: +pot · withdraw: −pot · transfer: from→to · allocate: unassigned→goal (negative = back to unassigned) */
@@ -195,7 +195,7 @@ export interface SavingsTx {
   txId?: ID;
 }
 
-export interface WishItem { id: ID; name: string; price?: number; link?: string; priority: Priority; notes?: string; bought?: boolean }
+export interface WishItem { id: ID; name: string; price?: number; link?: string; priority: Priority; notes?: string; bought?: boolean; /** Set when it grew into a savings goal. */ goalId?: ID }
 
 export interface FinanceSettings {
   currency: string;

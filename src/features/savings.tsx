@@ -17,14 +17,18 @@ type MoneyForm = SavingsTx & { viaBudget: boolean };
 type GoalForm = SavingsGoal & { start: number; startFrom: 'existing' | 'cash' | 'digital' };
 const POTS = [{ value: 'cash', label: '💵 Cash' }, { value: 'digital', label: '🏦 Digital' }];
 
-export function SavingsTracker() {
+export function SavingsTracker({ param }: { param?: string }) {
   const s = useApp(); const today = useToday();
   const m = (n: number) => money(n, s.finance.currency);
   const sum = savingsSummary(s);
   const goals = (s.savingsGoals ?? []).filter((g) => !g.archived);
   const [form, setForm] = useState<MoneyForm | null>(null);
-  const [goalForm, setGoalForm] = useState<GoalForm | null>(null);
-  const [openGoal, setOpenGoal] = useState<string | null>(null);
+  // Arriving from the wishlist ("Start saving for this") opens a goal already filled in.
+  const [goalForm, setGoalForm] = useState<GoalForm | null>(() => {
+    const w = param?.startsWith('wish:') ? s.wishlist.find((x) => x.id === param.slice(5)) : undefined;
+    return w ? { id: uid('sg'), name: w.name, icon: '🎁', color: '#d98aa6', target: w.price ?? 0, createdAt: Date.now(), start: 0, startFrom: 'existing', wishId: w.id } : null;
+  });
+  const [openGoal, setOpenGoal] = useState<string | null>(() => (param?.startsWith('goal:') ? param.slice(5) : null));
   const history = [...(s.savingsTx ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   const blank = (kind: SavingsTx['kind'], extra: Partial<MoneyForm> = {}): MoneyForm => ({ id: uid('sv'), date: today, createdAt: Date.now(), kind, amount: 0, pot: 'digital', to: kind === 'transfer' ? 'cash' : undefined, viaBudget: kind !== 'transfer' && kind !== 'allocate', ...extra });
   const goal = openGoal ? goals.find((g) => g.id === openGoal) : undefined;
@@ -141,6 +145,7 @@ function GoalSheet({ form, onClose }: { form: GoalForm; onClose: () => void }) {
       onSave={({ start, startFrom, ...g }) => act((st: AppState) => {
         const prev = st.savingsGoals.find((x) => x.id === g.id);
         if (prev) Object.assign(prev, g); else st.savingsGoals.push(g);
+        if (g.wishId) { const w = st.wishlist.find((x) => x.id === g.wishId); if (w) w.goalId = g.id; }
         if (isNew && start > 0) {
           const base = { id: uid('sv'), date: dateKey(Date.now()), createdAt: Date.now(), amount: start, goalId: g.id, note: 'Starting amount' };
           if (startFrom === 'existing') st.savingsTx.push({ ...base, kind: 'allocate' });

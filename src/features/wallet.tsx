@@ -262,7 +262,9 @@ export function WishlistTracker() {
       {items.length ? <ListCard>{items.map((w) => (
         <Row key={w.id} onClick={() => setEdit(w)} title={<span className={cx(w.bought && 'line-through text-muted')}>{w.name}</span>}
           sub={<span className="flex gap-2 items-center">{w.price != null && <span>{m(w.price)}</span>}{w.priority === 'high' && <Badge tone="warn">Really want</Badge>}{w.link && <a href={w.link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-accent inline-flex items-center gap-0.5">link <ExternalLink size={11} /></a>}</span>}
-          right={!w.bought && <Button size="sm" onClick={() => act(A.wishToShopping, w.id)}>To list</Button>} />
+          right={!w.bought && (w.goalId && s.savingsGoals.some((g) => g.id === w.goalId)
+            ? <Button size="sm" onClick={() => act(A.go, { view: 'tracker', cat: 'wallet', tracker: 'savings', param: `goal:${w.goalId}` })}>🐖 Saving</Button>
+            : <span className="flex gap-1.5"><Button size="sm" onClick={() => act(A.go, { view: 'tracker', cat: 'wallet', tracker: 'savings', param: `wish:${w.id}` })} aria-label={`Start saving for ${w.name}`}>🐖 Save</Button><Button size="sm" onClick={() => act(A.wishToShopping, w.id)}>To list</Button></span>)} />
       ))}</ListCard> : <Empty icon="🎁" title="Wishlist is empty" />}
       <AddButton onClick={() => setEdit({ id: uid('ws'), name: '', priority: 'medium' })}>Add wish</AddButton>
       {edit && <FormSheet title="Wish" value={edit} fields={[
