@@ -115,9 +115,47 @@ function CardView({ card }: { card: E.Card }) {
   );
   if (card.kind === 'help') return <div className="space-y-2 max-w-[94%]">{card.topics.map((t) => <TopicCard key={t.id} t={t} />)}</div>;
   if (card.kind === 'manual') return <ManualCard />;
+  if (card.kind === 'review') return <ReviewCard card={card} />;
   return (
     <div className="rounded-2xl border-2 border-line bg-surface p-2 max-w-[96%] space-y-1">
       {card.entries.map((e) => <Nudge key={e.key} e={e} />)}
+    </div>
+  );
+}
+
+const CHOICES: { v: E.Choice; label: string }[] = [{ v: 'todo', label: '📝 To-do' }, { v: 'note', label: '🗒️ Note' }, { v: 'skip', label: 'Skip' }];
+
+/** "Here's what I heard": fix the type or wording of each line before anything saves. */
+function ReviewCard({ card }: { card: Extract<E.Card, { kind: 'review' }> }) {
+  const [rows, setRows] = useState(card.rows);
+  const set = (id: string, x: Partial<E.ReviewRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...x } : r)));
+  const n = rows.filter((r) => r.choice !== 'skip' && r.text.trim()).length;
+  if (card.state !== 'open') return (
+    <div className="rounded-2xl border-2 border-line bg-surface2 p-2.5 max-w-[92%] text-sm text-muted">
+      {card.state === 'saved' ? `Saved ${n} of ${rows.length}.` : 'Cancelled. Nothing saved.'}
+    </div>
+  );
+  return (
+    <div className="rounded-2xl border-2 border-accent/40 bg-surface p-2.5 max-w-[96%]">
+      <div className="text-sm font-bold">Here’s what I heard</div>
+      <div className="text-xs text-muted mb-2">Tap to change what each one is, or edit the words. Nothing’s saved yet.</div>
+      <div className="space-y-2.5">
+        {rows.map((r) => (
+          <div key={r.id} className={cx('rounded-xl border-2 border-line p-2', r.choice === 'skip' && 'opacity-60')}>
+            <input value={r.text} onChange={(e) => set(r.id, { text: e.target.value })} aria-label="What to save" className={cx('w-full bg-transparent text-[15px] font-semibold outline-none border-0 p-0', r.choice === 'skip' && 'line-through')} />
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {[...(r.auto ? [{ v: 'auto' as E.Choice, label: r.auto.label }] : []), ...CHOICES].map((c) => (
+                <button key={c.v} type="button" aria-pressed={r.choice === c.v} onClick={() => set(r.id, { choice: c.v })}
+                  className={cx('rounded-full px-2.5 min-h-8 text-xs font-bold border-2', r.choice === c.v ? 'bg-accent text-accentInk border-accent' : 'border-line text-muted')}>{c.label}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-[1fr_auto] gap-2 mt-3">
+        <button type="button" disabled={!n} onClick={() => void E.saveReview(card, rows)} className="rounded-xl bg-accent text-accentInk font-bold min-h-11 disabled:opacity-50">{n ? `Save ${n}` : 'Nothing to save'}</button>
+        <button type="button" onClick={() => E.cancelReview(card)} className="rounded-xl border-2 border-line font-bold min-h-11 px-4">Cancel</button>
+      </div>
     </div>
   );
 }

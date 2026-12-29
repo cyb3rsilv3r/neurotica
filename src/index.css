@@ -9,8 +9,16 @@
   --accent: 157 139 209; --accent-ink: 255 255 255;
   --good: 94 140 80; --warn: 196 128 40; --bad: 200 82 82;
 }
-/* Dark academia: wine-black room, lighter cards, cream text, wine accent, sage for done, brass for warnings. */
+/* Dark academia (moody option): wine-black room, lighter cards, cream text, wine accent, sage for done, brass for warnings. */
+/* Light academia (default): parchment pages, cream cards, espresso ink,
+   wine accent. Same wine/black/white palette, but readable in daylight. */
 .theme-academia {
+  --bg: 240 230 218; --surface: 254 250 244; --surface-2: 246 238 228; --line: 216 197 182;
+  --ink: 40 22 27; --muted: 108 84 83; --shadow: 74 46 34;
+  --accent: 140 34 58; --accent-ink: 255 248 240;
+  --good: 58 124 84; --warn: 160 104 24; --bad: 180 46 56;
+}
+.theme-noir {
   --bg: 29 18 22; --surface: 48 31 37; --surface-2: 61 40 47; --line: 86 58 66;
   --ink: 243 233 218; --muted: 196 174 166; --shadow: 0 0 0;
   --accent: 208 92 112; --accent-ink: 255 247 238;
@@ -40,7 +48,7 @@ input:focus, select:focus, textarea:focus { border-color: rgb(var(--accent)); }
 input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color'] { width: auto; }
 input[type='date'], input[type='time'], input[type='datetime-local'], input[type='month'] { min-height: 46px; }
 .theme-night input[type='date'], .theme-night input[type='time'], .theme-night input[type='month'],
-.theme-academia input[type='date'], .theme-academia input[type='time'], .theme-academia input[type='month'] { color-scheme: dark; }
+.theme-noir input[type='date'], .theme-noir input[type='time'], .theme-noir input[type='month'] { color-scheme: dark; }
 .paper { background-image: radial-gradient(rgb(var(--line) / .5) 1px, transparent 1px); background-size: 18px 18px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
@@ -137,53 +145,53 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
 /* ── Inside the objects (dark academia only) ──────────────────
    Each section is the inside of its object. Kept dark and low-contrast so
    cream text stays readable; cards sit on top a shade lighter. */
-.theme-academia .sec-bg { background-color: rgb(var(--bg)); }
+.theme-noir .sec-bg { background-color: rgb(var(--bg)); }
 /* safe: brushed steel, brass trim */
-.theme-academia .sec-wallet { background:
+.theme-noir .sec-wallet { background:
   linear-gradient(90deg, rgb(201 162 74 / .5) 0 6px, transparent 6px calc(100% - 6px), rgb(201 162 74 / .5) calc(100% - 6px)),
   repeating-linear-gradient(90deg, rgb(255 255 255 / .025) 0 2px, transparent 2px 5px),
   linear-gradient(#26222a, #1a171c); }
 /* mirror: black and white tiles at the edges, fogged glass in the middle */
-.theme-academia .sec-mirror { background:
+.theme-noir .sec-mirror { background:
   radial-gradient(ellipse 60% 45% at 50% 40%, rgb(235 238 245 / .10), transparent 70%),
   conic-gradient(#3b3134 0 25%, #211a1c 0 50%, #3b3134 0 75%, #211a1c 0) 0 0 / 56px 56px;
   background-blend-mode: normal; }
-.theme-academia .sec-mirror::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+.theme-noir .sec-mirror::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background: radial-gradient(ellipse 85% 70% at 50% 45%, rgb(36 26 32 / .96) 55%, rgb(36 26 32 / .82) 75%, rgb(36 26 32 / .35)); }
-.theme-academia .sec-mirror > * { position: relative; z-index: 1; }
+.theme-noir .sec-mirror > * { position: relative; z-index: 1; }
 /* plant: looking out the window at dusk, a sill at the bottom */
-.theme-academia .sec-plant { background:
+.theme-noir .sec-plant { background:
   linear-gradient(transparent calc(100% - 60px), #3a2418 calc(100% - 60px), #2a1a12),
   radial-gradient(circle at 80% 12%, rgb(255 244 214 / .55) 0 3px, transparent 4px),
   radial-gradient(circle at 20% 20%, rgb(255 244 214 / .45) 0 2px, transparent 3px),
   radial-gradient(circle at 55% 8%, rgb(255 244 214 / .4) 0 2px, transparent 3px),
   linear-gradient(#1c2148, #3d2a52 55%, #5a3044); background-attachment: local; }
 /* wardrobe: a walk-in dressing room. Blush velvet walls, brass rail, warm vanity light */
-.theme-academia .sec-wardrobe { background:
+.theme-noir .sec-wardrobe { background:
   radial-gradient(ellipse 70% 35% at 50% 0%, rgb(255 214 170 / .16), transparent 70%),
   linear-gradient(transparent 112px, #c9a24a 112px 116px, rgb(0 0 0 / .25) 116px 122px, transparent 122px),
   repeating-linear-gradient(90deg, rgb(255 255 255 / .025) 0 2px, transparent 2px 46px),
   linear-gradient(#3a1f2a, #2b1820 60%, #241419); }
 /* bookshelf: shelves every so often */
-.theme-academia .sec-bookshelf { background: repeating-linear-gradient(#22161a 0 220px, #4a2c20 220px 236px, #2a1712 236px 244px); }
+.theme-noir .sec-bookshelf { background: repeating-linear-gradient(#22161a 0 220px, #4a2c20 220px 236px, #2a1712 236px 244px); }
 /* pillbox: nightstand top, warm wood grain */
-.theme-academia .sec-pillbox { background: repeating-linear-gradient(100deg, rgb(255 255 255 / .02) 0 3px, transparent 3px 14px), linear-gradient(#2e1d17, #231510); }
+.theme-noir .sec-pillbox { background: repeating-linear-gradient(100deg, rgb(255 255 255 / .02) 0 3px, transparent 3px 14px), linear-gradient(#2e1d17, #231510); }
 /* water bottle: cool glass shimmer */
-.theme-academia .sec-water { background: radial-gradient(ellipse 70% 40% at 30% 0%, rgb(90 162 194 / .18), transparent 70%), linear-gradient(#18202a, #161419); }
+.theme-noir .sec-water { background: radial-gradient(ellipse 70% 40% at 30% 0%, rgb(90 162 194 / .18), transparent 70%), linear-gradient(#18202a, #161419); }
 /* laptop: desk at night, screen glow from the top */
-.theme-academia .sec-laptop { background: radial-gradient(ellipse 80% 30% at 50% 0%, rgb(108 142 191 / .22), transparent 75%), linear-gradient(#1d1820, #20140f); }
+.theme-noir .sec-laptop { background: radial-gradient(ellipse 80% 30% at 50% 0%, rgb(108 142 191 / .22), transparent 75%), linear-gradient(#1d1820, #20140f); }
 /* alarm clock: nightstand at dusk */
-.theme-academia .sec-routines { background: linear-gradient(#251a33, #2a1820 60%, #1d1216); }
+.theme-noir .sec-routines { background: linear-gradient(#251a33, #2a1820 60%, #1d1216); }
 /* dumbbell: rubber gym floor */
-.theme-academia .sec-fitness { background: radial-gradient(rgb(127 174 107 / .10) 1.5px, transparent 2px) 0 0 / 14px 14px, linear-gradient(#1b1f1a, #171516); }
+.theme-noir .sec-fitness { background: radial-gradient(rgb(127 174 107 / .10) 1.5px, transparent 2px) 0 0 / 14px 14px, linear-gradient(#1b1f1a, #171516); }
 /* pet bed: a plaid blanket */
-.theme-academia .sec-pets { background: repeating-linear-gradient(0deg, rgb(208 92 112 / .08) 0 18px, transparent 18px 54px), repeating-linear-gradient(90deg, rgb(239 227 207 / .05) 0 18px, transparent 18px 54px), #24161b; }
+.theme-noir .sec-pets { background: repeating-linear-gradient(0deg, rgb(208 92 112 / .08) 0 18px, transparent 18px 54px), repeating-linear-gradient(90deg, rgb(239 227 207 / .05) 0 18px, transparent 18px 54px), #24161b; }
 /* shopping bag: dark kraft paper */
-.theme-academia .sec-shopping { background: repeating-linear-gradient(0deg, rgb(255 255 255 / .02) 0 1px, transparent 1px 6px), linear-gradient(#33251b, #281c15); }
+.theme-noir .sec-shopping { background: repeating-linear-gradient(0deg, rgb(255 255 255 / .02) 0 1px, transparent 1px 6px), linear-gradient(#33251b, #281c15); }
 /* phone: a wallpaper */
-.theme-academia .sec-phone { background: radial-gradient(circle at 20% 10%, rgb(208 92 112 / .22), transparent 45%), radial-gradient(circle at 90% 90%, rgb(157 139 209 / .18), transparent 45%), #1d1216; }
+.theme-noir .sec-phone { background: radial-gradient(circle at 20% 10%, rgb(208 92 112 / .22), transparent 45%), radial-gradient(circle at 90% 90%, rgb(157 139 209 / .18), transparent 45%), #1d1216; }
 /* calendar tools: dark notebook paper, wine margin line */
-.theme-academia .sec-planning { background: linear-gradient(90deg, transparent 38px, rgb(208 92 112 / .45) 38px 40px, transparent 40px), repeating-linear-gradient(transparent 0 31px, rgb(239 227 207 / .07) 31px 32px), #1f171a; }
+.theme-noir .sec-planning { background: linear-gradient(90deg, transparent 38px, rgb(208 92 112 / .45) 38px 40px, transparent 40px), repeating-linear-gradient(transparent 0 31px, rgb(239 227 207 / .07) 31px 32px), #1f171a; }
 
 /* ── Tour cursor ── */
 .tour-cursor { animation: tour-tap 1.6s ease-in-out infinite; transform-origin: 3px 2px; }
@@ -194,8 +202,44 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
 
 /* Planner pages read like a notebook: faint ruled lines and a margin rule
    in the current view's colour. Academia only; other themes stay plain. */
-.theme-academia .sd-paper { background:
+.theme-noir .sd-paper { background:
   linear-gradient(90deg, transparent 8px, color-mix(in srgb, var(--sd) 40%, transparent) 8px 10px, transparent 10px),
   repeating-linear-gradient(transparent 0 31px, rgb(239 227 207 / .06) 31px 32px),
   radial-gradient(120% 60% at 50% 0%, rgb(122 30 48 / .18), transparent 70%),
   #1f171a; background-attachment: local, local, scroll, scroll; }
+
+/* ── Inside the objects, light academia ───────────────────────
+   Pale versions of each object's interior so dark text stays crisp. */
+.theme-academia .sec-wallet { background:
+  linear-gradient(90deg, rgb(201 162 74 / .55) 0 6px, transparent 6px calc(100% - 6px), rgb(201 162 74 / .55) calc(100% - 6px)),
+  repeating-linear-gradient(90deg, rgb(255 255 255 / .35) 0 2px, transparent 2px 5px),
+  linear-gradient(#e9e5ea, #dbd5dc); }
+.theme-academia .sec-mirror { background:
+  radial-gradient(ellipse 75% 60% at 50% 42%, rgb(253 251 248 / .95) 55%, rgb(253 251 248 / .7) 75%, transparent),
+  conic-gradient(#e9ddd2 0 25%, #fbf6ef 0 50%, #e9ddd2 0 75%, #fbf6ef 0) 0 0 / 56px 56px; }
+.theme-academia .sec-plant { background:
+  radial-gradient(ellipse 50% 30% at 80% 8%, rgb(255 246 214 / .9), transparent 70%),
+  linear-gradient(#d3e6f2, #eaf0f1 55%, #f4eadd); }
+.theme-academia .sec-wardrobe { background:
+  radial-gradient(ellipse 70% 35% at 50% 0%, rgb(255 236 214 / .7), transparent 70%),
+  repeating-linear-gradient(90deg, rgb(255 255 255 / .3) 0 2px, transparent 2px 46px),
+  linear-gradient(#f6e3e6, #eed6da); }
+.theme-academia .sec-bookshelf { background: linear-gradient(#f5ece1, #efe3d4); }
+.theme-academia .sec-pillbox { background: repeating-linear-gradient(100deg, rgb(160 110 70 / .06) 0 3px, transparent 3px 14px), linear-gradient(#f3e6d4, #ecdbc6); }
+.theme-academia .sec-water { background: radial-gradient(ellipse 70% 40% at 30% 0%, rgb(143 193 214 / .35), transparent 70%), linear-gradient(#e8f1f4, #f3eee7); }
+.theme-academia .sec-laptop { background: radial-gradient(ellipse 80% 30% at 50% 0%, rgb(169 195 224 / .45), transparent 75%), linear-gradient(#edf0f5, #f4ebe0); }
+.theme-academia .sec-routines { background: linear-gradient(#efe8f4, #f6ebe6 60%, #f1e6d9); }
+.theme-academia .sec-fitness { background: radial-gradient(rgb(111 158 91 / .16) 1.5px, transparent 2px) 0 0 / 14px 14px, linear-gradient(#eef3ea, #f1ebe1); }
+.theme-academia .sec-pets { background: repeating-linear-gradient(0deg, rgb(140 34 58 / .06) 0 18px, transparent 18px 54px), repeating-linear-gradient(90deg, rgb(140 34 58 / .04) 0 18px, transparent 18px 54px), #f7eee5; }
+.theme-academia .sec-shopping { background: linear-gradient(#efe1c9, #e8d6ba); }
+.theme-academia .sec-phone { background: radial-gradient(circle at 20% 10%, rgb(208 92 112 / .16), transparent 45%), radial-gradient(circle at 90% 90%, rgb(157 139 209 / .16), transparent 45%), #f5ece4; }
+.theme-academia .sec-planning { background:
+  linear-gradient(90deg, transparent 8px, rgb(140 34 58 / .35) 8px 10px, transparent 10px),
+  repeating-linear-gradient(transparent 0 31px, rgb(108 142 191 / .18) 31px 32px), #fcf7ef; background-attachment: local, local, scroll; }
+.theme-academia .sd-paper { background:
+  linear-gradient(90deg, transparent 8px, color-mix(in srgb, var(--sd) 45%, transparent) 8px 10px, transparent 10px),
+  repeating-linear-gradient(transparent 0 31px, rgb(108 142 191 / .18) 31px 32px), #fcf7ef; background-attachment: local, local, scroll; }
+
+/* Fruit appears with a little pop */
+.fruit-pop { animation: fruit-pop .5s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: 50% 0; }
+@keyframes fruit-pop { from { transform: scale(0) } to { transform: scale(1) } }

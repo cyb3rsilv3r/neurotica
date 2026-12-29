@@ -13,6 +13,7 @@ import { startFresh } from '../store/fresh';
 import { NowNextCard } from './NowNext';
 import { SettleCard } from './Settle';
 import { WeeklyNudge } from '../features/weekly';
+import { WindowGarden } from '../features/garden';
 import { Settings } from 'lucide-react';
 
 const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -68,12 +69,14 @@ export function Bedroom() {
         <div className="relative h-full mx-auto" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
           <img src={BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
           {/* The window follows your real time of day (the painted sky is dusk). */}
-          {sky && <div aria-hidden className="absolute pointer-events-none transition-[background] duration-[2000ms]" style={{ left: `${(734 / BEDROOM.width) * 100}%`, top: `${(198 / BEDROOM.height) * 100}%`, width: `${(252 / BEDROOM.width) * 100}%`, height: `${(318 / BEDROOM.height) * 100}%`, background: sky, borderRadius: '0.4%' }} />}
+          {sky && <div aria-hidden className="absolute pointer-events-none transition-[background] duration-[2000ms]" style={{ left: `${(698 / BEDROOM.width) * 100}%`, top: `${(156 / BEDROOM.height) * 100}%`, width: `${(324 / BEDROOM.width) * 100}%`, height: `${(290 / BEDROOM.height) * 100}%`, background: sky, borderRadius: '0.4%' }} />}
+          {/* Fruits of your labour: habit plants growing in the window box */}
+          <div aria-hidden className="absolute pointer-events-none" style={{ left: `${(706 / BEDROOM.width) * 100}%`, top: `${(300 / BEDROOM.height) * 100}%`, width: `${(308 / BEDROOM.width) * 100}%`, height: `${(248 / BEDROOM.height) * 100}%` }}><WindowGarden s={s} /></div>
           {BEDROOM.hotspots.map((h) => {
             const meta = catMeta(h.cat);
             const n = roomOn(h.cat) ? badges[h.cat] ?? 0 : 0;
             return (
-              <button key={h.cat} onClick={() => act(A.openCategory, h.cat)} aria-label={`${h.label}: ${meta.title}${n ? `, ${n} waiting` : ''}`}
+              <button key={h.label} onClick={() => (h.tracker ? act(A.go, { view: 'tracker', cat: h.cat, tracker: h.tracker }) : act(A.openCategory, h.cat))} aria-label={`${h.label}: ${meta.title}${n ? `, ${n} waiting` : ''}`}
                 className={cx('room-obj absolute rounded-3xl', s.settings.showHotspots && 'outline outline-2 outline-dashed outline-[#e8836b] bg-[#e8836b]/10')}
                 style={{ left: `${(h.x / BEDROOM.width) * 100}%`, top: `${(h.y / BEDROOM.height) * 100}%`, width: `${(h.w / BEDROOM.width) * 100}%`, height: `${(h.h / BEDROOM.height) * 100}%` }}>
                 {n > 0 && <span className="badge-wiggle absolute -top-1 -right-1 min-w-6 h-6 px-1.5 rounded-full text-white text-xs font-bold grid place-items-center shadow" style={{ background: h.cat === 'routines' ? 'rgb(var(--bad))' : meta.color }}>{n}</span>}

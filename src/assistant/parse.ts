@@ -25,7 +25,9 @@ export type Intent =
   | { k: 'watched'; title: string; text: string }
   | { k: 'reading'; title: string; finished: boolean; text: string }
   | { k: 'move'; query: string; to: DateKey; text: string }
-  | { k: 'inbox'; body: string; text: string };
+  | { k: 'inbox'; body: string; text: string }
+  /** Talk, not a thing to save ("okay so", "I'm so tired", "I have loads to do"). */
+  | { k: 'chat'; text: string };
 
 // ── small helpers ───────────────────────────────────────────
 const tidy = (x: string) => x.replace(/\s+/g, ' ').replace(/^[\s,.;:–-]+|[\s,.;:!?–-]+$/g, '').trim();
@@ -126,15 +128,94 @@ const SPEND_CATS: [RegExp, string][] = [
 export const spendCategory = (t: string) => SPEND_CATS.find(([re]) => re.test(t))?.[1] ?? 'Other';
 
 // ── clause splitting ────────────────────────────────────────
-const STARTERS = "i|i've|ive|i'm|im|add|remind|spent|spend|paid|drank|drink|had|took|take|buy|get|grab|pick up|finished|did|done|ate|watched|need|gotta|have to|watered|read|reading|move|push|reschedule|journal|went|got|earned|made|also|plus|don't forget|dont forget|call|email|text|book|schedule";
-const SPLIT = new RegExp(`\\s*(?:,\\s*|\\s+)(?:and then|and also|and|also|then|plus)\\s+(?=(?:${STARTERS})\\b)|\\s*,\\s*(?=(?:${STARTERS})\\b)`, 'i');
+// Voice typing adds full stops mid-thought ("my morning. Check. In yet"),
+// and people list things with "and then", "as well as", "also"…
+// So: join short fragments back up, then split on list words, then
+// strip leading connectors.
+/** Verbs that start a to-do. Used for splitting on "and" and for spotting tasks. */
+export const ACTION_VERBS = 'add|apply|ask|bake|book|braid|brush|buy|call|cancel|change|charge|check|clean|clear|comb|cook|deep condition|defrost|detangle|do|drop off|dry|dust|email|empty|feed|file|fill|finish|fix|fold|get|go|grab|hang|hoover|iron|install|make|meal prep|message|mop|moisturise|moisturize|mow|order|organise|organize|pack|paint|pay|pick up|plan|polish|post|prep|print|put away|read|redo|renew|reply|reschedule|respond|return|review|schedule|send|set up|sew|shave|shower|sign|sort|start|study|submit|sweep|take|text|tidy|top up|trim|unload|unpack|update|vacuum|walk|wash|water|work on|wrap|write';
+const VERB_RE = new RegExp(`^(?:${ACTION_VERBS})\\b`, 'i');
+const STARTERS = `i|i've|ive|i'm|im|spent|spend|paid|drank|drink|had|took|buy|grab|finished|did|done|ate|watched|need|gotta|have to|watered|reading|move|push|journal|went|got|earned|made|don't forget|dont forget|${ACTION_VERBS}`;
+const GERUND = '(?!(?:morning|evening|thing|nothing|something|anything|everything|spring|king|ring|string|ceiling|wedding|building|meeting|clothing|bedding|ping|wing|sibling|pudding|stuffing|icing|frosting|filling|parking|shopping)\\b)[a-z]{3,}ing';
+const SPLIT = new RegExp(
+  `\\s*(?:,\\s*)?\\b(?:and then|and also|as well as|along with|and after that|after that|then|also|plus)\\s+` +
+  `|\\s*(?:,\\s*|\\s+)and\\s+(?=(?:${STARTERS}|${GERUND})\\b)` +
+  `|\\s*,\\s*(?=(?:${STARTERS}|${GERUND})\\b)` +
+  `|\\s*,?\\s+but\\s+`, 'i');
+const LEAD = /^(?:(?:and|so|okay|ok|oh|um+|uh+|well|also|plus|then|but|anyway|like|alright|right|yeah)\b[\s,]*)+/i;
+
+/** Turn "applying to this job" into "apply to this job". */
+export function ungerund(x: string) {
+  const m = x.match(/^([a-z]+)ing\b(.*)$/i);
+  if (!m || /^(morn|even|th|noth|someth|anyth|everyth|spr|k|r|str|ceil|wedd|build|meet|cloth|bedd)$/i.test(m[1])) return x;
+  let v = m[1];
+  const E = /^(mak|tak|writ|bak|giv|hav|leav|mov|sav|us|chang|clos|com|driv|ric|charg|organis|organiz|moisturis|moisturiz|prepar|replac|serv|shav|tid|wip|tim|danc|hik|cleans|rins|vacuum)$/i;
+  if (/(.)\1$/.test(v) && !/(ll|ss|zz|ff)$/i.test(v)) v = v.slice(0, -1); // getting → get
+  else if (E.test(v) && !/vacuum/i.test(v)) v += 'e';
+  return v + m[2];
+}
 
 export function splitClauses(message: string): string[] {
-  return message
-    .split(/\n+|(?<=[.!?;])\s+(?=[A-Za-z$])|;\s*/)
-    .flatMap((part) => part.split(SPLIT))
-    .map(tidy)
-    .filter((x) => x.length > 1);
+  // 1. Sentences, then glue voice-typing fragments ("Check." "In yet") to their neighbour.
+  const sentences = message.split(/\n+|(?<=[.!?;])\s+/).map((x) => x.trim()).filter(Boolean);
+  const glued: string[] = [];
+  for (const x of sentences) {
+    const words = x.replace(/[.!?;]+$/, '').split(/\s+/).length;
+    const prev = glued[glued.length - 1];
+    const startsLower = /^[a-z]/.test(x);
+    if (prev && (words === 1 || (words <= 2 && !VERB_RE.test(x)) || startsLower || /^(in|yet|too|though|now|today|tonight|later|first|anyway)\b/i.test(x)) && (words === 1 || !VERB_RE.test(x))) glued[glued.length - 1] = `${prev.replace(/[.!?;]+$/, '')} ${x.replace(/^[A-Z]/, (c) => c.toLowerCase())}`;
+    else if (prev && prev.replace(/[.!?;]+$/, '').split(/\s+/).length <= 2 && !VERB_RE.test(prev)) glued[glued.length - 1] = `${prev.replace(/[.!?;]+$/, '')} ${x.replace(/^[A-Z]/, (c) => c.toLowerCase())}`;
+    else glued.push(x);
+  }
+  // 2. Split lists, 3. strip connectors, turn "-ing" list items into to-dos.
+  return glued
+    .flatMap((part) => {
+      const bits = part.split(SPLIT).filter((x) => x != null);
+      // "moisturise and braid it" stays one thing: a lone verb joins the next piece.
+      const out: string[] = [];
+      for (let i = 0; i < bits.length; i++) {
+        const b = tidy(bits[i]);
+        if (/^\w+$/.test(b) && VERB_RE.test(b) && i + 1 < bits.length && VERB_RE.test(tidy(bits[i + 1]))) { bits[i + 1] = `${b} and ${tidy(bits[i + 1]).replace(/^./, (c) => c.toLowerCase())}`; continue; }
+        out.push(bits[i]);
+      }
+      return out;
+    })
+    .map((x) => tidy(tidy(x ?? '').replace(LEAD, '')))
+    .map((x) => (new RegExp(`^${GERUND}\\b`, 'i').test(x) ? cap(ungerund(x)) : x))
+    .filter((x) => x.length > 1)
+    .map(carryIt());
+}
+
+/** "Take my hair out. Wash it. Braid it." → "Wash my hair", "Braid my hair". */
+function carryIt() {
+  let obj = '';
+  return (x: string) => {
+    const m = x.match(VERB_RE);
+    if (!m) { obj = ''; return x; }
+    if (/\s(it|them)$/i.test(x) && obj) return x.replace(/\s(it|them)$/i, ` ${obj}`);
+    const rest = x.slice(m[0].length).trim().replace(/\s+(out|up|off|away|down|in|over|back)$/i, '').replace(/^(out|up|off|away|down)\s+/i, '');
+    if (rest && !/^(it|them)$/i.test(rest) && rest.split(/\s+/).length <= 4) obj = rest;
+    return x;
+  };
+}
+
+// ── chit-chat ───────────────────────────────────────────────
+const CHAT = [
+  /^(?:hi|hey|hello|hiya|thanks|thank you|ty|lol|lmao|ugh|ok|okay|yes|no|yeah|nah|hmm+|um+|so|anyway|cool|nice|great|alright)[.!?]*$/i,
+  /\b(?:a bunch of|a lot of|lots of|loads of|so much|so many|tons of|a few|some) (?:things|stuff|tasks|errands|work)\b.*\b(?:to do|need to do|have to do|gotta do)\b/i,
+  /^(?:here'?s|this is|these are) (?:what|my|the)\b/i,
+  /^i'?m (?:not ready|so |really |kind of |kinda |feeling |tired|exhausted|stressed|overwhelmed|bored|sad|happy|anxious|sleepy|hungry|sick|busy|back|here|awake|up)\b/i,
+  /^(?:i feel|i'?m feeling|feeling|today (?:was|is|has been)|it'?s been|honestly|i don'?t know|idk|not sure)\b/i,
+  /^(?:ugh|omg|lol|lmao|man|wow|god|bruh|sigh)\b/i,
+  /^(?:today|yesterday|it|this|that|work|class|life)\s+(?:was|were|is|has been|went)\b/i,
+  /^(?:what|how|why|when|where|who|can you|could you|do you|are you|is it)\b.*\?$/i,
+];
+/** True when a clause is just talk, not something to save. */
+export function isChat(text: string) {
+  const t = text.trim();
+  if (CHAT.some((re) => re.test(t))) return true;
+  // One or two words with no verb ("Check", "In yet") is a fragment, not a task.
+  return t.split(/\s+/).length <= 2 && !VERB_RE.test(t) && !/\d/.test(t) && !/^\w+ed\b|^(fed|ate|did|got|went|took|gave|ran|swam|slept)\b/i.test(t);
 }
 
 // ── the classifier ──────────────────────────────────────────
@@ -211,6 +292,8 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   if ((m = text.match(DONE_PREFIX)) && !TASK_PREFIX.test(text)) return { k: 'done', query: tidy(text.slice(m[0].length).replace(/^(the|my|a)\s+/i, '').replace(/\b(today|just now|already)\b/i, '')), text };
   if ((m = text.match(/^(.+?)\s+(?:is |are )?(?:done|finished|complete|completed|✓|✔️?)$/i))) return { k: 'done', query: tidy(m[1].replace(/^(the|my)\s+/i, '')), text };
 
+  if (isChat(text)) return { k: 'chat', text };
+
   // Events & tasks share date/time extraction.
   const hadPrefix = TASK_PREFIX.test(text);
   const remind = /^(?:please\s+)?remind me|don'?t (?:let me )?forget/i.test(text);
@@ -230,7 +313,7 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   }
 
   // Bare verb phrases ("call mom", "email landlord") are tasks without a date.
-  if (/^(call|email|text|message|reply|book|schedule|cancel|pay|return|send|pick up|drop off|clean|wash|fix|renew|submit|finish|start|write|print|sign|study|apply|order|make)\b/i.test(low))
+  if (VERB_RE.test(low) || /^(my|the)\s+\w+\s+(?:needs?|has) to\b/i.test(low))
     return { k: 'task', title: cap(text), remind: false, homework: /\b(essay|homework|assignment|paper|study)\b/i.test(low), text };
 
   return { k: 'inbox', body: cap(text), text };

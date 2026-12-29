@@ -21,7 +21,7 @@ export const LISTS = ['courses', 'events', 'pets', 'petCare', 'petVisits', 'dayC
 /** Areas stored as records keyed by date (or week). */
 export const MAPS = ['journal', 'morning', 'night', 'water', 'weeks', 'colorOfDay'] as const;
 /** Single objects stored under collection 'single'. */
-const SINGLES = ['finance', 'closetBase'] as const;
+const SINGLES = ['finance', 'closetBase', 'garden'] as const;
 /** Completions the planner bridge already syncs (uuid tasks, routines, habits). */
 const PLANNER_KEY = /^(task|routine|habit):[0-9a-f-]{36}@/i;
 
@@ -52,7 +52,7 @@ export function applyEntry(st: AppState, col: string, key: string, data: unknown
   } else if (col === 'done') {
     if (deleted) delete st.completions[key]; else st.completions[key] = data as AppState['completions'][string];
   } else if (col === 'single' && (SINGLES as readonly string[]).includes(key)) {
-    if (deleted) { if (key === 'closetBase') delete s[key]; } else s[key] = data;
+    if (deleted) { if (key !== 'finance') delete s[key]; } else s[key] = data;
   }
 }
 
@@ -67,6 +67,7 @@ export function startLifeBridge(local: LocalStore, signedIn: () => boolean) {
 
   function push() {
     timer = undefined;
+    if (getState().settings.demoData) return; // example data never uploads
     const now = new Map<string, Entry>();
     for (const e of entriesOf(getState())) now.set(rid(e.col, e.key), e);
     for (const [id, e] of now) {

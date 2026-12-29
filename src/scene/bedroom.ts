@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 import type { CategoryId } from '../core/types';
 
-export interface Hotspot { cat: CategoryId; label: string; x: number; y: number; w: number; h: number; /** Where the name tag sits when labels are on. */ labelAt?: 'top' | 'bottom' }
+export interface Hotspot { cat: CategoryId; label: string; /** Open this page directly instead of the object's first page. */ tracker?: string; x: number; y: number; w: number; h: number; /** Where the name tag sits when labels are on. */ labelAt?: 'top' | 'bottom' }
 
 export const BEDROOM = {
   image: './art/bedroom.svg',
@@ -23,8 +23,9 @@ export const BEDROOM = {
     { cat: 'laptop', label: 'Laptop', x: 236, y: 570, w: 214, h: 140 },
     { cat: 'wallet', label: 'Safe', x: 452, y: 836, w: 172, h: 150 },
     { cat: 'shopping', label: 'Shopping bag', x: 662, y: 760, w: 160, h: 235 },
-    { cat: 'bookshelf', label: 'Bookshelf', x: 836, y: 620, w: 212, h: 360 },
-    { cat: 'plant', label: 'Plant', x: 1056, y: 420, w: 350, h: 630 },
+    { cat: 'plant', label: 'Window garden', tracker: 'garden', x: 676, y: 134, w: 368, h: 486, labelAt: 'top' },
+    { cat: 'bookshelf', label: 'Bookshelf', x: 836, y: 640, w: 212, h: 340 },
+    { cat: 'plant', label: 'Plant', tracker: 'plants', x: 1056, y: 420, w: 350, h: 630 },
     { cat: 'routines', label: 'Alarm clock', x: 1424, y: 670, w: 136, h: 145 },
     { cat: 'water', label: 'Water bottle', x: 1562, y: 600, w: 92, h: 205, labelAt: 'top' },
     { cat: 'pillbox', label: 'Pillbox', x: 1436, y: 900, w: 210, h: 120 },

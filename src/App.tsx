@@ -62,7 +62,7 @@ export default function App() {
   useEffect(() => { void refreshCalendars(); const v = () => { if (document.visibilityState === 'visible') void refreshCalendars(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
   useEffect(() => {
     document.documentElement.className = `theme-${s.settings.theme}${prefs.reducedMotion ? ' reduce-motion' : ''}`;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.settings.theme === 'night' ? '#1e1a2b' : s.settings.theme === 'academia' ? '#1d1216' : '#f6ece0');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.settings.theme === 'night' ? '#1e1a2b' : s.settings.theme === 'noir' ? '#1d1216' : s.settings.theme === 'academia' ? '#f0e6da' : '#f6ece0');
   }, [s.settings.theme, prefs.reducedMotion]);
 
   // Hardware/browser back goes up one level (tracker → category → bedroom).

@@ -326,7 +326,7 @@ export type Route =
 
 export interface Settings {
   name: string;
-  theme: 'academia' | 'cozy' | 'night';
+  theme: 'academia' | 'noir' | 'cozy' | 'night';
   /** True while the example data is still loaded, so the room can offer a fresh start. */
   demoData?: boolean;
   /** Getting-settled progress: skipped steps, and the day a step was last done. */
@@ -390,6 +390,8 @@ export interface AppState {
   savingsGoals: SavingsGoal[];
   /** Weekly reset, keyed by the week's first day. */
   weeks: Record<string, { priorities: string[]; doneAt?: number }>;
+  /** Fruits of your labour: which fruit each habit grows, and how many have been picked. */
+  garden?: { fruit: Record<string, string>; picked: Record<string, number> };
   closet: ClothingItem[];
   closetSpots: StorageSpot[];
   outfits: Outfit[];

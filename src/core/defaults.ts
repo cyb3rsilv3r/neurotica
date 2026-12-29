@@ -81,7 +81,15 @@ export function initialState(now = Date.now(), withSamples = false): AppState {
   s.habits.push(
     { id: uid('hb'), name: 'Read 10 pages', icon: '📖', color: '#9d8bd1', schedule: sched(today) },
     { id: uid('hb'), name: 'Stretch', icon: '🧘', color: '#8ab17d', schedule: sched(today, undefined, { kind: 'weekly', days: [1, 3, 5] }) },
+    { id: uid('hb'), name: 'Walk outside', icon: '🚶', color: '#e9a23b', schedule: sched(today) },
   );
+  // A little history so the window garden shows plants at different stages.
+  {
+    const [read, stretch, walk] = s.habits.slice(-3);
+    const past = (h: { id: string }, n: number) => { for (let i = 1; i <= n; i++) s.completions[`habit:${h.id}@${addDays(today, -i)}`] = { at: now - i * 86_400_000 }; };
+    past(read, 19); past(stretch, 7); past(walk, 11);
+    s.garden = { fruit: { [read.id]: 'strawberry', [stretch.id]: 'lemon', [walk.id]: 'tomato' }, picked: {} };
+  }
   s.tasks.push(
     { id: uid('tk'), title: 'Reply to landlord', kind: 'todo', priority: 'high', due: today, dueTime: '12:00', subtasks: [], createdAt: now, sample: true, sectionId: 'home', estMin: 20, plan: { date: today, start: '10:30', dur: 30 } },
     { id: uid('tk'), title: 'Book dentist cleaning', kind: 'todo', priority: 'medium', subtasks: [], createdAt: now, sample: true, sectionId: 'errands', estMin: 15 },

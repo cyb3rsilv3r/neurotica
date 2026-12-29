@@ -19,7 +19,7 @@ import { uid } from '../core/ids';
 import { money } from '../core/derive';
 import type { AppState, DateKey, HHMM, MorningPlan, PetCareKind, Task } from '../core/types';
 import { personalNow, TRACKER_MODULE, setModulePref } from '../personal';
-import { parseMessage, bestMatches, breakdown, takeTime, spendCategory, type Intent } from './parse';
+import { parseMessage, parseClause, bestMatches, breakdown, takeTime, takeDate, spendCategory, type Intent } from './parse';
 
 // ── conversation model ──────────────────────────────────────
 export interface Option { label: string; value: string; hint?: string; color?: string }
@@ -34,9 +34,13 @@ export type Card =
   | { kind: 'help'; topics: Topic[] }
   | { kind: 'manual' }
   | { kind: 'receipt'; lines: ReceiptLine[] }
+  | { kind: 'review'; rows: ReviewRow[]; state: 'open' | 'saved' | 'cancelled' }
   | { kind: 'agenda'; title: string; entries: { key: string; title: string; time?: string; icon: string; overdue?: boolean; done: boolean }[] }
   | { kind: 'nudges'; entries: { key: string; title: string; icon: string; overdue?: boolean; taskId?: string }[] };
 
+/** One line of a "Here's what I heard" card. `auto` keeps what the parser found (water, event, shopping…). */
+export type Choice = 'todo' | 'note' | 'skip' | 'auto';
+export interface ReviewRow { id: string; text: string; choice: Choice; auto?: { label: string; intent: Intent } }
 export interface Msg { id: string; from: 'me' | 'bot'; text?: string; card?: Card; at: number }
 
 type Answer = string | string[] | null;
@@ -146,6 +150,14 @@ export function reset() { cancel(); queue.length = 0; messages = []; emit(); }
 async function handleText(text: string, sideNote = false) {
   busy = true; emit();
   const intents = parseMessage(text, { today: today() });
+  // Several things at once, or anything unclear: show what I heard first and let them fix it.
+  const unclear = intents.some((i) => i.k === 'chat' || i.k === 'inbox');
+  if (intents.length >= 4 || (intents.length >= 2 && unclear)) {
+    busy = false;
+    show({ kind: 'review', rows: intents.map(toRow), state: 'open' });
+    return;
+  }
+  if (intents.length === 1 && intents[0].k === 'chat') { busy = false; say(isHowQuestion(text) ? 'Try asking “how do I…” and I’ll find it in the manual.' : 'I’m listening. Tell me what you need to do, or what you did, and I’ll sort it.'); drain(); return; }
   const lines: ReceiptLine[] = [];
   for (const it of intents) {
     try { const l = await apply(it); lines.push(...l); }
@@ -159,6 +171,48 @@ async function handleText(text: string, sideNote = false) {
 }
 
 const line = (text: string, undo?: () => void): ReceiptLine => ({ id: uid('r'), text, undo });
+
+const AUTO_LABEL: Partial<Record<Intent['k'], string>> = { water: '💧 Water', expense: '💸 Spending', income: '💵 Income', event: '📅 Event', done: '✅ Mark done', meds: '💊 Meds', shop: '🛒 Shopping', food: '🍽️ Food', journal: '📔 Journal', plant: '🪴 Plant', watched: '🎬 Watched', reading: '📚 Reading', move: '↪️ Move' };
+function rowText(i: Intent) {
+  switch (i.k) {
+    case 'task': return i.title + (i.due ? ` (${i.due === today() ? 'today' : i.due === addDays(today(), 1) ? 'tomorrow' : i.due})` : '');
+    case 'inbox': return i.body;
+    case 'shop': return i.items.join(', ');
+    case 'event': return i.title;
+    default: return i.text;
+  }
+}
+function toRow(i: Intent): ReviewRow {
+  const label = AUTO_LABEL[i.k];
+  return { id: uid('rv'), text: rowText(i), choice: i.k === 'task' ? 'todo' : i.k === 'chat' ? 'skip' : i.k === 'inbox' ? 'note' : 'auto', auto: label ? { label, intent: i } : undefined };
+}
+/** Turn a reviewed row back into something to save. */
+function rowIntent(r: ReviewRow): Intent | null {
+  if (r.choice === 'skip' || !r.text.trim()) return null;
+  const text = r.text.trim().replace(/\s*\((today|tomorrow|\d{4}-\d{2}-\d{2})\)$/i, ' $1');
+  if (r.choice === 'note') return { k: 'inbox', body: text, text };
+  if (r.choice === 'auto' && r.auto) return r.text === rowText(r.auto.intent) ? r.auto.intent : parseClause(text, { today: today() });
+  const p = parseClause(text, { today: today() });
+  if (p.k === 'task') return p;
+  const d = takeDate(text, today()); const t = takeTime(d.rest);
+  const title = t.rest.replace(/\s+/g, ' ').replace(/^(to|i need to|need to)\s+/i, '').trim();
+  return { k: 'task', title: title ? title[0].toUpperCase() + title.slice(1) : text, due: d.date ?? (t.time ? today() : undefined), time: t.time, remind: false, homework: /\b(essay|homework|assignment|paper|study)\b/i.test(text), text };
+}
+/** Save the rows from a review card. */
+export async function saveReview(card: Extract<Card, { kind: 'review' }>, rows: ReviewRow[]) {
+  if (card.state !== 'open' || busy) return;
+  card.state = 'saved'; card.rows = rows; busy = true; emit();
+  const lines: ReceiptLine[] = [];
+  for (const r of rows) {
+    const it = rowIntent(r); if (!it) continue;
+    try { lines.push(...(await apply(it))); }
+    catch (e) { console.error(e); lines.push(line(`Couldn't save “${r.text}”. Nothing changed.`)); }
+  }
+  busy = false;
+  if (lines.length) show({ kind: 'receipt', lines }); else say('Nothing saved.');
+  drain();
+}
+export function cancelReview(card: Extract<Card, { kind: 'review' }>) { card.state = 'cancelled'; say('Okay, nothing saved.'); }
 export function undoLine(l: ReceiptLine) { if (l.undone || !l.undo) return; l.undo(); l.undone = true; emit(); }
 function undoLast() {
   const r = [...messages].reverse().find((m) => m.card?.kind === 'receipt' && m.card.lines.some((x) => x.undo && !x.undone));
@@ -341,6 +395,7 @@ async function apply(it: Intent): Promise<ReceiptLine[]> {
       return [line(`↪️ Moved “${task.title}” to ${relWord(it.to)}`, () => act((s: AppState) => { const x = s.tasks.find((y) => y.id === task.id); if (x) x.due = before; }))];
     }
     case 'inbox': return addInbox(it.body);
+    case 'chat': return [];
   }
 }
 
