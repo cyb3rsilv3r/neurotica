@@ -1,0 +1,97 @@
+# Builds the Android app and puts it on the "Android app" release:
+# https://github.com/cyb3rsilv3r/neurotica/releases/tag/android-latest
+# The app loads the live site, so ordinary fixes don't need a new build.
+# This only reruns when the Android shell itself changes (or by hand).
+name: Android app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK pieces
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Web build and sync
+        run: |
+          npm ci
+          npx vite build
+          npx cap sync android
+
+      # Stable signing if you've added the ANDROID_KEYSTORE_B64 secret
+      # (plus ANDROID_KEYSTORE_PASSWORD). Without it, each build gets a
+      # fresh key, so installing a newer APK means uninstalling first.
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/neurotica.jks"
+            echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "SIGNING=stable" >> "$GITHUB_ENV"
+          else
+            P=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/neurotica.jks" -alias neurotica -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$P" -keypass "$P" -dname "CN=Neurotica" > /dev/null 2>&1
+            echo "::add-mask::$P"
+            echo "KEYSTORE_PASSWORD=$P" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$P" >> "$GITHUB_ENV"
+            echo "SIGNING=temporary" >> "$GITHUB_ENV"
+          fi
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/neurotica.jks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=neurotica" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/neurotica.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
+          NOTE="Neurotica for Android, build ${{ github.run_number }} (signing: $SIGNING).
+
+          On your Android phone: tap neurotica.apk below, open it, and allow installing from your browser when asked.
+          The app loads the live site, so most fixes appear without reinstalling."
+          if [ "$SIGNING" = "temporary" ]; then NOTE="$NOTE
+
+          This build has a one-off signing key: to install a newer build, uninstall the old one first (sign in or back up first so you keep your data)."; fi
+          gh release create android-latest neurotica.apk --title "Android app (build ${{ github.run_number }})" --notes "$NOTE" --target "$GITHUB_SHA" --latest

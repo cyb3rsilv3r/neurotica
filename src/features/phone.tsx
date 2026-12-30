@@ -1,7 +1,9 @@
 // Phone — settings & notifications.
 import { local } from '../foundation';
 import { loadExamples, startFresh } from '../store/fresh';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { isNative, nativeStatus, openExactAlarmSettings } from '../services/native';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { Download, Upload, RotateCcw, Trash2, Bell } from 'lucide-react';
 import type { AppState, Settings } from '../core/types';
 import { act, getState, replaceState, toast, useApp, useNow } from '../store/store';
@@ -40,12 +42,12 @@ export function RemindersTracker() {
   const [perm, setPerm] = useState(services.notifications.permission());
   return (
     <div>
-      <Card>
+      {isNative() ? <PhoneAlarmsCard /> : <Card>
         <div className="flex items-center justify-between gap-3 py-1"><div><div className="font-bold">Browser notifications</div><div className="text-sm text-muted">Permission: {perm}</div></div>
           {perm !== 'granted' && perm !== 'unsupported' && <Button size="sm" variant="primary" onClick={async () => { const p = await services.notifications.requestPermission(); setPerm(p); if (p === 'granted') set({ browserNotifications: true }); }}><Bell size={14} /> Allow</Button>}</div>
         <Toggle checked={st.browserNotifications} disabled={perm !== 'granted'} onChange={(v) => set({ browserNotifications: v })} label="Show system notifications" hint="Only while Neurotica is open in your browser." />
         <div className="text-xs text-muted flex gap-2 items-center pb-1"><NativeTag /> Notifications when the app is closed need the Android build.</div>
-      </Card>
+      </Card>}
       <Section title="Bills & renewals">
         <Card><Field label="Default bill reminder"><NumberInput value={st.billRemindDays} min={0} max={30} suffix="days before" onChange={(n) => set({ billRemindDays: n })} /></Field><p className="text-xs text-muted">Each bill and subscription can override this.</p></Card>
       </Section>
@@ -184,5 +186,23 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
         <Card><Toggle checked={st.devPanel} onChange={(v) => set({ devPanel: v })} label="Test panel" hint="Small wrench in the corner for testing alarms." />{st.devPanel && openDev && <Button size="sm" onClick={openDev}>Open test panel</Button>}</Card>
       </Section>
     </div>
+  );
+}
+
+/** Android app: real alarms that ring while Neurotica is closed. */
+function PhoneAlarmsCard() {
+  const [st, setSt] = useState<{ display: string; exact: string } | null>(null);
+  const [count, setCount] = useState(0);
+  const refresh = async () => { setSt(await nativeStatus()); try { setCount((await LocalNotifications.getPending()).notifications.length); } catch { /* ignore */ } };
+  useEffect(() => { void refresh(); const v = () => { if (document.visibilityState === 'visible') void refresh(); }; document.addEventListener('visibilitychange', v); return () => document.removeEventListener('visibilitychange', v); }, []);
+  const ok = st?.display === 'granted' && st?.exact === 'granted';
+  return (
+    <Card>
+      <div className="font-bold">Phone alarms</div>
+      <p className="text-sm text-muted">{ok ? `On. ${count} coming up in the next two days, and they ring even when the app is closed.` : 'Needs two permissions so alarms ring on time when the app is closed.'}</p>
+      {st && st.display !== 'granted' && <Button size="sm" variant="primary" onClick={async () => { await LocalNotifications.requestPermissions(); void refresh(); }}><Bell size={14} /> Allow notifications</Button>}
+      {st && st.display === 'granted' && st.exact !== 'granted' && <Button size="sm" variant="primary" onClick={async () => { await openExactAlarmSettings(); void refresh(); }}><Bell size={14} /> Allow alarms &amp; reminders</Button>}
+      <p className="text-xs text-muted pt-1">Tip: if alarms come late, set Neurotica's battery use to “Unrestricted” in your phone's app settings.</p>
+    </Card>
   );
 }

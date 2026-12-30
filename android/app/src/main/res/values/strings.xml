@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Neurotica</string>
+    <string name="title_activity_main">Neurotica</string>
+    <string name="package_name">app.neurotica.planner</string>
+    <string name="custom_url_scheme">app.neurotica.planner</string>
+</resources>

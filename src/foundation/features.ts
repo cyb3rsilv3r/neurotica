@@ -56,7 +56,7 @@ export const FEATURES: Feature[] = [
   { id: 'achievements', title: 'Achievements & quests', area: 'Game', phase: 3, status: 'planned' },
   { id: 'companions', title: 'Virtual pets & companions', area: 'Game', phase: 3, status: 'planned' },
   // Phase 4 – integrations
-  { id: 'android', title: 'Android app (Capacitor)', area: 'Integrations', phase: 4, status: 'planned' },
+  { id: 'android', title: 'Android app (Capacitor): real alarms when closed', area: 'Integrations', phase: 4, status: 'built' },
   { id: 'app-blocking', title: 'System-wide app blocking', area: 'Integrations', phase: 4, status: 'native' },
   { id: 'nfc', title: 'NFC clothing storage', area: 'Integrations', phase: 4, status: 'native' },
   { id: 'wled', title: 'WLED storage lights', area: 'Integrations', phase: 4, status: 'planned' },

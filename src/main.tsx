@@ -14,9 +14,11 @@ import App from './App';
 import { init } from './store/store';
 import { startFoundation } from './foundation';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { startNative } from './services/native';
 
 void startFoundation();
 init().finally(() => {
+  void startNative(); // Android app: hand upcoming alarms to the phone
   ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary><App /></ErrorBoundary></React.StrictMode>);
 });
 
