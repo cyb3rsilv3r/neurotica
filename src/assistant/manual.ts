@@ -42,7 +42,7 @@ export const MANUAL: Topic[] = [
     tipFor: 'todos', tip: 'Type naturally: “dentist tue 2pm ~1h”. Dates, times and lengths are understood.' },
   { id: 'move-task', section: 'Planner', title: 'Scheduling and moving tasks', words: 'move drag drop schedule reschedule timeline time slot long press',
     body: 'Long-press a task (or drag it with a mouse) and drop it on a time in the Timeline. Drag a bubble up or down to move it, or drag its top or bottom edge to make it longer or shorter. Drop it back on the Inbox drawer to unschedule it.' },
-  { id: 'checkins', section: 'Assistant', title: 'Check-ins (“how’s it going?”)', words: 'check in checkin how is it going accountability every minutes interval nag',
+  { id: 'checkin-prompts', section: 'Assistant', title: 'Check-ins (“how’s it going?”)', words: 'check in checkin how is it going accountability every minutes interval nag',
     body: 'Turn on check-ins in Settings → Your assistant. Pick how often for each kind of activity (cleaning every 5 min, work every 2 hours, social plans never). Tap On track, Finished, Haven’t started, Got distracted, I’m stuck, Need more time, Break or Reschedule. They never add strikes. They only appear while Neurotica is open.', go: { label: 'Assistant settings', route: T('tracker', 'phone', 'assistant') } },
   { id: 'reflections', section: 'Assistant', title: 'Reflections (notes by chatting)', words: 'reflect reflection how was it notes remember dinner outing memory interview',
     body: 'After plans end, I can ask how they went and save your answers, in your words, as that item’s notes. Say “reflect on dinner with Zara” any time. You can edit the note before it saves, add a photo, and turn reflections off for some kinds of plans.' },
