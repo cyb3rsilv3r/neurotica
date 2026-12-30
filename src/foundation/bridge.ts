@@ -292,7 +292,7 @@ export function startBridge(local: LocalStore, signedIn: () => boolean) {
     applying = true;
     try {
       act((st: AppState) => {
-        for (const t of upserts) { const i = st.tasks.findIndex((x) => x.id === t.id); if (i >= 0) st.tasks[i] = t; else st.tasks.push(t); }
+        for (const t of upserts) { const i = st.tasks.findIndex((x) => x.id === t.id); if (i >= 0) st.tasks[i] = { ...t, ...(st.tasks[i].postponed ? { postponed: st.tasks[i].postponed } : {}) }; /* keep the device-only postpone counter */ else st.tasks.push(t); }
         if (deletes.length) st.tasks = st.tasks.filter((t) => !deletes.includes(t.id));
         for (const { sec, pos } of secUps) {
           const i = st.plannerSections.findIndex((x) => x.id === sec.id);
