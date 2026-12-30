@@ -107,3 +107,53 @@ describe('central commands', () => {
     expect(S().tasks.find((x) => x.id === r.id)?.postponed).toBe(2);
   });
 });
+
+describe('phase 1: check-ins, reflections, actual, feedback', () => {
+  it('check-ins come due for the scheduled activity, then wait the interval', async () => {
+    const CK = await import('../src/assistant/checkins');
+    const { toMin, hhmm, fromMin } = await import('../src/core/time');
+    const now = store.now(); const m = toMin(hhmm(now));
+    const start = fromMin(Math.max(0, m - 20)); const end = fromMin(Math.min(1439, m + 40));
+    C.createTask({ title: 'Do laundry' });
+    const task = S().tasks.slice(-1)[0];
+    C.scheduleTask(task.id, t(), start, 60);
+    CK.setCheckins({ enabled: true, every: { ...CK.DEFAULT.every, chores: 10 } });
+    L.pauseFor(null);
+    (await import('../src/features/guided/session')).guidedStop();
+    const d = CK.dueCheckin(S(), now);
+    expect(d?.kind).toBe('chores');
+    expect(d?.block?.title).toBe('Do laundry');
+    CK.setCheckins({ last: now, lastKey: d!.key });
+    expect(CK.dueCheckin(S(), now + 5 * 60_000)).toBeNull();
+    expect(CK.dueCheckin(S(), now + 11 * 60_000)?.key).toBe(d!.key);
+    void end;
+  });
+
+  it('a reflection saves the answers, in my words, as the event notes', async () => {
+    C.createEvent({ title: 'Dinner with Zara', date: t(), time: '19:00', kind: 'social' });
+    void E.send('reflect on dinner with zara'); await flush();
+    expect(pending()?.kind).toBe('choice');            // How was it?
+    void E.send('Really good!'); await flush(); await flush();
+    void E.send('A Mexican restaurant on Fordham'); await flush(); await flush();
+    void E.send('Birria tacos'); await flush(); await flush();
+    // keep answering/skipping until the edit box appears
+    for (let i = 0; i < 6 && pending()?.kind !== 'edit'; i++) await reply(null as never);
+    expect(pending()?.kind).toBe('edit');
+    expect(pending().value).toContain('Birria tacos');
+    await reply(pending().value);
+    const ev = S().events.find((e) => e.title === 'Dinner with Zara')!;
+    expect(ev.notes).toContain('A Mexican restaurant on Fordham');
+    expect(ev.notes).toContain('Really good!');
+  });
+
+  it('actual timeline: start, switch, stop', async () => {
+    const AC = await import('../src/features/actual');
+    AC.startActivity('Cooking');
+    AC.startActivity('Phone', undefined, 'unplanned');
+    expect(AC.running()?.title).toBe('Phone');
+    AC.stopActivity();
+    const list = S().actual![t()];
+    expect(list.map((x) => x.title)).toEqual(expect.arrayContaining(['Cooking', 'Phone']));
+    expect(list.every((x) => x.end)).toBe(true);
+  });
+});

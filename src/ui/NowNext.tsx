@@ -1,6 +1,7 @@
 // The one card that answers “what do I do right now?”. Now = whatever is
 // scheduled at this moment (or the most pressing thing for today); Next = the
 // next timed thing. Tap the circle to finish Now; it moves on by itself.
+import { running, startActivity, stopActivity } from '../features/actual';
 import type { AppState } from '../core/types';
 import { act } from '../store/store';
 import * as A from '../core/actions';
@@ -30,6 +31,7 @@ export function NowNextCard({ s, now }: { s: AppState; now: number }) {
   const mins = next ? toMin(next.start!) - toMin(hhmm(now)) : 0;
   const taskId = cur?.kind === 'task' ? cur.id : pick?.src === 'task' ? pick.id : undefined;
   const step = taskId ? s.tasks.find((t) => t.id === taskId)?.subtasks?.find((x) => !x.done) : undefined;
+  const doing = running(s);
   return (
     <div className="mx-4 mb-2 rounded-3xl border-2 border-line bg-surface px-3.5 py-2.5" aria-label="Now and next">
       {nowItem ? (
@@ -40,12 +42,22 @@ export function NowNextCard({ s, now }: { s: AppState; now: number }) {
             <div className="font-bold truncate">{nowItem.icon} {nowItem.title} <span className="font-semibold text-muted text-sm">· {nowItem.sub}</span></div>
             {step && <div className="text-sm truncate">↳ Next step: <b>{step.title}</b></div>}
           </div>
+          {!nowItem.ext && (doing?.ref === nowItem.key
+            ? <button type="button" onClick={() => stopActivity()} className="shrink-0 rounded-full border-2 border-accent text-accent px-3 min-h-9 text-xs font-bold">■ Stop</button>
+            : <button type="button" onClick={() => startActivity(nowItem.title, nowItem.key)} className="shrink-0 rounded-full bg-accent text-accentInk px-3 min-h-9 text-xs font-bold">▶ Start</button>)}
         </div>
       ) : (
         <button type="button" onClick={() => act(A.openCategory, 'planning')} className="w-full text-left">
           <div className="text-[11px] font-bold uppercase tracking-wider text-accent">Now</div>
           <div className="font-bold">Nothing scheduled. <span className="text-muted font-semibold">Pick something from your inbox →</span></div>
         </button>
+      )}
+      {doing && doing.ref !== nowItem?.key && (
+        <div className="mt-1.5 pt-1.5 border-t border-line flex items-center gap-2 text-sm">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Doing</span>
+          <span className="truncate flex-1">{doing.title}</span>
+          <button type="button" onClick={() => stopActivity()} className="text-xs font-bold text-accent min-h-8">Stop</button>
+        </div>
       )}
       {next && (
         <div className="mt-1.5 pt-1.5 border-t border-line flex items-center gap-2 text-sm">

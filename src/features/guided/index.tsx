@@ -74,7 +74,7 @@ export function GuidedHost() {
         </>)}
       </div>
 
-      <Sheet open={stuck} onClose={() => setStuck(false)} title="That’s okay. Pick one:">
+      <Sheet z="z-[80]" open={stuck} onClose={() => setStuck(false)} title="That’s okay. Pick one:">
         <div className="grid gap-2">
           <Button variant="primary" onClick={() => { guidedSmaller(); setStuck(false); setCheer(say('stuck')); }}>Give me smaller steps</Button>
           <Button onClick={() => { guidedTimer(2); setStuck(false); setCheer('Just 2 minutes. You can stop after.'); }}>Just do 2 minutes</Button>
@@ -82,7 +82,7 @@ export function GuidedHost() {
           <Button onClick={() => { guidedSkip(); setStuck(false); }}>Skip this step for now</Button>
         </div>
       </Sheet>
-      <Sheet open={later} onClose={() => setLater(false)} title="When should I nudge you?">
+      <Sheet z="z-[80]" open={later} onClose={() => setLater(false)} title="When should I nudge you?">
         <div className="grid gap-2">{[[30, 'In 30 minutes'], [60, 'In an hour'], [180, 'In 3 hours'], [-1, 'Tomorrow morning']].map(([m, l]) => (
           <Button key={m} onClick={() => {
             const now = new Date(); const nowMin = toMin(hhmm(now.getTime()));

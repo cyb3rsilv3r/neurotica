@@ -8,6 +8,7 @@ import { MANUAL, SECTIONS, type Topic } from './manual';
 import { cx } from '../ui/kit';
 import { useNow } from '../store/store';
 import * as E from './engine';
+import { savePhoto } from '../services/photos';
 
 const useAssistant = () => useSyncExternalStore(E.subscribe, E.snapshot);
 
@@ -212,6 +213,30 @@ function Nudge({ e }: { e: { key: string; title: string; icon: string; overdue?:
   );
 }
 
+function PhotoAsk({ skip }: { skip?: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex flex-wrap gap-1.5 pl-1">
+      <label className="rounded-full border-2 border-accent bg-surface px-3 min-h-10 text-sm font-semibold flex items-center cursor-pointer">{busy ? 'Saving…' : '📷 Add a photo'}
+        <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setBusy(true); const id = await savePhoto(f); setBusy(false); E.answer(id, '📷 Photo added'); }} /></label>
+      <button type="button" onClick={() => E.answer(null, skip ?? 'No photo')} className="rounded-full border-2 border-line text-muted px-3 min-h-10 text-sm font-semibold">{skip ?? 'No photo'}</button>
+    </div>
+  );
+}
+function EditAsk({ ask }: { ask: Extract<E.Ask, { kind: 'edit' }> }) {
+  const [v, setV] = useState(ask.value);
+  useEffect(() => setV(ask.value), [ask]);
+  return (
+    <div className="pl-1">
+      <textarea value={v} onChange={(e) => setV(e.target.value)} rows={Math.min(10, v.split('\n').length + 1)} className="w-full text-sm" aria-label="Edit before saving" />
+      <div className="flex gap-2 mt-1.5">
+        <button type="button" onClick={() => E.answer(v, 'Saved ✓')} className="rounded-full bg-accent text-accentInk px-4 min-h-10 text-sm font-bold">{ask.saveLabel ?? 'Save'}</button>
+        <button type="button" onClick={() => E.answer(null, 'Don’t save')} className="rounded-full border-2 border-line text-muted px-3 min-h-10 text-sm font-semibold">Don’t save</button>
+      </div>
+    </div>
+  );
+}
+
 function AskBox({ ask }: { ask: E.Ask }) {
   const [sel, setSel] = useState<string[]>([]);
   useEffect(() => setSel([]), [ask]);
@@ -240,6 +265,8 @@ function AskBox({ ask }: { ask: E.Ask }) {
       </div>
     </div>
   );
+  if (ask.kind === 'photo') return <PhotoAsk skip={ask.skipLabel} />;
+  if (ask.kind === 'edit') return <EditAsk ask={ask} />;
   return (
     <div className="pl-1"><button type="button" onClick={() => E.answer(null, ask.skipLabel ?? 'Skip')} className={cx(chip, 'border-line text-muted')}>{ask.skipLabel ?? 'Skip'}</button></div>
   );

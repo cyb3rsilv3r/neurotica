@@ -22,13 +22,16 @@ import { personalNow, TRACKER_MODULE, setModulePref } from '../personal';
 import { parseMessage, parseClause, bestMatches, breakdown, takeTime, takeDate, takeRange, type Intent } from './parse';
 import * as C from '../core/commands';
 import { pick } from './voice';
-import { routeCommand, greetExtras } from './flows';
-import { mute as muteType } from './levels';
+import { routeCommand, greetExtras, offerMediaReview } from './flows';
+import { mute as muteType, assistOf } from './levels';
+import { reflect } from './reflect';
 
 // ── conversation model ──────────────────────────────────────
 export interface Option { label: string; value: string; hint?: string; color?: string }
 export type Ask =
-  | { kind: 'choice'; options: Option[] }
+  | { kind: 'choice'; options: Option[]; /** Typed text is also an answer. */ free?: boolean }
+  | { kind: 'photo'; skipLabel?: string }
+  | { kind: 'edit'; value: string; saveLabel?: string }
   | { kind: 'multi'; options: Option[]; doneLabel?: string }
   | { kind: 'text'; placeholder?: string; skipLabel?: string }
   | { kind: 'number'; placeholder?: string; skipLabel?: string };
@@ -133,7 +136,8 @@ export async function send(text: string) {
     const p = pending; const a = p.ask;
     if (a.kind === 'text') { pending = null; emit(); p.resolve(body); return; }
     if (a.kind === 'number') { const n = Number(body.replace(/[^0-9.]/g, '')); if (body && !Number.isNaN(n) && /\d/.test(body)) { pending = null; emit(); p.resolve(String(n)); return; } }
-    if (a.kind === 'choice') { const o = a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()); if (o) { pending = null; emit(); p.resolve(o.value); return; } }
+    if (a.kind === 'choice') { const o = a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()); if (o) { pending = null; emit(); p.resolve(o.value); return; } if (a.free && !/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; } }
+    if (a.kind === 'edit' && !/^(skip|cancel)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; }
     if (/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(null); return; }
     // Not an answer: hold it and file it once this question is settled.
     queue.push(body);
@@ -387,10 +391,12 @@ async function apply(it: Intent): Promise<ReceiptLine[]> {
       if (ex) {
         const before = { ...ex };
         act(A.upsert, 'movies', { ...ex, status: 'watched', watchedOn: t });
+        setTimeout(() => offerMediaReview('movies', ex.id), 0);
         return [line(`📺 Marked “${ex.title}” watched`, () => act(A.upsert, 'movies', before))];
       }
       const id = uid('mv');
       act(A.upsert, 'movies', { id, title: it.title, status: 'watched', watchedOn: t });
+      setTimeout(() => offerMediaReview('movies', id), 0);
       return [line(`📺 Logged “${it.title}” as watched`, () => act(A.remove, 'movies', id))];
     }
     case 'reading': {
@@ -399,10 +405,12 @@ async function apply(it: Intent): Promise<ReceiptLine[]> {
       if (ex) {
         const before = { ...ex };
         act(A.upsert, 'books', { ...ex, status, ...(it.finished ? { finishedOn: t } : { startedOn: ex.startedOn ?? t }) });
+        if (it.finished) setTimeout(() => offerMediaReview('books', ex.id), 0);
         return [line(`📚 “${ex.title}” → ${status}`, () => act(A.upsert, 'books', before))];
       }
       const id = uid('bk');
       act(A.upsert, 'books', { id, title: it.title, status, startedOn: t, ...(it.finished ? { finishedOn: t } : {}) });
+      if (it.finished) setTimeout(() => offerMediaReview('books', id), 0);
       return [line(`📚 Added “${it.title}” (${status})`, () => act(A.remove, 'books', id))];
     }
     case 'move': {
@@ -623,6 +631,15 @@ export async function startNight() {
     const a = await ask('Want to note what you ate today? One line is fine.', { kind: 'text', placeholder: 'e.g. oatmeal, pasta, leftovers', skipLabel: 'Skip' });
     if (typeof a === 'string' && a.trim()) act(A.upsert, 'food', { id: uid('fd'), date: t, meal: 'snack', text: cap(a.trim()) });
   }
+  // Reflections on today's plans, if they're on.
+  const rset = assistOf().reflect;
+  if (rset?.when !== 'never') {
+    const evs = S().events.filter((e) => e.schedule.start === t && e.schedule.rec.kind === 'none' && !e.notes && !(rset?.off ?? []).includes(e.kind)).slice(0, 2);
+    for (const e of evs) {
+      const a = await ask(`Want to jot down how “${e.title}” went?`, { kind: 'choice', options: [{ label: 'Yes', value: 'yes' }, { label: 'No thanks', value: 'no' }] });
+      if (a === 'yes') await reflect({ kind: 'event', id: e.id, date: t, title: e.title });
+    }
+  }
   let mood: string | undefined;
   if (L >= 2) {
     const a = await ask('How did today feel?', { kind: 'choice', options: ['😞', '😕', '😐', '🙂', '😄'].map((x) => ({ label: x, value: x })) });
@@ -635,6 +652,15 @@ export async function startNight() {
   if (trackerEnabled('colors') && !s2.colorOfDay[t]) {
     const a = await ask('Pick a colour for today 🎨', { kind: 'choice', options: s2.dayColors.map((c) => ({ label: c.meaning, value: c.id, color: c.hex })) });
     if (typeof a === 'string') act(A.setColorOfDay, t, a);
+  }
+  if ((assistOf().dials?.curiosity ?? 3) >= 3) {
+    const p = await ask('Any photo from today worth keeping?', { kind: 'photo', skipLabel: 'No photo' });
+    if (typeof p === 'string') act((s: AppState) => { s.photos.push({ id: uid('ph'), kind: 'ootd', date: t, photoId: p, note: 'Memory', tags: ['memory', 'day'] }); });
+  }
+  const tmrList = agendaFor(S(), addDays(t, 1), t).filter((e) => !e.done && e.src !== 'med' && e.src !== 'routine');
+  if (tmrList.length >= 2 && L >= 2) {
+    const a = await ask('What’s the ONE thing for tomorrow?', { kind: 'choice', options: tmrList.slice(0, 6).map((e) => ({ label: e.title, value: e.key })) });
+    if (typeof a === 'string') { const d2 = addDays(t, 1); const prev = S().morning[d2]; act(A.saveMorning, { date: d2, priorities: [a], order: prev?.order ?? [], deferred: prev?.deferred ?? [], energy: prev?.energy, note: prev?.note, completedAt: prev?.completedAt }); }
   }
   act(A.saveNight, { date: t, mood, completedAt: clock() });
   const tomorrow = agendaFor(S(), addDays(t, 1), t).filter((e) => !e.done);

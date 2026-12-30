@@ -20,6 +20,8 @@ import { suggestions, maxShown, type Suggestion } from './proactive';
 import { findTemplate, startGuidedSession } from '../features/guided/session';
 import { freeWindows } from '../features/freeTime';
 import { setModulePref, setSimplicity, TRACKER_MODULE } from '../personal';
+import { reflect, reflectable, interviewMedia } from './reflect';
+import { bestMatches } from './parse';
 
 const S = () => getState();
 const today = () => dateKey(clock());
@@ -44,6 +46,17 @@ export async function routeCommand(body: string): Promise<boolean> {
   if (/^(?:set me up|set up neurotica|start (?:the )?setup|onboarding|get me started|help me set up (?:my life|everything|the app|neurotica))$/i.test(b)) { await startSetup(); return true; }
   if ((m = b.match(/^(?:(?:can you )?help me |i want to |i need to |let'?s |i'?d like to )?(?:set ?up|start(?: doing| tracking)?|get started (?:with|on)|organi[sz]e|track|make|build)\s+(?:a |an |my |some )?(budget|money|finances?|spending|bills?|skin ?care(?: routine)?|plants?|plant care|meds|medications?|pills|pets?|habits?|morning routine|night routine|evening routine|bedtime routine|routines?|water|hydration|laundry|closet|wardrobe)\b/i))) { await wizard(m[1]); return true; }
   if ((m = b.match(/^(?:can you )?(?:help me|walk me through|guide me through|do it with me|body ?double(?: me)?(?: for| with| while i)?|let'?s do|keep me company while i|stay with me while i)\s*:?\s*(?:do |with |through |get |)?(?:the |my )?(.{3,})$/i)) && !/^(?:plan|set ?up|prioriti|decide|remember|think|understand|figure out)/i.test(m[1])) { await guided(m[1]); return true; }
+  if ((m = b.match(/^(?:interview me about|review|let'?s talk about|rate)\s+(?:the |my )?(.{2,})$/i))) {
+    const q = m[1].replace(/[?.!]+$/, ''); const s = S();
+    const bk = bestMatches(q, s.books, (x) => x.title, 0.6)[0]; const mv = bestMatches(q, s.movies, (x) => x.title, 0.6)[0];
+    if (bk || mv) { await interviewMedia(bk ? { coll: 'books', id: bk.id } : { coll: 'movies', id: mv!.id }, depthPref()); return true; }
+  }
+  if ((m = b.match(/^(?:reflect on|tell you about|let me tell you about|i want to remember)\s+(.{2,})$/i))) {
+    const q = m[1].replace(/[?.!]+$/, ''); const s = S();
+    const ev = bestMatches(q, s.events, (x) => x.title, 0.5)[0];
+    if (ev) { io.setMode('wizard'); await reflect({ kind: 'event', id: ev.id, date: ev.schedule.start, title: ev.title }); io.idle(); return true; }
+    if (/today|my day/i.test(q)) { io.setMode('wizard'); await reflect({ kind: 'day', id: today(), date: today(), title: 'Today' }); io.idle(); return true; }
+  }
   if (/\bmicromanage me\b/i.test(b)) { setLevel(5); io.say(`Level 5: Micromanage me. ${LEVELS[4].desc} Say “back off” any time.`); return true; }
   if ((m = b.match(/^(?:leave me alone|stop (?:bugging|nagging|reminding) me|be quiet|shh+|quiet|pause(?: the assistant)?|do not disturb|dnd)(?: for (\d+|an?|half an?) ?(min(?:ute)?s?|hours?|h))?(?: please)?$/i))) { const mins = m[1] ? toMinutes(m[1], m[2]) : 120; pauseFor(mins); io.say(`Okay, I’ll stay quiet for ${mins >= 60 ? `${Math.round(mins / 60 * 10) / 10} hour${mins > 60 ? 's' : ''}` : `${mins} minutes`}. I’ll still answer if you talk to me. Say “I’m back” to undo.`); return true; }
   if (/^(?:i'?m back|unpause|resume|you can talk again)$/i.test(b)) { pauseFor(null); io.say(pick(['Welcome back! 👋', 'Hi again! I’m here.'])); return true; }
@@ -355,6 +368,14 @@ export function greetExtras() {
   }
   if (route.cat && CONTEXT[route.cat]) io.show({ kind: 'suggest', text: 'Since you’re in here, I can help with:', options: CONTEXT[route.cat], onPick: (v) => (v === 'say:' ? io.say('Just tell me, like “spent $12 on lunch”.') : send(v.slice(4))) });
   if (isQuiet(s)) return;
+  const act0 = assistOf(s).activeReflection;
+  if (act0) { io.show({ kind: 'suggest', text: `We were in the middle of a note about “${act0.target.title}”. Finish it?`, options: [opt('Carry on', 'go'), opt('Drop it', '__later')], onPick: async () => { io.setMode('wizard'); await reflect(act0.target, act0.answers); io.idle(); } }); return; }
+  const rt = (assistOf(s).dials?.curiosity ?? 3) >= 2 ? reflectable(s) : null;
+  if (rt && !assistOf(s).shown[`reflect:${rt.id}`]) {
+    markShown(`reflect:${rt.id}`);
+    io.show({ kind: 'suggest', text: pick([`How was ${rt.title}?`, `${rt.title} just finished. Want to jot down how it went?`]), mutable: 'reflect', options: [opt('Tell you about it', 'go'), opt('Not now', '__later'), opt('Don’t ask about these', '__mute')], onPick: async () => { io.setMode('wizard'); await reflect(rt); io.idle(); } });
+    return;
+  }
   const sug = suggestions(s).slice(0, maxShown(levelOf()));
   for (const x of sug) { markShown(x.type); io.show(suggestCard(x)); }
 }
@@ -388,3 +409,16 @@ async function runSuggestion(x: Suggestion, v: string) {
 }
 
 export { AREAS };
+
+const depthPref = () => (assistOf().reflect?.depth ?? 'regular');
+/** After logging a book/movie: offer a quick log, rating, review or interview. */
+export function offerMediaReview(coll: 'books' | 'movies', id: string) {
+  const s = S(); const item = (coll === 'books' ? s.books : s.movies).find((x) => x.id === id); if (!item) return;
+  io.show({ kind: 'suggest', text: `Logged “${item.title}”. Want to say more?`, options: [opt('Just log it', '__later'), opt('Rate it', 'rate'), opt('Interview me', 'interview'), opt('Remind me later', 'later')], onPick: async (v) => {
+    io.setMode('wizard');
+    if (v === 'rate') await interviewMedia({ coll, id }, 'quick');
+    else if (v === 'interview') await interviewMedia({ coll, id }, depthPref());
+    else if (v === 'later') { C.createTask({ title: `Review “${item.title}”`, due: addDays(today(), 1) }); io.say('I’ll remind you tomorrow.'); }
+    io.idle();
+  } });
+}

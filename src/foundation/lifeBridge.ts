@@ -17,9 +17,9 @@ const MAX = 60_000; // stay under the server's 64 KB per-record cap
 /** Areas stored as arrays of items with an `id`. */
 export const LISTS = ['courses', 'events', 'pets', 'petCare', 'petVisits', 'dayColors', 'transactions', 'savingsGoals', 'savingsTx',
   'bills', 'subscriptions', 'budgets', 'shopping', 'wishlist', 'meds', 'food', 'workouts', 'products', 'photos',
-  'plants', 'books', 'movies', 'closet', 'closetSpots', 'outfits', 'ootdLog'] as const;
+  'plants', 'books', 'movies', 'closet', 'closetSpots', 'outfits', 'ootdLog', 'goals', 'trophies', 'bingo'] as const;
 /** Areas stored as records keyed by date (or week). */
-export const MAPS = ['journal', 'morning', 'night', 'water', 'weeks', 'colorOfDay'] as const;
+export const MAPS = ['journal', 'morning', 'night', 'water', 'weeks', 'colorOfDay', 'periods', 'actual'] as const;
 /** Single objects stored under collection 'single'. */
 const SINGLES = ['finance', 'closetBase', 'garden', 'guided', 'assist'] as const;
 /** Completions the planner bridge already syncs (uuid tasks, routines, habits). */

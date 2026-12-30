@@ -140,6 +140,8 @@ export interface NightReview { date: DateKey; completedAt?: number; mood?: strin
 // ── Wallet ──────────────────────────────────────────────────
 export interface Transaction {
   id: ID;
+  /** Longer notes / reflection, separate from the short description. */
+  notes?: string;
   date: DateKey;
   amount: number; // always positive
   type: 'income' | 'expense';
@@ -288,8 +290,12 @@ export interface PetVisit { id: ID; petId: ID; title: string; kind: 'vet' | 'vac
 export interface Book {
   id: ID; title: string; author?: string; status: 'want' | 'reading' | 'finished' | 'dnf'; list?: string;
   pages?: number; page?: number; rating?: number; notes?: string; startedOn?: DateKey; finishedOn?: DateKey;
+  review?: Review; audiobook?: boolean; photoIds?: ID[];
 }
-export interface Movie { id: ID; title: string; year?: number; status: 'watchlist' | 'watched'; list?: string; rating?: number; notes?: string; watchedOn?: DateKey }
+export type MediaKind = 'movie' | 'show' | 'episode' | 'documentary' | 'youtube' | 'podcast' | 'music' | 'album' | 'game' | 'audiobook' | 'other';
+export interface Movie { id: ID; title: string; year?: number; status: 'watchlist' | 'watched'; list?: string; rating?: number; notes?: string; watchedOn?: DateKey; kind?: MediaKind; review?: Review; photoIds?: ID[] }
+/** A review built from the user's own answers. `text` is the editable write-up. */
+export interface Review { rating?: number; answers: { q: string; a: string }[]; text: string; updatedAt: number; history?: { at: number; rating?: number; text: string }[] }
 
 // ── Shared runtime ──────────────────────────────────────────
 export interface Completion { at: number; note?: string; minutes?: number }
@@ -331,6 +337,8 @@ export interface Settings {
   theme: 'academia' | 'noir' | 'cozy' | 'night';
   /** How the assistant talks. */
   assistTone?: 'calm' | 'cheerful' | 'hype';
+  /** Personal test mode: shows the feedback button. */
+  testMode?: boolean;
   /** True while the example data is still loaded, so the room can offer a fresh start. */
   demoData?: boolean;
   /** Getting-settled progress: skipped steps, and the day a step was last done. */
@@ -394,6 +402,15 @@ export interface AppState {
   savingsGoals: SavingsGoal[];
   /** Weekly reset, keyed by the week's first day. */
   weeks: Record<string, { priorities: string[]; doneAt?: number }>;
+  /** What actually happened, by day (the plan stays as it was). */
+  actual?: Record<DateKey, ActualEntry[]>;
+  /** Personal test mode: notes on bugs and ideas. Never leaves the device. */
+  feedback?: FeedbackItem[];
+  goals?: Goal[];
+  trophies?: Trophy[];
+  /** Monthly and yearly planning + recaps, keyed "2027-01" / "2027". */
+  periods?: Record<string, PeriodPlan>;
+  bingo?: BingoCard[];
   /** Guided "do it with me" sessions: the one in progress, and templates you made. */
   guided?: { active?: GuidedSession; custom: GuidedTemplate[] };
   /** Assistant memory: onboarding progress, dismissed suggestions, cooldowns, assistance levels. */
@@ -462,10 +479,91 @@ export interface AssistState {
   /** Until this time, only answer when asked (a pause, not a setting change). */
   pausedUntil?: number;
   quiet?: { from: HHMM; to: HHMM };
+  /** Recurring check-ins: minutes between them, per kind of activity (0 = off). */
+  checkins?: CheckinConfig;
+  /** Reflection prompts: which kinds, and how deep. */
+  reflect?: { off: string[]; depth: 'quick' | 'regular' | 'detailed' | 'random'; when: 'after' | 'evening' | 'never' };
+  /** A reflection in progress, so it can be resumed. */
+  activeReflection?: { target: ReflectTarget; answers: { q: string; a: string }[] };
+  /** Personality dials, 1–5 each. */
+  dials?: { curiosity: number; encouragement: number; proactivity: number };
   /** Conversational setup: answers so far, so it can be resumed. */
   onboarding?: { step: number; done?: boolean; answers: Record<string, string | string[]> };
   /** Suggestion types the user said “don't suggest this” to. */
   muted: string[];
   /** Last time each suggestion was shown, for cooldowns. */
   shown: Record<string, number>;
+}
+
+// ── Planned vs actual ───────────────────────────────────────
+export interface ActualEntry {
+  id: ID; title: string; start: HHMM; end?: HHMM;
+  kind: 'planned' | 'unplanned' | 'break' | 'interruption';
+  /** The planner item this was (task:id, routine:id, event:id…). */
+  ref?: string; note?: string;
+}
+
+// ── Reflections (notes written by conversation) ─────────────
+export type ReflectTarget = { kind: 'event' | 'task' | 'food' | 'movie' | 'book' | 'goal' | 'habit' | 'day' | 'purchase' | 'workout' | 'outfit'; id: string; date?: DateKey; title: string };
+
+// ── Personal test mode ──────────────────────────────────────
+export interface FeedbackItem {
+  id: ID; at: number; type: 'bug' | 'feature' | 'design' | 'navigation' | 'inconvenience' | 'missing' | 'idea' | 'observation';
+  text: string; priority: 'low' | 'medium' | 'high';
+  status: 'new' | 'considering' | 'planned' | 'in-progress' | 'fixed' | 'retest' | 'resolved';
+  context: { page: string; module?: string; version: string; viewport: string; theme: string }; photoId?: ID;
+}
+
+// ── Goals & trophies ────────────────────────────────────────
+export type GoalTimeframe = 'lifetime' | '5y' | 'year' | 'quarter' | 'month' | 'week' | 'custom' | 'someday';
+export type GoalType = 'number' | 'money' | 'milestones' | 'frequency' | 'once' | 'reduce' | 'experience' | 'open' | 'project';
+export type GoalStatus = 'someday' | 'planning' | 'active' | 'paused' | 'reassessing' | 'done' | 'archived' | 'let-go';
+/** Where automatic progress comes from. */
+export type GoalSource = 'books' | 'media' | 'workouts' | 'water' | 'journal' | 'savings' | 'habit' | 'skincare' | 'outfits' | 'meals' | 'social' | 'tasks' | 'homework';
+export interface Goal {
+  id: ID; title: string; description?: string; motivation?: string; icon: string;
+  categories: string[]; timeframe: GoalTimeframe; type: GoalType; status: GoalStatus;
+  startDate: DateKey; targetDate?: DateKey; priority?: 'low' | 'medium' | 'high'; difficulty?: 1 | 2 | 3 | 4 | 5;
+  target?: number; unit?: string; baseline?: number;
+  source?: GoalSource; sourceRef?: string;
+  milestones: { id: ID; title: string; done: boolean; doneOn?: DateKey }[];
+  /** Manual progress, kept as a history (never overwritten). */
+  log: { id: ID; at: number; amount: number; note?: string }[];
+  /** Earlier targets/deadlines, so changes keep history. */
+  changes?: { at: number; target?: number; targetDate?: DateKey }[];
+  parentId?: ID; habitIds?: ID[]; taskIds?: ID[];
+  reward?: string; futureMessage?: string; notes?: string; photoIds?: ID[]; reflections?: string[];
+  completedOn?: DateKey; createdAt: number;
+}
+export interface Trophy {
+  id: ID; title: string; description?: string; date: DateKey; category?: string;
+  kind: 'trophy' | 'medal' | 'plaque' | 'badge' | 'certificate' | 'custom'; icon: string;
+  goalId?: ID; timeTaken?: string; motivation?: string; notes?: string; reflection?: string;
+  reward?: string; pastSelfMessage?: string; photoIds?: ID[]; collection?: string;
+}
+
+// ── Monthly / yearly planning ───────────────────────────────
+export interface PeriodPlan {
+  key: string; kind: 'month' | 'year';
+  /** Free-form sections: intentions, word, affirmation, priorities… */
+  sections: Record<string, string>;
+  letter?: string; letterOpenedAt?: number;
+  /** End-of-period reflection answers. */
+  recap?: { q: string; a: string }[]; recapDoneAt?: number;
+  goalIds?: ID[]; createdAt: number;
+}
+
+// ── Bingo ───────────────────────────────────────────────────
+export interface BingoSquare { id: ID; text: string; free?: boolean; done?: boolean; doneOn?: DateKey; goalId?: ID; note?: string; photoId?: ID }
+export interface BingoCard { id: ID; title: string; size: 3 | 4 | 5; period?: string; squares: BingoSquare[]; reward?: string; archived?: boolean; createdAt: number }
+
+export interface CheckinConfig {
+  enabled: boolean;
+  /** Minutes between check-ins for each kind of activity. 0 = never. */
+  every: Record<'routine' | 'chores' | 'study' | 'work' | 'free' | 'social' | 'sleep' | 'other', number>;
+  /** Ask what you're doing when nothing is scheduled. */
+  askWhenFree: boolean;
+  weekendEvery?: number;
+  wording?: string;
+  last?: number; lastKey?: string;
 }

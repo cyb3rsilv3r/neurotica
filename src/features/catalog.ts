@@ -35,6 +35,7 @@ export const TRACKERS: TrackerMeta[] = [
   // Planning
   { id: 'calendar', cat: 'planning', title: 'Calendar', icon: '🗓️', blurb: 'Day, week and month', summary: (s, n) => `${agendaFor(s, today(n), today(n)).filter((e) => !e.done).length} things left today` },
   { id: 'social', cat: 'planning', title: 'Free-time link', icon: '🔗', blurb: 'Let friends see when you’re free, nothing else', required: true },
+  { id: 'actual', cat: 'planning', title: 'What I did', icon: '⏱️', blurb: 'Planned vs actual: log what really happened', required: true },
   { id: 'weekly', cat: 'planning', title: 'Weekly reset', icon: '🗓️', blurb: 'Five minutes to plan the week', required: true },
   { id: 'todos', cat: 'planning', title: 'To-do list', icon: '✅', blurb: 'Priorities and deadlines', summary: (s) => `${s.tasks.filter((t) => t.kind === 'todo' && !s.completions[`task:${t.id}@once`]).length} open` },
   { id: 'homework', cat: 'laptop', title: 'Homework', icon: '📚', blurb: 'Assignments by class', summary: (s, n) => { const k = s.tasks.filter((t) => t.kind === 'homework' && t.due && t.due <= addDays(today(n), 7) && !s.completions[`task:${t.id}@once`]).length; return `${k} due this week`; } },
@@ -90,6 +91,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'personalize', cat: 'phone', title: 'How neurotic are we? ♡', icon: '🎚️', blurb: 'Detail level, modules, simplicity mode', required: true },
   { id: 'account', cat: 'phone', title: 'Account, sync & build status', icon: '☁️', blurb: 'Sign in, sync, what’s built', required: true },
   { id: 'areasettings', cat: 'phone', title: 'Settings for each area', icon: '🧩', blurb: 'Water goal, money, check-in times…', required: true },
+  { id: 'feedback', cat: 'phone', title: 'Test notes', icon: '🐞', blurb: 'Jot down bugs and ideas while you test', required: true },
   { id: 'assistant', cat: 'phone', title: 'Your assistant', icon: '💬', blurb: 'How involved it is, how it talks, quiet hours', required: true },
   { id: 'calendars', cat: 'phone', title: 'Calendar links', icon: '🔗', blurb: 'Google & iPhone calendars, both ways', required: true },
   { id: 'inbox', cat: 'phone', title: 'Notification inbox', icon: '📥', blurb: 'Everything I’ve nudged you about', required: true, summary: (s) => { const u = s.inbox.filter((i) => !i.read).length; return u ? `${u} unread` : 'All read'; } },
