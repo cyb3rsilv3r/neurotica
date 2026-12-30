@@ -91,7 +91,7 @@ export function skipOnboarding() {
 // ── bridge to the on-device prototype trackers (until each is ported) ──
 export const TRACKER_MODULE: Record<string, string | null> = {
   calendar: null, todos: 'tasks', homework: 'school_work', study: 'school_work', availability: 'social', events: null,
-  morning: 'routines', night: 'routines', routines: 'routines', habits: 'habits', garden: 'habits', fridge: 'habits', guided: null, assistant: null, feedback: null, actual: null, goals: null, trophies: null, month: null, year: null, bingo: null, archive: null, alarms: 'routines', journal: 'journal', colors: 'journal', pixels: 'journal', focus: 'tasks', run: null,
+  morning: 'routines', night: 'routines', routines: 'routines', habits: 'habits', garden: 'habits', fridge: 'habits', guided: null, places: null, prep: null, assistant: null, feedback: null, actual: null, goals: null, trophies: null, month: null, year: null, bingo: null, archive: null, alarms: 'routines', journal: 'journal', colors: 'journal', pixels: 'journal', focus: 'tasks', run: null,
   safe: 'finances', budget: 'finances', transactions: 'finances', bills: 'finances', subscriptions: 'finances', upcoming: 'finances', shopping: 'groceries', wishlist: 'finances', overview: 'finances',
   meds: 'medication', water: 'hydration', food: 'meals', workouts: 'routines', skincare: 'skincare', products: 'skincare', skinphotos: 'skincare', hygiene: 'routines', savings: 'finances', ootd: 'outfits', closet: 'wardrobe', closetadd: 'wardrobe', storage: 'wardrobe', dress: 'outfits', outfits: 'outfits', laundry: 'laundry',
   plants: 'plants', pets: 'pets', books: 'reading', movies: 'media',

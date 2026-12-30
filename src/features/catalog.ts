@@ -46,6 +46,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'homework', cat: 'laptop', title: 'Homework', icon: '📚', blurb: 'Assignments by class', summary: (s, n) => { const k = s.tasks.filter((t) => t.kind === 'homework' && t.due && t.due <= addDays(today(n), 7) && !s.completions[`task:${t.id}@once`]).length; return `${k} due this week`; } },
   { id: 'study', cat: 'laptop', title: 'Study planner', icon: '📖', blurb: 'Plan work time', summary: (s, n) => `${s.events.filter((e) => e.kind === 'study' && e.schedule.start >= today(n)).length} sessions ahead` },
   { id: 'availability', cat: 'phone', title: 'Social availability', icon: '🥂', blurb: 'When you’re actually free' },
+  { id: 'places', cat: 'planning', title: 'Places & trip times', icon: '📍', blurb: 'Saved places, addresses and how long trips take', summary: (s) => `${(s.locations ?? []).length} places` },
   { id: 'events', cat: 'planning', title: 'Appointments & events', icon: '🩺', blurb: 'Things with a time and place', summary: (s, n) => `${s.events.filter((e) => e.kind !== 'study' && e.schedule.start >= today(n)).length} upcoming` },
   // Routines
   { id: 'briefing', cat: 'routines', title: 'Today’s briefing', icon: '☀️', blurb: 'Your day at a glance, then plan it', required: true },
@@ -87,6 +88,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'storage', cat: 'wardrobe', title: 'Storage spots', icon: '🗄️', blurb: 'Drawers, shelves, boxes' },
   // Plant
   { id: 'pets', cat: 'pets', title: 'Pet care', icon: '🐾', blurb: 'Feeding, walks, vet visits, supplies', summary: (s, n) => { const t = today(n); const jobs = agendaFor(s, t, t).filter((e) => e.src === 'petcare' && !e.done).length; return !(s.pets ?? []).length ? 'Add your pet' : jobs ? `${jobs} job${jobs > 1 ? 's' : ''} left today` : 'All cared for today'; } },
+  { id: 'prep', cat: 'routines', title: 'Getting ready', icon: '🪞', blurb: 'Getting-ready routines and things-to-bring checklists for events', summary: (s) => `${s.routines.filter((r) => r.category === 'prep').length} routines` },
   { id: 'guided', cat: 'routines', title: 'Do it with me', icon: '🫶', blurb: 'Step-by-step help actually doing a task', required: true },
   { id: 'fridge', cat: 'plant', title: 'Harvest fridge', icon: '🧊', blurb: 'Everything your habits have grown, by month' },
   { id: 'garden', cat: 'plant', title: 'Fruits of your labour', icon: '🍓', blurb: 'Habits grow into fruit plants in your window' },

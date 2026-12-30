@@ -29,6 +29,9 @@ export const MENU: Group[] = [
     { id: 'move', label: 'Reschedule something', icon: '↪️', run: { prompt: 'What should move, and to when?', placeholder: 'e.g. laundry to saturday', to: ensure(/^(move|push|reschedule)\b/i, 'move ') } },
     { id: 'overdue', label: 'What’s left / overdue', icon: '📋', run: { fn: () => E.whatsLeft() } },
     { id: 'top3', label: 'Where do I start?', icon: '🎯', run: { fn: E.pickTop3 } },
+    { id: 'late', label: 'I’m running late', icon: '🏃', run: { say: 'I’m running late' } },
+    { id: 'places', label: 'Places & trip times', icon: '📍', run: { open: ['planning', 'places'] } },
+    { id: 'events', label: 'Appointments & events', icon: '🩺', run: { open: ['planning', 'events'] } },
     { id: 'todos', label: 'Organize my to-do list', icon: '🗂️', run: { open: ['planning', 'todos'] } },
     { id: 'weekly', label: 'Weekly reset', icon: '🔄', run: { say: 'weekly reset' } },
     { id: 'month', label: 'Plan my month', icon: '🗓️', run: { say: 'plan my month' } },
@@ -40,6 +43,7 @@ export const MENU: Group[] = [
     { id: 'mk-night', label: 'Create a night routine', icon: '🌜', run: { say: 'set up my night routine' } },
     { id: 'routines', label: 'View, edit, pause or retime routines', icon: '✏️', run: { open: ['routines', 'routines'] } },
     { id: 'guided', label: 'Do it with me (step by step)', icon: '🤝', run: { open: ['routines', 'guided'] } },
+    { id: 'prep', label: 'Getting-ready routines & checklists', icon: '🪞', run: { open: ['routines', 'prep'] } },
   ] },
   { id: 'habits', label: 'Habits & accountability', icon: '🌱', actions: [
     { id: 'mk-habit', label: 'Create a habit', icon: '🌱', run: { say: 'help me set up habits' } },

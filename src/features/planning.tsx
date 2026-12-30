@@ -7,7 +7,9 @@ import { act, toast, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
 import { agendaFor, EVENT_ICONS, type Entry } from '../core/agenda';
 import { addDays, dateKey, daysInMonth, fmtDate, fmtTime, fromMin, parseDate, relDay, startOfWeek, toMin, weekday } from '../core/time';
-import { describeRec } from '../core/schedule';
+import { describeRec, nextOccurrence } from '../core/schedule';
+import { syncPrepTasks } from '../core/prep';
+import { EventPlanning } from './eventPlan';
 import { uid } from '../core/ids';
 import { Badge, Button, Card, CheckCircle, Empty, Field, Section, Segmented, Sheet, cx } from '../ui/kit';
 import { FormSheet, RecurrenceEditor, type FieldSpec } from '../ui/forms';
@@ -225,7 +227,7 @@ function eventFields(courses: Course[], study: boolean): FieldSpec<CalEvent>[] {
     { key: 'schedule', label: 'When', type: 'schedule', withEnd: true, startLabel: 'Date' },
     ...(study || courses.length ? [{ key: 'courseId', label: 'Class', type: 'select', options: [{ value: '', label: 'None' }, ...courses.map((c) => ({ value: c.id, label: c.name }))] } as FieldSpec<CalEvent>] : []),
     { key: 'location', label: 'Where', type: 'text' },
-    { key: 'travelMin', label: 'Travel time', type: 'number', min: 0, max: 600, suffix: 'min', hint: 'You’ll get “leave in 10 minutes” and “time to leave” reminders.' },
+    ...(study ? [{ key: 'travelMin', label: 'Travel time', type: 'number', min: 0, max: 600, suffix: 'min' } as FieldSpec<CalEvent>] : [{ key: 'address', label: '', type: 'custom', render: (d, set) => <EventPlanning d={d} set={set} /> } as FieldSpec<CalEvent>]),
     { key: 'blocksTime', label: 'Occupies my time', type: 'toggle', hint: 'On: you’re unavailable (shows as busy). Off: flexible, you could still make plans.' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
     { key: 'alarm', label: 'Alarm', type: 'alarm' },
@@ -268,7 +270,7 @@ function EventList({ study, param }: { study: boolean; param?: string }) {
         <ListCard>{mine.map((e) => <Row key={e.id} onClick={() => setEdit(e)} leading={<span className="text-xl">{EVENT_ICONS[e.kind]}</span>} title={e.title} sub={`${fmtDate(e.schedule.start)} · ${describeRec(e.schedule.rec)}`} />)}</ListCard>
       </Section>
       <AddButton onClick={() => setEdit(newEvent(study ? 'study' : 'appointment', today))}>{study ? 'Plan a study session' : 'Add appointment or event'}</AddButton>
-      {edit && <FormSheet title={study ? 'Study session' : 'Event'} value={edit} fields={eventFields(s.courses, study)} validate={validateEvent} onClose={() => setEdit(null)} onSave={(e) => act(A.upsert, 'events', e)} onDelete={s.events.some((e) => e.id === edit.id) ? () => act(A.remove, 'events', edit.id) : undefined} />}
+      {edit && <FormSheet title={study ? 'Study session' : 'Event'} value={edit} fields={eventFields(s.courses, study)} validate={validateEvent} onClose={() => setEdit(null)} onSave={(e) => { act(A.upsert, 'events', e); act((st) => syncPrepTasks(st, e, nextOccurrence(e.schedule, today) ?? undefined)); }} onDelete={s.events.some((e) => e.id === edit.id) ? () => { act(A.remove, 'events', edit.id); act((st) => syncPrepTasks(st, { ...edit, prepTasks: [] }, undefined)); } : undefined} />}
     </div>
   );
 }

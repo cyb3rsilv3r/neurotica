@@ -140,7 +140,7 @@ export function ColorChooser({ date }: { date: string }) {
 // ── Routines (shared with Mirror → skincare) ────────────────
 export const newRoutine = (category: Routine['category'], today: string): Routine => ({ id: uid('rt'), name: '', icon: category.startsWith('skincare') ? '🧴' : '✨', color: '#9d8bd1', category, schedule: { start: today, time: category === 'skincare-pm' || category === 'evening' ? '21:30' : '08:00', rec: { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] } }, steps: [], active: true });
 
-function StepsEditor({ value, onChange, skincare }: { value: RoutineStep[]; onChange: (v: RoutineStep[]) => void; skincare: boolean }) {
+export function StepsEditor({ value, onChange, skincare }: { value: RoutineStep[]; onChange: (v: RoutineStep[]) => void; skincare: boolean }) {
   const s = useApp();
   const [t, setT] = useState('');
   const add = () => { if (t.trim()) { onChange([...value, { id: uid('st'), title: t.trim() }]); setT(''); } };
@@ -156,7 +156,9 @@ function StepsEditor({ value, onChange, skincare }: { value: RoutineStep[]; onCh
               <button type="button" aria-label="Down" onClick={() => mv(i, 1)} className="p-1 text-muted"><ArrowDown size={16} /></button>
               <button type="button" aria-label="Remove" onClick={() => onChange(value.filter((x) => x.id !== st.id))} className="p-1 text-bad">×</button>
             </div>
-            <div className="flex gap-2 mt-1.5">
+            <div className="flex gap-2 mt-1.5 items-center flex-wrap">
+              <label className="flex items-center gap-1 text-xs font-semibold"><input type="number" min={0} max={600} value={st.minutes ?? ''} placeholder="min" onChange={(e) => onChange(value.map((x) => (x.id === st.id ? { ...x, minutes: e.target.value === '' ? undefined : Number(e.target.value) } : x)))} className="!w-16 !py-1 !text-sm" aria-label={`Minutes for step ${i + 1}`} /> min</label>
+              <label className="flex items-center gap-1 text-xs font-semibold"><input type="checkbox" checked={!!st.optional} onChange={(e) => onChange(value.map((x) => (x.id === st.id ? { ...x, optional: e.target.checked || undefined } : x)))} /> Optional</label>
               {s.meds.length > 0 && <select value={st.medId ?? ''} onChange={(e) => onChange(value.map((x) => (x.id === st.id ? { ...x, medId: e.target.value || undefined } : x)))} className="!py-1.5 !text-sm" aria-label="Link medication"><option value="">No medication link</option>{s.meds.map((m) => <option key={m.id} value={m.id}>💊 {m.name}</option>)}</select>}
               {skincare && s.products.length > 0 && <select value={st.productId ?? ''} onChange={(e) => onChange(value.map((x) => (x.id === st.id ? { ...x, productId: e.target.value || undefined } : x)))} className="!py-1.5 !text-sm" aria-label="Link product"><option value="">No product</option>{s.products.filter((p) => !p.finished).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
             </div>
@@ -194,7 +196,7 @@ export function RoutineList({ skincare, param }: { skincare: boolean; param?: st
   const s = useApp();
   const today = useToday();
   const [edit, setEdit] = useState<Routine | null>(() => (param && s.routines.find((r) => r.id === param)) || null);
-  const list = s.routines.filter((r) => r.category.startsWith('skincare') === skincare);
+  const list = s.routines.filter((r) => r.category !== 'prep' && r.category.startsWith('skincare') === skincare);
   return (
     <div>
       <div className="space-y-3">
@@ -246,6 +248,7 @@ export function RoutineRunner({ param }: { param?: string }) {
   const today = useToday();
   const key = param ?? '';
   const r = s.routines.find((x) => key.startsWith(`routine:${x.id}@`));
+  useEffect(() => { if (key) act(A.startRun, key); }, [key]); // starts the clock for learning real step times
   if (!r) return <Empty icon="🤷" title="Routine not found" />;
   const done = r.steps.filter((st) => stepDone(s, r, key, st.id)).length;
   const complete = !!s.completions[key];

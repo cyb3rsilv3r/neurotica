@@ -49,6 +49,8 @@ export const startCheckInFromAlarm: A<[string]> = (s, now, fx, key) => {
 };
 
 // ── routines ────────────────────────────────────────────────
+/** The runner was opened: the clock for the first step starts now. */
+export const startRun: A<[string]> = (s, now, _fx, entryKey) => { const t = ((s.stepTimes ??= {})[entryKey] ??= {}); if (!t.__start) t.__start = now; };
 export const toggleStep: A<[string, string]> = (s, now, fx, entryKey, stepId) => {
   const list = (s.stepProgress[entryKey] ??= []);
   const i = list.indexOf(stepId);
@@ -59,9 +61,11 @@ export const toggleStep: A<[string, string]> = (s, now, fx, entryKey, stepId) =>
     const st = r?.steps.find((x) => x.id === stepId);
     if (st?.medId) { const m = s.meds.find((x) => x.id === st.medId); m?.times.forEach((t) => delete s.completions[`med:${m.id}#${t}@${date}`]); }
     delete s.completions[entryKey];
+    if (s.stepTimes?.[entryKey]) delete s.stepTimes[entryKey][stepId]; // unticked: not a real timing
     return;
   }
   list.push(stepId);
+  ((s.stepTimes ??= {})[entryKey] ??= {})[stepId] = now;
   const st = r?.steps.find((x) => x.id === stepId);
   if (st?.medId) {
     // Ticking a medication step logs the dose in the Medication tracker too.

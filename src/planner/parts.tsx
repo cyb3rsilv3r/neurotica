@@ -121,6 +121,7 @@ export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () =
     return (
       <Sheet open onClose={onClose} title={item.title}>
         {item.kind === 'external' && <p className="text-sm">From your <b>{item.note || 'outside'}</b> calendar. It’s here so you can plan around it; change it in that calendar.</p>}
+        {item.kind === 'prep' && <p className="text-sm">Worked out from the event’s start time, travel and getting-ready time ({item.note}). Change those in the event and this moves with it. Travel times are what you entered, not live traffic.</p>}
         {ev && (
           <div className="space-y-3">
             <Field label="Section"><SectionSelect value={eventSection(s, ev).id} onChange={(v) => act((st) => { const e = st.events.find((x) => x.id === ev.id); if (e) e.sectionId = v; })} events /></Field>

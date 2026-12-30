@@ -11,11 +11,12 @@ import { outsideEventsOn } from '../features/calendars';
 import { act, getState } from '../store/store';
 import { agendaFor, trackerOn, EVENT_ICONS } from '../core/agenda';
 import { occursOn, nextOccurrence } from '../core/schedule';
-import { addDays, toMin, fromMin, hhmm } from '../core/time';
+import { addDays, toMin, fromMin, hhmm, at } from '../core/time';
+import { plansTouching, transportOf } from '../core/prep';
 import type { AppState, CalEvent, DateKey, HHMM, PlannerSection, Priority, Task } from '../core/types';
 import { DEFAULT_SECTIONS } from '../core/defaults';
 
-export type ItemKind = 'task' | 'event' | 'bill' | 'routine' | 'habit' | 'external';
+export type ItemKind = 'task' | 'event' | 'bill' | 'routine' | 'habit' | 'external' | 'prep';
 export interface Item {
   key: string;            // completion key, e.g. task:abc@once
   kind: ItemKind;
@@ -113,7 +114,7 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
   const blocks: Item[] = items.filter((i) => i.start && !i.isDeadlineRow);
   // Routines with a time show as (locked) blocks so free time is honest.
   for (const r of s.routines) {
-    if (!r.active || !r.schedule.time || !occursOn(r.schedule, date)) continue;
+    if (r.category === 'prep' || !r.active || !r.schedule.time || !occursOn(r.schedule, date)) continue;
     if (!trackerOn(s, r.category.startsWith('skincare') ? 'skincare' : 'routines')) continue;
     const dur = Math.max(10, r.steps.reduce((m, x) => m + (x.minutes ?? 0), 0) || 20);
     const key = `routine:${r.id}@${date}`;
@@ -128,6 +129,14 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
     if (!h.area && !trackerOn(s, 'habits')) continue;
     const key = `habit:${h.id}@${date}`;
     blocks.push({ key, kind: 'habit', id: h.id, title: h.name, icon: h.icon, color: h.color, sectionId: 'routine', date, start: h.schedule.time, end: fromMin(Math.min(toMin(h.schedule.time) + (h.area === 'hygiene' ? 10 : 15), 1439)), done: !!s.completions[key], recurring: true, locked: true });
+  }
+  // Getting ready, travel and arrive-early blocks for planned events (worked out fresh, never stored).
+  const d0 = at(date), d1 = at(addDays(date, 1));
+  const PREP_ICON: Record<string, string> = { prep: '🪞', buffer: '🎒', travel: '🚶', early: '⏳', return: '🏠' };
+  for (const { ev, plan } of plansTouching(s, date)) for (const b of plan.blocks) {
+    if (b.kind === 'event' || b.to <= d0 || b.from >= d1) continue;
+    const from = Math.max(b.from, d0), to = Math.min(b.to, d1 - 60_000);
+    blocks.push({ key: `plan:${ev.id}@${plan.date}:${b.kind}`, kind: 'prep', id: ev.id, title: b.label, icon: b.kind === 'travel' ? transportOf(ev.transport)?.icon ?? PREP_ICON.travel : PREP_ICON[b.kind], color: eventColor(s, ev), sectionId: eventSection(s, ev).id, date, start: hhmm(from), end: hhmm(to), done: false, recurring: false, locked: true, note: plan.date !== date ? `for ${ev.title} tomorrow` : `for ${ev.title}` });
   }
   const deadlines = s.tasks.filter((t) => !isRecurringTask(t) && t.due === date && t.dueTime && !s.completions[taskKey(t, date)]).map((t) => taskItem(s, t, date, today, { start: undefined }));
   const unscheduled = items.filter((i) => !i.start && i.kind !== 'bill' && !i.isDeadlineRow);

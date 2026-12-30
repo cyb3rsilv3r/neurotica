@@ -6,8 +6,9 @@
 // reminders are de-duplicated by key).
 // ─────────────────────────────────────────────────────────────
 import type { AppState, DateKey, Effect, InboxItem, Lock } from './types';
+import { plansTouching, stageNotes } from './prep';
 import { lastDayStartActivity, latestHours, latestStartAt, morningInProgress, morningRingAt, morningRoutineDone, STILL_THERE_MIN } from './dayStart';
-import { agendaFor, findEntry, leaveBy, subSchedule, type Entry } from './agenda';
+import { agendaFor, findEntry, subSchedule, type Entry } from './agenda';
 import { at, addDays, dateKey, inWindow, MIN, fmtDate } from './time';
 import { billPaidFor, plantDueDate } from './derive';
 import { occurrences } from './schedule';
@@ -285,13 +286,14 @@ function oneShotReminders(s: AppState, fx: Fx, now: number, today: DateKey) {
         pushInbox(s, fx, now, { kind: sub.isTrial ? 'trial' : 'subscription', title: sub.isTrial ? `${sub.name} trial ends ${d === today ? 'today' : fmtDate(d)}` : `${sub.name} renews ${d === today ? 'today' : fmtDate(d)}`, body: sub.isTrial ? 'Cancel before then if you don’t want to be charged.' : `${sub.cost.toFixed(2)} ${s.finance.currency}`, route: { view: 'tracker', cat: 'wallet', tracker: 'subscriptions', param: sub.id } });
     }
   }
-  // Leave-by: a heads-up 10 minutes before you need to go, then “time to leave”.
-  for (const e of agendaFor(s, today, today)) {
-    if (e.src !== 'event' || e.done || !e.time) continue;
-    const ev = s.events.find((x) => x.id === e.id); if (!ev?.travelMin) continue;
-    const go = at(today, leaveBy(e.time, ev.travelMin));
-    if (now >= go - 10 * MIN && now < go && once(s, `leave:${e.key}:soon`, now)) { pushInbox(s, fx, now, { kind: 'alarm', title: `Leave in 10 min: ${e.title}`, body: `It takes about ${ev.travelMin} min to get there.`, route: e.route }); fx.push({ type: 'vibrate', pattern: [80, 60, 80] }); }
-    if (now >= go && now < at(today, e.time) && once(s, `leave:${e.key}:now`, now)) { pushInbox(s, fx, now, { kind: 'alarm', title: `Time to leave: ${e.title}`, body: ev.location ? `Heading to ${ev.location}.` : 'Grab your things.', route: e.route }); fx.push({ type: 'vibrate', pattern: [120, 80, 120] }); }
+  // Events with planning details: progressive reminders (get ready, leave, arrive…), each once.
+  for (const { ev, plan } of plansTouching(s, today)) {
+    if (s.completions[`event:${ev.id}@${plan.date}`]) continue;
+    for (const n of stageNotes(s, ev, plan)) {
+      if (now < n.at || now > n.until || (!n.alarm && quiet(s, now)) || !once(s, n.key, now)) continue;
+      pushInbox(s, fx, now, { kind: n.alarm ? 'alarm' : 'info', title: n.title, body: n.body, route: { view: 'tracker', cat: 'planning', tracker: 'events', param: ev.id } });
+      if (n.alarm) fx.push({ type: 'vibrate', pattern: [120, 80, 120] });
+    }
   }
   if (trackerEnabled(s, 'plants')) for (const p of s.plants) {
     const due = plantDueDate(p);

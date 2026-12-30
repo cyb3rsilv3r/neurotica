@@ -3,7 +3,8 @@
 // the operating system. The Android app re-plans this whenever data changes
 // and whenever the app opens, so taking a task off your list cancels its ring.
 import type { AppState } from './types';
-import { agendaFor, leaveBy } from './agenda';
+import { agendaFor } from './agenda';
+import { plansTouching, stageNotes } from './prep';
 import { lastDayStartActivity, latestStartAt, morningRingAt, morningRoutineDone, STILL_THERE_MIN } from './dayStart';
 import { addDays, at, dateKey, inWindow, MIN } from './time';
 
@@ -34,15 +35,11 @@ export function upcomingNotes(s: AppState, now: number, days = 2): PlannedNote[]
             add({ key: `${e.key}~${k}`, at: first + k * gap, title: e.title, body: k === 0 ? 'Did you do it?' : 'Still not ticked off. Did you do it?', alarm: true });
         }
       }
-      // Leave-by heads-up for events with travel time
-      if (e.src === 'event' && e.time) {
-        const ev = s.events.find((x) => x.id === e.id);
-        if (ev?.travelMin) {
-          const go = at(day, leaveBy(e.time, ev.travelMin));
-          add({ key: `leave:${e.key}:soon`, at: go - 10 * MIN, title: `Leave in 10 min: ${e.title}`, body: `It takes about ${ev.travelMin} min to get there.`, alarm: true });
-          add({ key: `leave:${e.key}:now`, at: go, title: `Time to leave: ${e.title}`, body: ev.location ? `Heading to ${ev.location}.` : 'Grab your things.', alarm: true });
-        }
-      }
+    }
+    // Planned events: the same progressive reminders the app sends (get ready, leave, arrive…).
+    for (const { ev, plan } of plansTouching(s, day)) {
+      if (s.completions[`event:${ev.id}@${plan.date}`]) continue;
+      for (const n of stageNotes(s, ev, plan)) if (!s.sentReminders[n.key] && !out.some((x) => x.key === n.key)) add({ key: n.key, at: n.at, title: n.title, body: n.body, alarm: n.alarm });
     }
     // Morning and nightly check-ins
     for (const [type, time] of [['morning', s.settings.morningTime], ['night', s.settings.nightTime]] as const) {

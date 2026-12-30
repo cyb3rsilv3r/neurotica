@@ -86,6 +86,7 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
 
   // Routines (skincare routines live under Mirror)
   for (const r of s.routines) {
+    if (r.category === 'prep') continue; // getting-ready routines belong to events, not the daily list
     const skincare = r.category.startsWith('skincare');
     const tracker = skincare ? 'skincare' : 'routines';
     if (!r.active || !trackerOn(s, tracker) || !occursOn(r.schedule, date)) continue;

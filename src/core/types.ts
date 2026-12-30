@@ -66,6 +66,38 @@ export interface Task {
   postponed?: number;
   /** Demo item from first launch; never uploaded. */
   sample?: boolean;
+  /** Made for an event (e.g. “lay out clothes the night before”). */
+  eventId?: ID;
+  /** Kill Time: can be picked up in spare moments. Adds no deadline and no accountability. */
+  kt?: KillTime;
+}
+
+export type KtDevice = 'phone' | 'tablet' | 'laptop' | 'desktop' | 'none' | 'any';
+export type KtWhere = 'anywhere' | 'home' | 'outside' | 'commute' | 'waiting' | 'work' | 'school';
+export type KtNet = 'required' | 'optional' | 'offline' | 'wifi';
+export type KtLevel = 1 | 2 | 3 | 4; // energy: very low → high; attention: minimal → uninterrupted
+export interface KillTime {
+  on: boolean;
+  /** Minutes for one sitting (or the whole thing if not in portions). */
+  minutes?: number;
+  /** Can be done a bit at a time. */
+  portions?: boolean;
+  device?: KtDevice[];
+  where?: KtWhere[];
+  net?: KtNet;
+  energy?: KtLevel;
+  attention?: KtLevel;
+  body?: ('sit' | 'stand' | 'move' | 'special')[];
+  privacy?: ('public' | 'private' | 'headphones')[];
+  completion?: 'once' | 'incremental' | 'ongoing' | 'recurring' | 'open';
+  fun?: boolean;
+  category?: string;
+  progress?: { unit: 'items' | 'percent' | 'time' | 'sessions' | 'checklist' | 'open'; label?: string; total?: number; done: number; sessions: number; minutes: number; last?: number };
+  // suggestion bookkeeping (never penalties)
+  lastSuggested?: number;
+  hideUntil?: DateKey;
+  lessOften?: boolean;
+  removed?: boolean;
 }
 
 /** StrucDoist Inbox section. Built-ins draw from other trackers' data. */
@@ -96,16 +128,57 @@ export interface CalEvent {
   alarm?: AlarmConfig;
   sectionId?: ID;
   color?: string;
+  // ── Planning details (all optional; see core/prep.ts) ──
+  address?: string;
+  /** A saved place this event is at. */
+  locationId?: ID;
+  /** Where you're coming from: a saved place id, or 'prev' = wherever your previous event that day is. */
+  fromId?: ID | 'prev';
+  transport?: Transport;
+  /** Minutes early you want to arrive. */
+  arriveEarlyMin?: number;
+  /** Minutes between finishing getting ready and walking out. */
+  departBufferMin?: number;
+  /** Getting-ready routines (category 'prep') attached to this event. */
+  prepRoutineIds?: ID[];
+  /** This event's own version of a prep routine's steps (the template is untouched). */
+  prepSteps?: Record<ID, RoutineStep[]>;
+  extraPrepMin?: number;
+  bring?: string[];
+  outfitId?: ID;
+  taskIds?: ID[];
+  contact?: string;
+  links?: string[];
+  /** Progressive reminder stages for this event (missing = your defaults). */
+  stages?: EventStage[];
+  /** Plan the trip back too. */
+  returnTrip?: boolean;
+  returnTravelMin?: number;
+  /** Prep jobs on earlier days (“lay out clothes the night before”). Saved as linked to-dos. */
+  prepTasks?: { title: string; daysBefore: number }[];
+  /** Manually set times (HH:MM) that win over the calculation. */
+  overrides?: { prepStart?: HHMM; leave?: HHMM };
 }
 
+export type Transport = 'walk' | 'drive' | 'transit' | 'cycle' | 'taxi' | 'pickup' | 'multi' | 'other' | 'none' | 'virtual';
+export interface SavedLocation {
+  id: ID; name: string; icon?: string; address?: string; notes?: string;
+  transport?: Transport; fromId?: ID; travelMin?: number; arriveEarlyMin?: number;
+}
+export type EventStage = 'nightBefore' | 'prep30' | 'prep15' | 'prepStart' | 'leave15' | 'leave5' | 'leave' | 'arrive' | 'start' | 'after' | 'return';
+export interface Checklist { id: ID; name: string; items: string[] }
+/** A remembered trip time for one origin → destination by one way of travelling. Typed in by you, never live traffic. */
+export interface Journey { id: ID; fromId: ID; toId: ID; transport: Transport; minutes: number; note?: string }
+
 // ── Routines & accountability ───────────────────────────────
-export interface RoutineStep { id: ID; title: string; minutes?: number; medId?: ID; productId?: ID }
+export interface RoutineStep { id: ID; title: string; minutes?: number; medId?: ID; productId?: ID; optional?: boolean; notes?: string }
 export interface Routine {
   id: ID;
   name: string;
   icon: string;
   color: string;
-  category: 'general' | 'morning' | 'evening' | 'skincare-am' | 'skincare-pm' | 'skincare-special';
+  /** 'prep' = a getting-ready routine you attach to events (not on the daily schedule). */
+  category: 'general' | 'morning' | 'evening' | 'skincare-am' | 'skincare-pm' | 'skincare-special' | 'prep';
   schedule: Schedule;
   steps: RoutineStep[];
   alarm?: AlarmConfig;
@@ -373,6 +446,10 @@ export interface Settings {
   morningTime: HHMM;
   nightTime: HHMM;
   checkInAlarms: boolean;
+  /** Default reminder stages for events with planning details. */
+  eventStages?: EventStage[];
+  /** Kill Time may suggest things on its own (e.g. before a train ride). Default on. */
+  killTimeSuggest?: boolean;
   /** Morning-routine alarms wait until you pick a start time in the morning check-in (default on). */
   holdMorningRoutine?: boolean;
   /** Hours after you're up before the morning routine starts anyway. 0 = never. Default: 3 in strict mode, otherwise off. */
@@ -416,6 +493,8 @@ export interface AppState {
   petCare: PetCare[];
   petVisits: PetVisit[];
   stepProgress: Record<string, ID[]>; // routine entry key → done step ids
+  /** When each step was ticked (and '__start' when the run began), for learning real durations. */
+  stepTimes?: Record<string, Record<string, number>>;
   journal: Record<DateKey, { text: string; updatedAt: number }>;
   dayColors: DayColor[];
   colorOfDay: Record<DateKey, ID>;
@@ -434,6 +513,9 @@ export interface AppState {
   feedback?: FeedbackItem[];
   goals?: Goal[];
   trophies?: Trophy[];
+  locations?: SavedLocation[];
+  journeys?: Journey[];
+  checklists?: Checklist[];
   /** Monthly and yearly planning + recaps, keyed "2027-01" / "2027". */
   periods?: Record<string, PeriodPlan>;
   bingo?: BingoCard[];

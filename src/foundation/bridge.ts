@@ -27,20 +27,20 @@ const isRecurring = (t: Pick<Task, 'repeat'>) => !!t.repeat && t.repeat.kind !==
 
 // ── row mapping ───────────────────────────────────────────────
 export function taskToRow(t: Task): Row {
-  const { id, title, notes, kind, priority, due, dueTime, repeat, estMin, subtasks, alarm, createdAt, sectionId, color, plan, courseId, assignmentType } = t;
+  const { id, title, notes, kind, priority, due, dueTime, repeat, estMin, subtasks, alarm, createdAt, sectionId, color, plan, courseId, assignmentType, kt, eventId } = t;
   return {
     id, title, notes: notes ?? null, kind, priority, due_date: due ?? null, due_time: dueTime ?? null,
     est_minutes: estMin ?? null, subtasks: subtasks ?? [], repeat: repeat && repeat.kind !== 'none' ? repeat : null, alarm: alarm ?? null,
     section_id: sectionId ?? null, color: color ?? null,
     plan_date: plan?.date ?? null, plan_start: plan?.date ? plan.start ?? null : null, plan_minutes: plan?.date ? plan.dur ?? null : null,
     module_id: kind === 'homework' ? 'school_work' : 'tasks',
-    extra: { ...(courseId ? { courseId } : {}), ...(assignmentType ? { assignmentType } : {}) },
+    extra: { ...(courseId ? { courseId } : {}), ...(assignmentType ? { assignmentType } : {}), ...(kt ? { kt } : {}), ...(eventId ? { eventId } : {}) },
     created_at: iso(createdAt),
   } as Row;
 }
 
 export function rowToTask(r: Row): Task {
-  const extra = (r.extra ?? {}) as { courseId?: string; assignmentType?: string };
+  const extra = (r.extra ?? {}) as { courseId?: string; assignmentType?: string; kt?: Task['kt']; eventId?: string };
   const t: Task = {
     id: String(r.id), title: String(r.title), kind: r.kind === 'homework' ? 'homework' : 'todo', priority: (r.priority as Task['priority']) ?? 'medium',
     subtasks: (r.subtasks as Task['subtasks']) ?? [], createdAt: r.created_at ? Date.parse(String(r.created_at)) : Date.now(),
@@ -56,6 +56,8 @@ export function rowToTask(r: Row): Task {
   if (r.plan_date) t.plan = { date: dayOf(r.plan_date), ...(r.plan_start ? { start: hhmmOf(r.plan_start) } : {}), ...(r.plan_minutes != null ? { dur: Number(r.plan_minutes) } : {}) };
   if (extra.courseId) t.courseId = extra.courseId;
   if (extra.assignmentType) t.assignmentType = extra.assignmentType;
+  if (extra.kt) t.kt = extra.kt;
+  if (extra.eventId) t.eventId = extra.eventId;
   return t;
 }
 
@@ -96,7 +98,7 @@ export function routineToRows(rt: Routine) {
   return {
     schedule: scheduleToRow(rt.id, rt.schedule),
     routine: { id: rt.id, name: rt.name.slice(0, 120) || 'Routine', icon: rt.icon, color: rt.color, category: rt.category, schedule_id: rt.id, active: rt.active, alarm: rt.alarm ?? null, module_id: 'routines' } as Row,
-    steps: rt.steps.map((x, i) => ({ id: x.id, routine_id: rt.id, position: i, title: x.title || 'Step', minutes: x.minutes ?? null, type: x.medId ? 'medication' : x.productId ? 'product' : 'check', essential: true, extra: { ...(x.medId ? { medId: x.medId } : {}), ...(x.productId ? { productId: x.productId } : {}) } }) as Row),
+    steps: rt.steps.map((x, i) => ({ id: x.id, routine_id: rt.id, position: i, title: x.title || 'Step', minutes: x.minutes ?? null, type: x.medId ? 'medication' : x.productId ? 'product' : 'check', essential: true, extra: { ...(x.medId ? { medId: x.medId } : {}), ...(x.productId ? { productId: x.productId } : {}), ...(x.optional ? { optional: true } : {}), ...(x.notes ? { notes: x.notes } : {}) } }) as Row),
   };
 }
 export function rowsToRoutine(r: Row, sched: Row, steps: Row[]): Routine {
@@ -104,8 +106,8 @@ export function rowsToRoutine(r: Row, sched: Row, steps: Row[]): Routine {
     id: String(r.id), name: String(r.name), icon: String(r.icon ?? '✨'), color: String(r.color ?? '#9d8bd1'), category: (r.category as Routine['category']) ?? 'general',
     schedule: rowToSchedule(sched), active: r.active !== false,
     steps: [...steps].sort((a, b) => Number(a.position) - Number(b.position)).map((x) => {
-      const e = (x.extra ?? {}) as { medId?: string; productId?: string };
-      return { id: String(x.id), title: String(x.title), ...(x.minutes != null ? { minutes: Number(x.minutes) } : {}), ...(e.medId ? { medId: e.medId } : {}), ...(e.productId ? { productId: e.productId } : {}) };
+      const e = (x.extra ?? {}) as { medId?: string; productId?: string; optional?: boolean; notes?: string };
+      return { id: String(x.id), title: String(x.title), ...(x.minutes != null ? { minutes: Number(x.minutes) } : {}), ...(e.medId ? { medId: e.medId } : {}), ...(e.productId ? { productId: e.productId } : {}), ...(e.optional ? { optional: true } : {}), ...(e.notes ? { notes: e.notes } : {}) };
     }),
   };
   if (r.alarm) rt.alarm = r.alarm as Routine['alarm'];
