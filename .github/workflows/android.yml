@@ -26,26 +26,45 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
+      # Failing steps post the end of their output as an annotation, so the
+      # error is readable from the commit's checks without opening logs.
+      - name: Helper
+        run: |
+          cat > "$RUNNER_TEMP/try.sh" <<'SH'
+          #!/usr/bin/env bash
+          name="$1"; shift
+          if ! "$@" > "$RUNNER_TEMP/out.log" 2>&1; then
+            msg=$(grep -iE "error|failed|what went wrong|exception|cannot|not found" "$RUNNER_TEMP/out.log" | tail -n 25; echo ---; tail -n 15 "$RUNNER_TEMP/out.log")
+            msg="${msg//'%'/'%25'}"; msg="${msg//$'\n'/'%0A'}"; msg="${msg//$'\r'/}"
+            echo "::error title=$name::${msg:0:3800}"
+            exit 1
+          fi
+          tail -n 5 "$RUNNER_TEMP/out.log"
+          SH
+          chmod +x "$RUNNER_TEMP/try.sh"
+
       - name: Android SDK pieces
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+        run: |
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)
+          "$RUNNER_TEMP/try.sh" sdk bash -c "set +o pipefail; yes | '$SDKM' --licenses >/dev/null; '$SDKM' 'platforms;android-36' 'build-tools;36.0.0'"
 
       - name: Web build and sync
         run: |
-          npm ci
-          npx vite build
-          npx cap sync android
+          "$RUNNER_TEMP/try.sh" npm-ci npm ci
+          "$RUNNER_TEMP/try.sh" vite npx vite build
+          "$RUNNER_TEMP/try.sh" cap-sync npx cap sync android
 
       # Stable signing if you've added the ANDROID_KEYSTORE_B64 secret
       # (plus ANDROID_KEYSTORE_PASSWORD). Without it, each build gets a
@@ -79,7 +98,7 @@ jobs:
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          "$RUNNER_TEMP/try.sh" gradle ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/neurotica.apk"
 
       - name: Publish release
