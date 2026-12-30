@@ -1,5 +1,6 @@
 // Phone — settings & notifications.
 import { local } from '../foundation';
+import { useIsDeveloper } from '../foundation/auth';
 import { loadExamples, startFresh } from '../store/fresh';
 import { useEffect, useRef, useState } from 'react';
 import { isNative, nativeStatus, openExactAlarmSettings } from '../services/native';
@@ -129,6 +130,7 @@ export function TrackersTracker() {
 
 // ── General ─────────────────────────────────────────────────
 export function GeneralTracker({ openDev }: { openDev?: () => void }) {
+  const developer = useIsDeveloper();
   const s = useApp(); const st = s.settings;
   const fileRef = useRef<HTMLInputElement>(null);
   const exportData = async () => {
@@ -182,9 +184,9 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
       <Section title="What works where">
         <Card className="space-y-2">{caps.map(([n, r]) => <div key={n} className="flex gap-3 items-start"><Badge tone={r.capability === 'full' ? 'good' : r.capability === 'simulated' ? 'warn' : r.capability === 'partial' ? 'accent' : 'muted'} className="w-20 justify-center mt-0.5">{r.capability}</Badge><div><div className="font-bold text-sm">{n}</div><div className="text-xs text-muted">{r.note}</div></div></div>)}</Card>
       </Section>
-      <Section title="Developer">
+      {developer && <Section title="Developer">
         <Card><Toggle checked={st.devPanel} onChange={(v) => set({ devPanel: v })} label="Test panel" hint="Small wrench in the corner for testing alarms." />{st.devPanel && openDev && <Button size="sm" onClick={openDev}>Open test panel</Button>}</Card>
-      </Section>
+      </Section>}
     </div>
   );
 }
