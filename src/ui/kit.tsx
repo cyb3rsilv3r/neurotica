@@ -68,7 +68,15 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
   );
 }
 
-export function Field({ label, children, hint, error }: { label: React.ReactNode; children: React.ReactNode; hint?: React.ReactNode; error?: string | null }) {
+export function Field({ label, children, hint, error, group }: { label: React.ReactNode; children: React.ReactNode; hint?: React.ReactNode; error?: string | null; /** Holds buttons/chips: a <div role=group>, so tapping the label doesn't press the first button. */ group?: boolean }) {
+  if (group) return (
+    <div role="group" aria-label={typeof label === 'string' ? label : undefined} className="block py-1.5">
+      <span className="block text-sm font-semibold text-muted mb-1">{label}</span>
+      {children}
+      {hint && !error && <span className="block text-xs text-muted mt-1">{hint}</span>}
+      {error && <span className="block text-xs text-bad mt-1 font-semibold" role="alert">{error}</span>}
+    </div>
+  );
   return (
     <label className="block py-1.5">
       <span className="block text-sm font-semibold text-muted mb-1">{label}</span>

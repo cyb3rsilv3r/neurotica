@@ -20,6 +20,7 @@ import { SavingsTracker } from './savings';
 import type { ComponentType } from 'react';
 import * as P from './planning';
 import * as PL from './places';
+import * as KT from './killtime';
 import * as R from './routines';
 import * as W from './wallet';
 import * as M from './mirror';
@@ -31,7 +32,7 @@ import { PersonalizeTracker } from '../personal/Settings';
 
 export type TrackerProps = { param?: string; openDev?: () => void };
 export const COMPONENTS: Record<string, ComponentType<TrackerProps>> = {
-  calendar: P.CalendarTracker, todos: P.TodosTracker, homework: P.HomeworkTracker, study: P.StudyTracker, availability: P.AvailabilityTracker, events: P.EventsTracker, places: PL.PlacesTracker, prep: PL.PrepTracker,
+  calendar: P.CalendarTracker, todos: P.TodosTracker, homework: P.HomeworkTracker, study: P.StudyTracker, availability: P.AvailabilityTracker, events: P.EventsTracker, places: PL.PlacesTracker, prep: PL.PrepTracker, killtime: KT.KillTimeTracker,
   morning: R.MorningTracker, night: R.NightTracker, routines: R.RoutinesTracker, habits: R.HabitsTracker, alarms: R.AlarmsTracker, journal: R.JournalTracker, colors: R.ColorsTracker, pixels: R.PixelsTracker, focus: R.FocusTracker,
   run: R.RoutineRunner,
   safe: W.SafeTracker, budget: W.BudgetTracker, transactions: W.TransactionsTracker, bills: W.BillsTracker, subscriptions: W.SubscriptionsTracker, upcoming: W.UpcomingTracker, shopping: W.ShoppingTracker, wishlist: W.WishlistTracker, overview: W.OverviewTracker,

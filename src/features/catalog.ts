@@ -46,6 +46,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'homework', cat: 'laptop', title: 'Homework', icon: '📚', blurb: 'Assignments by class', summary: (s, n) => { const k = s.tasks.filter((t) => t.kind === 'homework' && t.due && t.due <= addDays(today(n), 7) && !s.completions[`task:${t.id}@once`]).length; return `${k} due this week`; } },
   { id: 'study', cat: 'laptop', title: 'Study planner', icon: '📖', blurb: 'Plan work time', summary: (s, n) => `${s.events.filter((e) => e.kind === 'study' && e.schedule.start >= today(n)).length} sessions ahead` },
   { id: 'availability', cat: 'phone', title: 'Social availability', icon: '🥂', blurb: 'When you’re actually free' },
+  { id: 'killtime', cat: 'planning', title: 'Kill Time', icon: '⏳', blurb: 'Things to do in spare moments: waiting, commuting, bored', summary: (s) => `${s.tasks.filter((t) => t.kt?.on && !t.kt.removed && !s.completions[`task:${t.id}@once`]).length} saved` },
   { id: 'places', cat: 'planning', title: 'Places & trip times', icon: '📍', blurb: 'Saved places, addresses and how long trips take', summary: (s) => `${(s.locations ?? []).length} places` },
   { id: 'events', cat: 'planning', title: 'Appointments & events', icon: '🩺', blurb: 'Things with a time and place', summary: (s, n) => `${s.events.filter((e) => e.kind !== 'study' && e.schedule.start >= today(n)).length} upcoming` },
   // Routines

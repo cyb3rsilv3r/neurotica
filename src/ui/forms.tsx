@@ -41,7 +41,7 @@ export function ScheduleEditor({ value, onChange, withTime = true, withEnd, star
         {withTime && <Field label={withEnd ? 'From' : 'Time'}><input type="time" value={value.time ?? ''} onChange={(e) => onChange({ ...value, time: e.target.value || undefined })} /></Field>}
         {withEnd && <Field label="To"><input type="time" value={value.endTime ?? ''} onChange={(e) => onChange({ ...value, endTime: e.target.value || undefined })} /></Field>}
       </div>
-      <Field label="Repeats"><RecurrenceEditor value={value.rec} start={value.start} onChange={(rec) => onChange({ ...value, rec })} /></Field>
+      <Field group label="Repeats"><RecurrenceEditor value={value.rec} start={value.start} onChange={(rec) => onChange({ ...value, rec })} /></Field>
     </div>
   );
 }
@@ -131,17 +131,17 @@ export function FormSheet<T extends { id: string }>({ title, value, fields, onSa
             case 'select':
               return <Field key={f.key} label={f.label} hint={f.hint} error={e}><select value={v ?? ''} onChange={(ev) => set({ [f.key]: ev.target.value || undefined } as any)}>{f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></Field>;
             case 'chips':
-              return <Field key={f.key} label={f.label} hint={f.hint} error={e}><Chips value={v} options={f.options} onChange={(x) => set({ [f.key]: x } as any)} /></Field>;
+              return <Field group key={f.key} label={f.label} hint={f.hint} error={e}><Chips value={v} options={f.options} onChange={(x) => set({ [f.key]: x } as any)} /></Field>;
             case 'toggle':
               return <Toggle key={f.key} checked={!!v} onChange={(x) => set({ [f.key]: x } as any)} label={f.label} hint={f.hint} />;
             case 'rating':
-              return <Field key={f.key} label={f.label}><Stars value={v} onChange={(n) => set({ [f.key]: n || undefined } as any)} size={30} /></Field>;
+              return <Field group key={f.key} label={f.label}><Stars value={v} onChange={(n) => set({ [f.key]: n || undefined } as any)} size={30} /></Field>;
             case 'photo':
-              return <Field key={f.key} label={f.label}><PhotoPicker value={v} onChange={(id) => set({ [f.key]: id } as any)} /></Field>;
+              return <Field group key={f.key} label={f.label}><PhotoPicker value={v} onChange={(id) => set({ [f.key]: id } as any)} /></Field>;
             case 'color':
-              return <Field key={f.key} label={f.label}><ColorPicker value={v} onChange={(c) => set({ [f.key]: c } as any)} /></Field>;
+              return <Field group key={f.key} label={f.label}><ColorPicker value={v} onChange={(c) => set({ [f.key]: c } as any)} /></Field>;
             case 'emoji':
-              return <Field key={f.key} label={f.label}><EmojiPicker value={v} onChange={(c) => set({ [f.key]: c } as any)} /></Field>;
+              return <Field group key={f.key} label={f.label}><EmojiPicker value={v} onChange={(c) => set({ [f.key]: c } as any)} /></Field>;
             case 'schedule':
               return <div key={f.key} className="py-1"><ScheduleEditor value={v} withTime={f.withTime} withEnd={f.withEnd} startLabel={f.startLabel} onChange={(sc) => set({ [f.key]: sc } as any)} /></div>;
             case 'alarm':

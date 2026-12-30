@@ -1,0 +1,193 @@
+// Kill Time dashboard: "What do you have time for?"
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KillTime, KtDevice, KtWhere, Task } from '../core/types';
+import { act, getState, now as clock, toast, useApp } from '../store/store';
+import * as A from '../core/actions';
+import { dateKey, MIN } from '../core/time';
+import { Button, Card, Empty, Field, NumberInput, Section, Sheet, Toggle, cx } from '../ui/kit';
+import { KT_PRESETS, KT_STARTERS, addKillTimeTask, dismiss, ktTasks, logProgress, markSuggested, progressText, recommend, setKillTime, type KtContext } from '../core/killtime';
+
+const chip = (on: boolean) => cx('rounded-full border-2 px-3 min-h-9 text-sm font-semibold whitespace-nowrap', on ? 'border-accent bg-accent text-accentInk' : 'border-line bg-surface');
+const TIMES: [string, number | undefined][] = [['2 min', 2], ['5 min', 5], ['10 min', 10], ['15 min', 15], ['30 min', 30], ['An hour', 60]];
+const FILTERS: { id: string; label: string; apply: (c: KtContext) => KtContext }[] = [
+  { id: 'phone', label: '📱 On my phone', apply: (c) => ({ ...c, device: 'phone' }) },
+  { id: 'train', label: '🚆 On the train', apply: (c) => ({ ...c, where: 'commute', travel: 'transit', device: 'phone' }) },
+  { id: 'offline', label: '📴 Offline', apply: (c) => ({ ...c, offline: true }) },
+  { id: 'sit', label: '🪑 Sitting down', apply: (c) => ({ ...c, sitting: true }) },
+  { id: 'low', label: '🪫 Low energy', apply: (c) => ({ ...c, energy: 1 }) },
+  { id: 'productive', label: '✅ Productive', apply: (c) => ({ ...c, want: 'productive' }) },
+  { id: 'fun', label: '🎉 Fun', apply: (c) => ({ ...c, want: 'fun' }) },
+  { id: 'mindless', label: '🫠 Mindless', apply: (c) => ({ ...c, want: 'mindless' }) },
+  { id: 'continue', label: '↩️ Continue where I left off', apply: (c) => ({ ...c, want: 'continue' }) },
+];
+const NET: Record<string, string> = { required: 'Needs internet', optional: 'Internet optional', offline: 'Works offline', wifi: 'Wi-Fi preferred' };
+const ENERGY = ['', 'Very low energy', 'Low energy', 'Some energy', 'High energy'];
+
+export function KillTimeTracker({ param }: { param?: string }) {
+  const s = useApp();
+  const today = dateKey(clock());
+  const commute = param?.startsWith('commute:') ? Number(param.slice(8)) : undefined;
+  const [mins, setMins] = useState<number | undefined>(commute);
+  const [filters, setFilters] = useState<string[]>(commute ? ['train'] : []);
+  const [exclude, setExclude] = useState<string[]>([]);
+  const [active, setActive] = useState<Task | null>(null);
+  const [edit, setEdit] = useState<Task | null>(null);
+  const [adding, setAdding] = useState(false);
+  const ctx = useMemo(() => filters.reduce((c, f) => FILTERS.find((x) => x.id === f)!.apply(c), { minutes: mins, exclude } as KtContext), [mins, filters, exclude]);
+  const picks = useMemo(() => recommend(s, ctx, today, clock()), [s, ctx, today]);
+  const all = ktTasks(s);
+  const shown = picks.slice(0, 5);
+  const seen = useRef('');
+  useEffect(() => { const k = shown.map((p) => p.task.id).join(); if (k && k !== seen.current) { seen.current = k; act((st) => markSuggested(st, shown.map((p) => p.task.id), clock())); } }, [shown]);
+  const pickForMe = () => { const p = picks[0]; if (!p) return toast('Nothing fits those filters. Loosen them, or rest. Rest counts.', 'info'); setActive(p.task); };
+  return (
+    <div>
+      {commute != null && <Card className="mb-3"><p className="text-sm">You’ve got about {commute} minutes on the way. Here are things you can do as a passenger. No pressure: chilling is a fine choice too.</p></Card>}
+      <Section title="What do you have time for?">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          {TIMES.map(([l, m]) => <button key={l} type="button" onClick={() => setMins(mins === m ? undefined : m)} className={chip(mins === m)}>{l}</button>)}
+          <button type="button" onClick={pickForMe} className={chip(false)}>🎲 Pick for me</button>
+        </div>
+        <div className="flex gap-1.5 flex-wrap mt-2">{FILTERS.map((f) => <button key={f.id} type="button" onClick={() => setFilters(filters.includes(f.id) ? filters.filter((x) => x !== f.id) : [...filters, f.id])} className={chip(filters.includes(f.id))}>{f.label}</button>)}</div>
+      </Section>
+      <Section title={all.length ? 'Ideas for right now' : 'Your Kill Time list'}>
+        {shown.length ? (
+          <div className="space-y-2">{shown.map((p) => <KtCard key={p.task.id} t={p.task} why={p.why} onStart={() => setActive(p.task)} onEdit={() => setEdit(p.task)} onNext={() => setExclude([...exclude, p.task.id])} />)}</div>
+        ) : all.length ? <Empty icon="🌙" title="Nothing fits right now" body="Try fewer filters. Or don’t do anything: rest is a valid choice." />
+          : <Empty icon="⏳" title="Nothing saved for spare moments yet" body="Add things you’d like to chip away at when you’re waiting, commuting or bored. No deadlines, no pressure." />}
+        {picks.length > 5 && <button type="button" onClick={() => setExclude([...exclude, ...shown.map((p) => p.task.id)])} className="text-sm underline text-muted mt-2">Show me different ones</button>}
+        {exclude.length > 0 && <button type="button" onClick={() => setExclude([])} className="text-sm underline text-muted mt-2 ml-3">Start over</button>}
+      </Section>
+      <Section title="Add ideas">
+        <Button block onClick={() => setAdding(true)}>Add my own</Button>
+        {KT_STARTERS.map((g) => (
+          <details key={g.category} className="mt-2 rounded-2xl border-2 border-line bg-surface px-3 py-2">
+            <summary className="font-bold cursor-pointer">{g.icon} {g.category}</summary>
+            <div className="flex flex-wrap gap-1.5 mt-2">{g.items.map(([title, kt]) => { const have = s.tasks.some((t) => t.title === title && t.kt?.on && !t.kt.removed); return <button key={title} type="button" disabled={have} onClick={() => { act((st) => { addKillTimeTask(st, title, { ...structuredClone(kt), category: g.category }); }); toast(`Added “${title}”`, 'good'); }} className={cx(chip(false), have && 'opacity-50')}>{have ? '✓' : '+'} {title}</button>; })}</div>
+          </details>
+        ))}
+        <p className="text-xs text-muted mt-2">Any to-do can join Kill Time from its editor (“Whenever I’m free”), without making a copy.</p>
+      </Section>
+      <Section title="Settings">
+        <Card><Toggle checked={s.settings.killTimeSuggest !== false} onChange={(v) => act(A.updateSettings, { killTimeSuggest: v })} label="Suggest ideas on its own" hint="E.g. when you set off on a train or bus ride. Never while driving, cycling or walking. Declining never counts against you." /></Card>
+      </Section>
+      {active && <WorkSheet t={s.tasks.find((x) => x.id === active.id) ?? active} onClose={() => setActive(null)} />}
+      {edit && <KtEditor t={edit} onClose={() => setEdit(null)} />}
+      {adding && <AddSheet onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+function KtCard({ t, why, onStart, onEdit, onNext }: { t: Task; why: string[]; onStart: () => void; onEdit: () => void; onNext: () => void }) {
+  const k = t.kt!;
+  const today = dateKey(clock());
+  const [more, setMore] = useState(false);
+  const meta = [k.minutes ? `${k.minutes} min${k.portions ? ' bits' : ''}` : 'Flexible', k.category, k.device?.filter((d) => d !== 'any').join('/') || 'Any device', k.net ? NET[k.net] : '', k.energy ? ENERGY[k.energy] : ''].filter(Boolean);
+  const pr = progressText(k);
+  return (
+    <Card>
+      <div className="font-bold">{t.title}</div>
+      <div className="text-xs text-muted">{meta.join(' · ')}</div>
+      {pr && <div className="text-xs font-semibold mt-0.5">{pr}{k.progress?.last ? ` · last ${new Date(k.progress.last).toLocaleDateString()}` : ''}</div>}
+      {why.length > 0 && <div className="text-[11px] text-muted mt-0.5">Why: {why.join(', ')}</div>}
+      <div className="flex flex-wrap gap-1.5 mt-2">
+        <Button size="sm" variant="primary" onClick={onStart}>{k.progress?.sessions ? 'Continue' : 'Start'}</Button>
+        <Button size="sm" onClick={() => { act(A.toggleKey, `task:${t.id}@once`, true); toast('Done ✨', 'good'); }}>Complete</Button>
+        <Button size="sm" onClick={onNext}>Something else</Button>
+        <Button size="sm" onClick={() => setMore(!more)}>More</Button>
+      </div>
+      {more && <div className="flex flex-wrap gap-1.5 mt-2">
+        <Button size="sm" onClick={() => act((st) => dismiss(st, t.id, 'today', today, clock()))}>Not today</Button>
+        <Button size="sm" onClick={() => act((st) => dismiss(st, t.id, 'less', today, clock()))}>Suggest less often</Button>
+        <Button size="sm" onClick={() => act((st) => dismiss(st, t.id, 'remove', today, clock()))}>Remove from Kill Time</Button>
+        <Button size="sm" onClick={onEdit}>Edit</Button>
+      </div>}
+    </Card>
+  );
+}
+
+/** Work on it: a set amount of time, then log what you got done. */
+function WorkSheet({ t, onClose }: { t: Task; onClose: () => void }) {
+  const [len, setLen] = useState<number | null>(null);
+  const [start, setStart] = useState<number | null>(null);
+  const [nowT, setNowT] = useState(clock());
+  const [units, setUnits] = useState<number | undefined>();
+  useEffect(() => { if (!start) return; const i = setInterval(() => setNowT(clock()), 1000); return () => clearInterval(i); }, [start]);
+  const k = t.kt!;
+  const elapsed = start ? Math.floor((nowT - start) / 1000) : 0;
+  const left = len && start ? Math.max(0, len * 60 - elapsed) : null;
+  const mm = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  const log = (finish: boolean) => {
+    const minutes = start ? Math.max(1, Math.round(elapsed / 60)) : undefined;
+    act((st) => { logProgress(st, t.id, { units, minutes }, clock()); if (finish) st.completions[`task:${t.id}@once`] = { at: clock() }; });
+    toast(finish ? 'Finished! ✨' : 'Progress saved. Pick it up any time.', 'good'); onClose();
+  };
+  return (
+    <Sheet open onClose={onClose} title={t.title}>
+      {progressText(k) && <p className="text-sm text-muted mb-2">So far: {progressText(k)}</p>}
+      {!start ? (
+        <div className="flex flex-wrap gap-1.5">{[5, 10, 15, 25].map((m) => <button key={m} type="button" onClick={() => { setLen(m); setStart(clock()); }} className={chip(false)}>Work for {m} min</button>)}<button type="button" onClick={() => { setLen(null); setStart(clock()); }} className={chip(false)}>⏱ Just start a timer</button></div>
+      ) : (
+        <div className="text-center my-3"><div className="text-5xl font-semibold tabular-nums">{left != null ? mm(left) : mm(elapsed)}</div><p className="text-sm text-muted">{left === 0 ? 'Time’s up! Stop here or keep going.' : left != null ? 'left' : 'so far'}</p></div>
+      )}
+      <Field group label={k.progress?.unit === 'items' ? `How many ${k.progress.label ?? 'done'}? (optional)` : 'Anything to count? (optional)'}><NumberInput value={units} onChange={setUnits} /></Field>
+      <div className="grid grid-cols-2 gap-2 mt-3">
+        <Button onClick={() => log(false)}>Save progress</Button>
+        <Button variant="primary" onClick={() => log(true)}>Mark finished</Button>
+      </div>
+      <Button block variant="ghost" className="mt-2" onClick={onClose}>Continue later</Button>
+    </Sheet>
+  );
+}
+
+/** The optional attributes, folded into presets + a few chip rows. */
+export function KtFields({ kt, set }: { kt: KillTime; set: (k: KillTime) => void }) {
+  const tog = <T extends string>(list: T[] | undefined, v: T) => (list?.includes(v) ? list.filter((x) => x !== v) : [...(list ?? []), v]);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5">{KT_PRESETS.map((p) => <button key={p.label} type="button" onClick={() => set({ ...kt, ...p.kt })} className={chip(false)}>{p.label}</button>)}</div>
+      <Field group label="One sitting takes about"><div className="flex flex-wrap gap-1.5">{[2, 5, 10, 15, 30, 60].map((m) => <button key={m} type="button" onClick={() => set({ ...kt, minutes: m })} className={chip(kt.minutes === m)}>{m < 60 ? `${m} min` : '1 hour'}</button>)}<button type="button" onClick={() => set({ ...kt, minutes: undefined })} className={chip(kt.minutes == null)}>Flexible</button></div>
+        <label className="flex items-center gap-2 text-sm mt-2"><input type="checkbox" checked={!!kt.portions} onChange={(e) => set({ ...kt, portions: e.target.checked, completion: e.target.checked ? 'incremental' : kt.completion })} /> Can be done a bit at a time</label></Field>
+      <details><summary className="text-sm font-semibold cursor-pointer">More details (device, internet, energy…)</summary>
+        <div className="space-y-3 mt-2">
+          <Field group label="Device"><div className="flex flex-wrap gap-1.5">{(['phone', 'tablet', 'laptop', 'desktop', 'none', 'any'] as KtDevice[]).map((d) => <button key={d} type="button" onClick={() => set({ ...kt, device: tog(kt.device, d) })} className={chip(!!kt.device?.includes(d))}>{d === 'none' ? 'No device' : d === 'any' ? 'Any' : d}</button>)}</div></Field>
+          <Field group label="Where"><div className="flex flex-wrap gap-1.5">{(['anywhere', 'home', 'outside', 'commute', 'waiting', 'work', 'school'] as KtWhere[]).map((w) => <button key={w} type="button" onClick={() => set({ ...kt, where: tog(kt.where, w) })} className={chip(!!kt.where?.includes(w))}>{w === 'waiting' ? 'Waiting room' : w}</button>)}</div></Field>
+          <Field group label="Internet"><div className="flex flex-wrap gap-1.5">{Object.entries(NET).map(([v, l]) => <button key={v} type="button" onClick={() => set({ ...kt, net: kt.net === v ? undefined : (v as never) })} className={chip(kt.net === v)}>{l}</button>)}</div></Field>
+          <Field group label="Energy it takes"><div className="flex flex-wrap gap-1.5">{[1, 2, 3, 4].map((n) => <button key={n} type="button" onClick={() => set({ ...kt, energy: n as never })} className={chip(kt.energy === n)}>{['Very low', 'Low', 'Moderate', 'High'][n - 1]}</button>)}</div></Field>
+          <Field group label="Attention"><div className="flex flex-wrap gap-1.5">{[1, 2, 3, 4].map((n) => <button key={n} type="button" onClick={() => set({ ...kt, attention: n as never })} className={chip(kt.attention === n)}>{['Minimal', 'Casual', 'Focused', 'Uninterrupted'][n - 1]}</button>)}</div></Field>
+          <Field group label="Body"><div className="flex flex-wrap gap-1.5">{([['sit', 'Sitting'], ['stand', 'Standing'], ['move', 'Moving'], ['special', 'Special place']] as const).map(([v, l]) => <button key={v} type="button" onClick={() => set({ ...kt, body: tog(kt.body, v) })} className={chip(!!kt.body?.includes(v))}>{l}</button>)}</div></Field>
+          <Field group label="Privacy"><div className="flex flex-wrap gap-1.5">{([['public', 'Fine in public'], ['private', 'Needs privacy'], ['headphones', 'Headphones']] as const).map(([v, l]) => <button key={v} type="button" onClick={() => set({ ...kt, privacy: tog(kt.privacy, v) })} className={chip(!!kt.privacy?.includes(v))}>{l}</button>)}</div></Field>
+          <Field group label="Kind"><div className="flex flex-wrap gap-1.5">{([['once', 'One-time'], ['incremental', 'Bit by bit'], ['ongoing', 'Ongoing'], ['recurring', 'Recurring'], ['open', 'Open-ended']] as const).map(([v, l]) => <button key={v} type="button" onClick={() => set({ ...kt, completion: v })} className={chip(kt.completion === v)}>{l}</button>)}</div></Field>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!kt.fun} onChange={(e) => set({ ...kt, fun: e.target.checked })} /> It’s fun (not a chore)</label>
+          <Field group label="Track progress by"><div className="flex flex-wrap gap-1.5">{([['items', 'Count'], ['percent', '%'], ['time', 'Time'], ['sessions', 'Sessions'], ['open', 'Nothing']] as const).map(([v, l]) => <button key={v} type="button" onClick={() => set({ ...kt, progress: { done: 0, sessions: 0, minutes: 0, ...kt.progress, unit: v } })} className={chip(kt.progress?.unit === v)}>{l}</button>)}</div>
+            {kt.progress?.unit === 'items' && <div className="grid grid-cols-2 gap-2 mt-2"><input placeholder="What (e.g. photos)" value={kt.progress.label ?? ''} onChange={(e) => set({ ...kt, progress: { ...kt.progress!, label: e.target.value } })} /><NumberInput value={kt.progress.total} onChange={(n) => set({ ...kt, progress: { ...kt.progress!, total: n || undefined } })} prefix="of" /></div>}</Field>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function KtEditor({ t, onClose }: { t: Task; onClose: () => void }) {
+  const [kt, setKt] = useState<KillTime>(t.kt ?? { on: true });
+  return (
+    <Sheet open onClose={onClose} title={t.title}>
+      <KtFields kt={kt} set={setKt} />
+      <Button block variant="primary" className="mt-3" onClick={() => { act((st) => setKillTime(st, t.id, true, kt)); onClose(); }}>Save</Button>
+    </Sheet>
+  );
+}
+
+function AddSheet({ onClose }: { onClose: () => void }) {
+  const [title, setTitle] = useState('');
+  const [kt, setKt] = useState<KillTime>({ on: true, minutes: 10 });
+  const existing = getState().tasks.filter((t) => !t.kt?.on && !getState().completions[`task:${t.id}@once`]).slice(0, 30);
+  return (
+    <Sheet open onClose={onClose} title="Add to Kill Time">
+      <Field label="What is it?"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. organise my playlists" /></Field>
+      <KtFields kt={kt} set={setKt} />
+      <Button block variant="primary" className="mt-3" onClick={() => { if (!title.trim()) return toast('Give it a name.', 'warn'); act((st) => { addKillTimeTask(st, title.trim(), kt); }); toast('Saved for your spare moments', 'good'); onClose(); }}>Save</Button>
+      {existing.length > 0 && <details className="mt-3"><summary className="text-sm font-semibold cursor-pointer">Or add one of your to-dos (no copy)</summary><div className="flex flex-wrap gap-1.5 mt-2">{existing.map((t) => <button key={t.id} type="button" onClick={() => { act((st) => setKillTime(st, t.id, true, { minutes: t.estMin ?? 10 })); toast(`“${t.title}” is now in Kill Time`, 'good'); }} className={chip(false)}>+ {t.title}</button>)}</div></details>}
+    </Sheet>
+  );
+}
+void MIN;

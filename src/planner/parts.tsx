@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Flag, Lock, Repeat, Clock, Trash2, CalendarClock } from 'lucide-react';
 import { act, getState, now as clock, toast, useApp } from '../store/store';
 import * as A from '../core/actions';
-import { Button, CheckCircle, Field, Segmented, Sheet, askConfirm, cx } from '../ui/kit';
+import { Button, CheckCircle, Field, Segmented, Sheet, askConfirm, cx, Toggle } from '../ui/kit';
+import { KtFields } from '../features/killtime';
 import { ColorPicker, RecurrenceEditor } from '../ui/forms';
 import { dateKey, fmtTime, toMin, fromMin, relDay } from '../core/time';
 import { uid } from '../core/ids';
@@ -182,6 +183,10 @@ export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () =
           <div className="flex items-center gap-2 flex-wrap"><ColorPicker value={d.color ?? sec.color} onChange={(c) => set({ color: c })} />{d.color && <Button size="sm" variant="ghost" onClick={() => set({ color: undefined })}>Use section colour</Button>}</div>
         </Field>
         <Field label="Notes"><textarea rows={3} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value || undefined })} /></Field>
+        <div className="rounded-2xl border-2 border-line p-3">
+          <Toggle checked={!!d.kt?.on && !d.kt.removed} onChange={(v) => set({ kt: { ...(d.kt ?? { minutes: d.estMin ?? 10 }), on: v, removed: v ? false : d.kt?.removed } })} label="⏳ Whenever I’m free (Kill Time)" hint="Suggested in spare moments. Keeps its deadline (if any) and adds no new one." />
+          {d.kt?.on && !d.kt.removed && <div className="mt-2"><KtFields kt={d.kt} set={(kt) => set({ kt })} /></div>}
+        </div>
         <div className="flex gap-2 pt-1">
           <Button variant="ghost" onClick={del} aria-label="Delete task"><Trash2 size={18} /></Button>
           <Button variant="primary" block onClick={save}>Save</Button>

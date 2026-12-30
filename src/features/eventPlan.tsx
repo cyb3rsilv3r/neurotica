@@ -96,7 +96,7 @@ export function EventPlanning({ d, set }: { d: CalEvent; set: (p: Partial<CalEve
       {open && (
         <div className="px-3 pb-3 space-y-4">
           {/* Where */}
-          <Field label="Where">
+          <Field group label="Where">
             {places.length > 0 && <div className="flex flex-wrap gap-1.5 mb-2">{places.map((p) => <button key={p.id} type="button" onClick={() => (d.locationId === p.id ? set({ locationId: undefined }) : pickPlace(p))} className={chip(d.locationId === p.id)}>{p.icon ?? '📍'} {p.name}</button>)}</div>}
             <input value={address} onChange={(e) => set({ address: e.target.value })} placeholder="Address (optional)" aria-label="Address" />
             {address.trim() && <div className="mt-2"><AddressButtons address={address.trim()} /></div>}
@@ -106,32 +106,32 @@ export function EventPlanning({ d, set }: { d: CalEvent; set: (p: Partial<CalEve
           </Field>
 
           {/* How */}
-          <Field label="Getting there">
+          <Field group label="Getting there">
             <div className="flex flex-wrap gap-1.5">{TRANSPORT.map((t) => <button key={t.value} type="button" onClick={() => set({ transport: d.transport === t.value ? undefined : t.value })} className={chip(transport === t.value)}>{t.icon} {t.label}</button>)}</div>
           </Field>
           {transport !== 'none' && transport !== 'virtual' && (<>
-            <Field label="Coming from" hint="Not always home: pick a place, or wherever your previous event that day is.">
+            <Field group label="Coming from" hint="Not always home: pick a place, or wherever your previous event that day is.">
               <div className="flex flex-wrap gap-1.5">
                 {places.filter((p) => p.id !== d.locationId).map((p) => <button key={p.id} type="button" onClick={() => set({ fromId: d.fromId === p.id ? undefined : p.id })} className={chip(d.fromId === p.id || (!d.fromId && origin.id === p.id))}>{p.icon ?? '📍'} {p.name}</button>)}
                 <button type="button" onClick={() => set({ fromId: d.fromId === 'prev' ? undefined : 'prev' })} className={chip(d.fromId === 'prev')}>↩️ My previous event</button>
               </div>
               {d.fromId === 'prev' && <p className="text-xs text-muted mt-1">{origin.name ? `That’s ${origin.name}.` : 'No earlier event that day yet.'}</p>}
             </Field>
-            <Field label="Travel time" hint="Your own estimate. Neurotica never claims it’s live traffic.">
+            <Field group label="Travel time" hint="Your own estimate. Neurotica never claims it’s live traffic.">
               <NumberInput value={d.travelMin} onChange={(n) => set({ travelMin: n || undefined })} max={1440} suffix="min" />
               {trips.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{trips.map((j) => <button key={j.id} type="button" onClick={() => set({ travelMin: j.minutes, transport: j.transport })} className={chip(d.travelMin === j.minutes && transport === j.transport)}>{transportOf(j.transport)?.icon} {j.minutes} min (saved)</button>)}</div>}
               {d.travelMin != null && origin.id && d.locationId && transport && <button type="button" onClick={rememberTrip} className="text-xs underline text-muted mt-1.5">Remember {d.travelMin} min for {origin.name} → {place?.name} by {transportOf(transport)?.label.toLowerCase()}</button>}
             </Field>
             <Toggle checked={!!d.returnTrip} onChange={(v) => set({ returnTrip: v })} label="Plan the trip back too" />
-            {d.returnTrip && <Field label="Trip back"><NumberInput value={d.returnTravelMin ?? d.travelMin} onChange={(n) => set({ returnTravelMin: n || undefined })} max={1440} suffix="min" /></Field>}
+            {d.returnTrip && <Field group label="Trip back"><NumberInput value={d.returnTravelMin ?? d.travelMin} onChange={(n) => set({ returnTravelMin: n || undefined })} max={1440} suffix="min" /></Field>}
           </>)}
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Arrive early by"><NumberInput value={d.arriveEarlyMin} onChange={(n) => set({ arriveEarlyMin: n || undefined })} max={240} suffix="min" /></Field>
-            <Field label="Buffer before leaving"><NumberInput value={d.departBufferMin} onChange={(n) => set({ departBufferMin: n || undefined })} max={240} suffix="min" /></Field>
+            <Field group label="Arrive early by"><NumberInput value={d.arriveEarlyMin} onChange={(n) => set({ arriveEarlyMin: n || undefined })} max={240} suffix="min" /></Field>
+            <Field group label="Buffer before leaving"><NumberInput value={d.departBufferMin} onChange={(n) => set({ departBufferMin: n || undefined })} max={240} suffix="min" /></Field>
           </div>
 
           {/* Getting ready */}
-          <Field label="Getting ready" hint={prepAll.length ? 'Tap to attach. You can attach more than one.' : 'Make getting-ready routines in Routines → Getting ready.'}>
+          <Field group label="Getting ready" hint={prepAll.length ? 'Tap to attach. You can attach more than one.' : 'Make getting-ready routines in Routines → Getting ready.'}>
             <div className="flex flex-wrap gap-1.5">
               {prepAll.map((r) => { const on = (d.prepRoutineIds ?? []).includes(r.id); return <button key={r.id} type="button" onClick={() => toggleRoutine(r.id)} className={chip(on)}>{r.icon} {r.name} · {dur(stepsMinutes(stepsFor(d, r)))}{d.prepSteps?.[r.id] ? ' ✎' : ''}</button>; })}
               {!prepAll.length && <Button size="sm" onClick={() => act(A.go, { view: 'tracker', cat: 'routines', tracker: 'prep' })}>Set up getting-ready routines</Button>}
@@ -143,10 +143,10 @@ export function EventPlanning({ d, set }: { d: CalEvent; set: (p: Partial<CalEve
               </div>
             ))}
           </Field>
-          <Field label="Extra prep time"><NumberInput value={d.extraPrepMin} onChange={(n) => set({ extraPrepMin: n || undefined })} max={600} suffix="min" /></Field>
+          <Field group label="Extra prep time"><NumberInput value={d.extraPrepMin} onChange={(n) => set({ extraPrepMin: n || undefined })} max={600} suffix="min" /></Field>
 
           {/* Bring */}
-          <Field label="Things to bring" hint="Ticked off per occurrence, so it resets next time.">
+          <Field group label="Things to bring" hint="Ticked off per occurrence, so it resets next time.">
             <div className="flex flex-wrap gap-1.5 mb-2">{bring.map((x) => <button key={x} type="button" onClick={() => set({ bring: bring.filter((y) => y !== x) })} className={chip(false)}>{x} ✕</button>)}</div>
             <div className="flex gap-2"><input value={item} onChange={(e) => setItem(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="Add items (commas for several)" aria-label="Add item" /><Button onClick={add}>Add</Button></div>
             <div className="flex flex-wrap gap-1.5 mt-2">{[...(s.checklists ?? []), ...CHECKLIST_TEMPLATES.filter((t) => !(s.checklists ?? []).some((c) => c.name === t.name))].map((c) => <button key={c.name} type="button" onClick={() => set({ bring: [...new Set([...bring, ...c.items])] })} className={chip(false)}>+ {c.name}</button>)}</div>
@@ -154,7 +154,7 @@ export function EventPlanning({ d, set }: { d: CalEvent; set: (p: Partial<CalEve
           </Field>
 
           {/* Earlier days */}
-          <Field label="Prep on earlier days" hint="Become to-dos on the right day, linked to this event.">
+          <Field group label="Prep on earlier days" hint="Become to-dos on the right day, linked to this event.">
             {(d.prepTasks ?? []).map((p, i) => (
               <div key={i} className="flex gap-2 mb-1.5">
                 <input value={p.title} onChange={(e) => set({ prepTasks: (d.prepTasks ?? []).map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} aria-label="Prep job" />
@@ -171,13 +171,13 @@ export function EventPlanning({ d, set }: { d: CalEvent; set: (p: Partial<CalEve
           <Field label="Links" hint="One per line."><textarea rows={2} value={(d.links ?? []).join('\n')} onChange={(e) => set({ links: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean) })} /></Field>
 
           {/* Reminders */}
-          <Field label="Reminders" hint="Each one at most once. Quiet hours are respected.">
+          <Field group label="Reminders" hint="Each one at most once. Quiet hours are respected.">
             <div className="flex flex-wrap gap-1.5">{STAGES.map((st) => { const cur = stagesFor(getState(), d); const on = cur.includes(st.id); return <button key={st.id} type="button" onClick={() => set({ stages: on ? cur.filter((x) => x !== st.id) : [...cur, st.id] as EventStage[] })} className={chip(on)}>{st.label}</button>; })}</div>
           </Field>
 
           {/* Overrides */}
           {plan && (plan.leave != null || plan.prepStart != null || d.overrides) && (
-            <Field label="Set times yourself" hint="Wins over the calculation. Clear it to go back to automatic.">
+            <Field group label="Set times yourself" hint="Wins over the calculation. Clear it to go back to automatic.">
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-xs font-semibold">Start getting ready<input type="time" value={d.overrides?.prepStart ?? ''} onChange={(e) => set({ overrides: { ...d.overrides, prepStart: (e.target.value || undefined) as never } })} /></label>
                 <label className="text-xs font-semibold">Leave at<input type="time" value={d.overrides?.leave ?? ''} onChange={(e) => set({ overrides: { ...d.overrides, leave: (e.target.value || undefined) as never } })} /></label>

@@ -6,7 +6,7 @@
 // reminders are de-duplicated by key).
 // ─────────────────────────────────────────────────────────────
 import type { AppState, DateKey, Effect, InboxItem, Lock } from './types';
-import { plansTouching, stageNotes } from './prep';
+import { isPassenger, plansTouching, stageNotes } from './prep';
 import { lastDayStartActivity, latestHours, latestStartAt, morningInProgress, morningRingAt, morningRoutineDone, STILL_THERE_MIN } from './dayStart';
 import { agendaFor, findEntry, subSchedule, type Entry } from './agenda';
 import { at, addDays, dateKey, inWindow, MIN, fmtDate } from './time';
@@ -294,6 +294,10 @@ function oneShotReminders(s: AppState, fx: Fx, now: number, today: DateKey) {
       pushInbox(s, fx, now, { kind: n.alarm ? 'alarm' : 'info', title: n.title, body: n.body, route: { view: 'tracker', cat: 'planning', tracker: 'events', param: ev.id } });
       if (n.alarm) fx.push({ type: 'vibrate', pattern: [120, 80, 120] });
     }
+    // A ride where you're a passenger: offer Kill Time ideas (never while driving, cycling or walking).
+    if (s.settings.killTimeSuggest !== false && plan.leave != null && plan.travelMin && plan.travelMin >= 15 && isPassenger(ev.transport) && s.tasks.some((t) => t.kt?.on && !t.kt.removed)
+      && now >= plan.leave && now < plan.arrive && once(s, `ktride:${ev.id}@${plan.date}`, now))
+      pushInbox(s, fx, now, { kind: 'info', title: `About ${plan.travelMin} min on the way`, body: 'Want something to do on the ride? Or just chill.', route: { view: 'tracker', cat: 'planning', tracker: 'killtime', param: `commute:${plan.travelMin}` } });
   }
   if (trackerEnabled(s, 'plants')) for (const p of s.plants) {
     const due = plantDueDate(p);

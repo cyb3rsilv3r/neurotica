@@ -29,6 +29,8 @@ import { dayState, latestStartAt, morningInProgress, type DayState } from '../co
 import { freeMinutes } from '../features/briefing';
 import { outsideEventsOn } from '../features/calendars';
 import { timelineFor } from '../planner/model';
+import { briefingEvents, offerPlanning, runningLateChat, tomorrowHeadsUp } from './prepChat';
+import { KT_ASK, KT_SAVE, killTimeChat, saveForLater } from './ktChat';
 
 // ── conversation model ──────────────────────────────────────
 export interface Option { label: string; value: string; hint?: string; color?: string }
@@ -212,6 +214,10 @@ export async function send(text: string, echo = true) {
     say('Noted, I’ll file that next. First, the question above 👆');
     return;
   }
+  const plain = body.replace(/[’‘]/g, "'"); // phone keyboards type curly apostrophes
+  if (KT_SAVE.test(plain.replace(/[.!]+$/, ''))) { saveForLater(plain); return; }
+  if (KT_ASK.test(plain)) { killTimeChat(plain); return; }
+  if (/^(i'?m |im |i am )?(running late|late)\b|^help,? i'?m late|^running behind/i.test(plain)) return runningLateChat();
   if (await routeCommand(body)) return;
   if (/^(morning|morning check.?in|good morning)$/i.test(body)) return startMorning();
   if (/^(night|night check.?in|nightly|good ?night|evening check.?in)$/i.test(body)) return startNight();
@@ -225,7 +231,6 @@ export async function send(text: string, echo = true) {
     if (found.length) { show({ kind: 'help', topics: found }); return; }
     say('I don’t have a guide for that yet. Here’s the manual to browse:'); show({ kind: 'manual' }); return;
   }
-  if (/^(i'?m |im |i am )?(running late|late)\b|^help,? i'?m late|^running behind/i.test(body)) return (await import('./prepChat')).runningLateChat();
   if (/^(i'?m |im )?(overwhelmed|stressed|too much|where do i start|what first|help me prioriti[sz]e)/i.test(body)) return pickTop3();
   await handleText(body);
 }
@@ -435,7 +440,7 @@ async function apply(it: Intent): Promise<ReceiptLine[]> {
       if (!r.ok) return [line(r.error)];
       const when = `${relWord(date)}${time ? ` at ${fmtTime(time, st.settings.timeFormat)}` : ''}${endTime && time ? `–${fmtTime(endTime, st.settings.timeFormat)}` : ''}`;
       const rem = remindMin == null ? '' : remindMin >= 1440 ? ' · reminder the day before' : ` · reminder ${remindMin >= 60 ? `${remindMin / 60} hour${remindMin > 60 ? 's' : ''}` : `${remindMin} min`} before`;
-      if (time && r.id && it.kind !== 'class') setTimeout(() => void import('./prepChat').then((m) => m.offerPlanning(r.id!)), 0);
+      if (time && r.id && it.kind !== 'class') setTimeout(() => offerPlanning(r.id!), 0);
       return [line(`📅 ${it.title}, ${when}${rem}`, r.undo)];
     }
     case 'done': return markDone(it.query, it.text);
@@ -710,7 +715,7 @@ async function briefing(): Promise<boolean> {
   if (remind.length) say(`Also on your radar: ${listJoin(remind)}.`);
   if (missed.length) say(`${missed.map((x) => `“${x.title}”`).join(', ')} ${missed.length > 1 ? 'were' : 'was'} earlier. We’ll sort ${missed.length > 1 ? 'those' : 'that'} out when we plan. No stress.`);
   // Where you need to be, when to leave and start getting ready, free time before then.
-  (await import('./prepChat')).briefingEvents();
+  briefingEvents();
   const prev = S().morning[t];
   if (prev?.priorities?.length) { const pr = prev.priorities.map((k) => all.find((x) => x.key === k)?.title).filter(Boolean); if (pr.length) say(`Last night you picked: ${pr.join(', ')}.`); }
   patchDay({ briefedAt: clock(), phase: 'planning' });
@@ -907,7 +912,7 @@ export async function startNight() {
   mode = 'night'; emit();
   const st = S(); const t = today(); const L = levelFor('night');
   say(`Hey${name() ? ` ${name()}` : ''}, let's close out the day 🌙`);
-  { const tm = (await import('./prepChat')).tomorrowHeadsUp(); if (tm) say(tm); }
+  { const tm = tomorrowHeadsUp(); if (tm) say(tm); }
 
   const open = agendaFor(st, t, t).filter((e) => !e.done && e.src !== 'bill' && e.src !== 'sub');
   if (open.length) {

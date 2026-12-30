@@ -385,3 +385,41 @@ describe('setup: back, save for later, and change one section', () => {
     E.cancel(); await flush();
   });
 });
+
+describe('Neura: events and Kill Time', () => {
+  const lastCard = () => [...E.snapshot().messages].reverse().find((m: any) => m.card?.kind === 'suggest')?.card as any;
+  it('#8 asks before dropping a step you already did this morning; nothing changes until you say so', async () => {
+    const d = t(); const now = store.now();
+    const hh = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
+    store.act((s: any) => {
+      const shower = { id: 'm-sh', title: 'Shower', minutes: 15 };
+      s.routines = s.routines.filter((r: any) => r.category !== 'morning');
+      s.routines.push({ id: 'mr', name: 'Morning', icon: '☀️', color: '#fff', category: 'morning', schedule: { start: d, rec: { kind: 'daily' } }, active: true, steps: [shower] });
+      s.completions[`routine:mr@${d}`] = { at: now };
+      s.routines.push({ id: 'pr', name: 'Out', icon: '✨', color: '#fff', category: 'prep', schedule: { start: d, rec: { kind: 'none' } }, active: true, steps: [{ id: 'p-sh', title: 'Shower', minutes: 15 }, { id: 'p-dr', title: 'Get dressed', minutes: 10 }] });
+      s.events.push({ id: 'evx', title: 'Lunch', kind: 'social', blocksTime: true, schedule: { start: d, time: hh(now + 5 * 3_600_000), rec: { kind: 'none' } }, travelMin: 20, prepRoutineIds: ['pr'] });
+    });
+    const P = await import('../src/assistant/prepChat');
+    P.briefingEvents(); await flush();
+    const card = E.snapshot().messages.map((m: any) => m.card).find((c: any) => c?.text?.includes('already did shower'));
+    expect(card).toBeTruthy();
+    expect((S() as any).events.find((e: any) => e.id === 'evx').prepSteps).toBeUndefined();
+    await E.pickSuggestion(card, 'skip'); await flush();
+    expect((S() as any).events.find((e: any) => e.id === 'evx').prepSteps.pr.map((x: any) => x.title)).toEqual(['Get dressed']);
+    expect((S() as any).routines.find((r: any) => r.id === 'pr').steps.length).toBe(2); // template untouched
+  });
+  it('#11 via Neura: “5 minutes, no internet” suggests a fitting offline thing; “…whenever I’m bored” saves without a deadline', async () => {
+    await E.send('remind me to delete my screenshots whenever I’m bored'); await flush();
+    const tk = (S() as any).tasks.find((x: any) => /screenshots/i.test(x.title));
+    expect(tk?.kt?.on).toBe(true); expect(tk.due).toBeUndefined();
+    store.act((s: any) => { const x = s.tasks.find((y: any) => y.id === tk.id); x.kt = { ...x.kt, minutes: 5, net: 'offline' }; });
+    await E.send('I have 5 minutes and no internet'); await flush();
+    expect(lastCard()?.options.some((o: any) => /screenshots/i.test(o.label))).toBe(true);
+  });
+  it('running late from Neura shows the numbers', async () => {
+    void E.send('I’m running late'); await flush(); await flush();
+    const txt = E.snapshot().messages.slice(-3).map((m: any) => m.text ?? '').join(' ');
+    expect(/before you need to leave|due to leave|arrive|don’t see anything/i.test(txt)).toBe(true);
+    E.cancel(); await flush();
+  });
+});

@@ -36,6 +36,14 @@ export const MENU: Group[] = [
     { id: 'weekly', label: 'Weekly reset', icon: '🔄', run: { say: 'weekly reset' } },
     { id: 'month', label: 'Plan my month', icon: '🗓️', run: { say: 'plan my month' } },
   ] },
+  { id: 'killtime', label: 'Kill Time', icon: '⏳', actions: [
+    { id: 'kt-open', label: 'What do I have time for?', icon: '⏳', run: { open: ['planning', 'killtime'] } },
+    { id: 'kt-pick', label: 'Pick something for me', icon: '🎲', run: { say: 'pick something for me' } },
+    { id: 'kt-5', label: '5 minutes, offline', icon: '📴', run: { say: 'I have 5 minutes offline' } },
+    { id: 'kt-train', label: 'I’m on the train', icon: '🚆', run: { say: 'I’m on the train' } },
+    { id: 'kt-easy', label: 'Something easy (no energy)', icon: '🪫', run: { say: 'I have no energy, something easy' } },
+    { id: 'kt-add', label: 'Save something for later', icon: '➕', run: { prompt: 'What do you want to do when you’re free?', placeholder: 'e.g. organise my playlists', to: (x) => `${x} whenever I'm free` } },
+  ] },
   { id: 'routines', label: 'Routines & check-ins', icon: '⏰', actions: [
     { id: 'morning', label: 'Morning check-in', icon: '☀️', run: { fn: E.startMorning } },
     { id: 'night', label: 'Night check-in', icon: '🌙', run: { fn: E.startNight } },
