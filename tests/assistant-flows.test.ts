@@ -256,4 +256,8 @@ describe('notepad', () => {
     expect(f).toMatchObject({ type: 'bug', text: 'the save button is hidden behind the keyboard', status: 'new' });
     expect(f.context.page).toBeTruthy();
   });
+  it('"bug: … fix: …" saves the problem and the solution', async () => {
+    await E.send('bug: check-in card covers the nav. fix: make it smaller');
+    expect(S().feedback![0]).toMatchObject({ text: 'check-in card covers the nav', hasSolution: 'yes', solution: 'make it smaller' });
+  });
 });

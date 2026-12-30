@@ -30,8 +30,8 @@ export function FeedbackButton() {
 }
 
 /** Save one note (used by the notepad and by the assistant: "note: …"). */
-export function addFeedback(text: string, type: FeedbackItem['type'] = 'observation', priority: FeedbackItem['priority'] = 'medium', photoId?: string) {
-  const item: FeedbackItem = { id: uid('fb'), at: Date.now(), type, text: text.trim(), priority, status: 'new', context: context(getState()), photoId };
+export function addFeedback(text: string, type: FeedbackItem['type'] = 'observation', priority: FeedbackItem['priority'] = 'medium', photoId?: string, fix?: { has: FeedbackItem['hasSolution']; text?: string }) {
+  const item: FeedbackItem = { id: uid('fb'), at: Date.now(), type, text: text.trim(), priority, status: 'new', context: context(getState()), photoId, hasSolution: fix?.has, solution: fix?.has === 'yes' && fix.text?.trim() ? fix.text.trim() : undefined };
   act((s: AppState) => { (s.feedback ??= []).unshift(item); });
   return item;
 }
@@ -42,18 +42,26 @@ function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () => void }
   const [type, setType] = useState<FeedbackItem['type']>('observation'); const [pri, setPri] = useState<FeedbackItem['priority']>('medium'); const [photo, setPhoto] = useState<string>();
   const [text, setTextRaw] = useState(() => { try { return localStorage.getItem(DRAFT) ?? ''; } catch { return ''; } });
   const setText = (v: string) => { setTextRaw(v); try { localStorage.setItem(DRAFT, v); } catch { /* */ } };
+  const [has, setHas] = useState<FeedbackItem['hasSolution']>(); const [fix, setFixRaw] = useState(() => { try { return localStorage.getItem(`${DRAFT}.fix`) ?? ''; } catch { return ''; } });
+  const setFix = (v: string) => { setFixRaw(v); try { localStorage.setItem(`${DRAFT}.fix`, v); } catch { /* */ } };
   const ctx = useMemo(() => (open ? context(getState()) : null), [open]);
   const today = (s.feedback ?? []).filter((f) => new Date(f.at).toDateString() === new Date().toDateString()).length;
   const save = (again: boolean) => {
     if (!text.trim()) return;
-    addFeedback(text, type, pri, photo);
-    setText(''); setPhoto(undefined); setType('observation'); setPri('medium');
+    addFeedback(text, type, pri, photo, { has, text: fix });
+    setText(''); setFix(''); setHas(undefined); setPhoto(undefined); setType('observation'); setPri('medium');
     toast('Noted 📝', 'good');
     if (!again) onClose();
   };
   return (
     <Sheet z="z-[90]" open={open} onClose={onClose} title="Notepad">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} className="w-full" placeholder="What’s wrong, annoying, missing, or should change?" aria-label="Note" autoFocus />
+      <label className="block text-sm font-bold">What’s the problem?
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="w-full mt-1 font-normal" placeholder="What’s wrong, annoying, missing, or should change?" aria-label="Problem" autoFocus /></label>
+      <div className="text-sm font-bold mt-2">Is there a solution?</div>
+      <div className="grid grid-cols-3 gap-2 mt-1">{([['yes', 'Yes'], ['unsure', 'Not sure'], ['no', 'No']] as const).map(([v, l]) => (
+        <button key={v} type="button" aria-pressed={has === v} onClick={() => setHas(has === v ? undefined : v)} className={cx('rounded-xl border-2 min-h-10 text-sm font-bold', has === v ? 'bg-accent text-accentInk border-accent' : 'border-line')}>{l}</button>))}</div>
+      {has === 'yes' && <label className="block text-sm font-bold mt-2">What is it?
+        <textarea value={fix} onChange={(e) => setFix(e.target.value)} rows={3} className="w-full mt-1 font-normal" placeholder="How you’d fix or change it" aria-label="Solution" autoFocus /></label>}
       <div className="flex flex-wrap gap-1.5 mt-2">{TYPES.map(([v, l]) => <button key={v} type="button" aria-pressed={type === v} onClick={() => setType(v)} className={cx('rounded-full border-2 px-2.5 min-h-8 text-xs font-bold', type === v ? 'bg-accent text-accentInk border-accent' : 'border-line')}>{l}</button>)}</div>
       <div className="flex items-center gap-2 mt-2 text-sm">
         <span className="font-bold text-xs">Priority</span>
@@ -72,7 +80,7 @@ function FeedbackSheet({ open, onClose }: { open: boolean; onClose: () => void }
 
 function toMarkdown(items: FeedbackItem[]) {
   return `# Neurotica test notes (${new Date().toLocaleDateString()})\n\n` + items.map((f) =>
-    `## [${f.type}] ${f.text.split('\n')[0].slice(0, 80)}\n- Status: ${f.status} · Priority: ${f.priority}\n- When: ${new Date(f.at).toLocaleString()}\n- Where: ${f.context.page} (${f.context.viewport}, ${f.context.theme}, build ${f.context.version})${f.photoId ? '\n- Has a screenshot (on device)' : ''}\n\n${f.text}\n`).join('\n');
+    `## [${f.type}] ${f.text.split('\n')[0].slice(0, 80)}\n- Status: ${f.status} · Priority: ${f.priority}\n- When: ${new Date(f.at).toLocaleString()}\n- Where: ${f.context.page} (${f.context.viewport}, ${f.context.theme}, build ${f.context.version})${f.photoId ? '\n- Has a screenshot (on device)' : ''}\n\n**Problem:** ${f.text}\n\n**Solution:** ${f.hasSolution === 'yes' ? f.solution ?? '(yes, not written down)' : f.hasSolution === 'no' ? 'None known' : 'Not sure'}\n`).join('\n');
 }
 function download(name: string, text: string, type: string) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -82,7 +90,7 @@ function download(name: string, text: string, type: string) {
 export function FeedbackTracker() {
   const s = useApp(); const items = s.feedback ?? [];
   const [q, setQ] = useState(''); const [fType, setFType] = useState<string>(''); const [fStatus, setFStatus] = useState<string>('open');
-  const shown = items.filter((f) => (!fType || f.type === fType) && (fStatus === 'all' || (fStatus === 'open' ? !['resolved', 'fixed'].includes(f.status) : f.status === fStatus)) && (!q || f.text.toLowerCase().includes(q.toLowerCase())));
+  const shown = items.filter((f) => (!fType || f.type === fType) && (fStatus === 'all' || (fStatus === 'open' ? !['resolved', 'fixed'].includes(f.status) : f.status === fStatus)) && (!q || `${f.text} ${f.solution ?? ''}`.toLowerCase().includes(q.toLowerCase())));
   const set = (id: string, p: Partial<FeedbackItem>) => act((st: AppState) => { const f = st.feedback?.find((x) => x.id === id); if (f) Object.assign(f, p); });
   return (
     <div>
@@ -115,7 +123,8 @@ function Note({ f, onSet, onDelete }: { f: FeedbackItem; onSet: (p: Partial<Feed
   return (
     <Card className="mb-2 !p-3">
       <div className="text-xs font-bold text-muted">{TYPES.find((x) => x[0] === f.type)?.[1]} · {f.priority} · {new Date(f.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
-      <p className="mt-1 whitespace-pre-line">{f.text}</p>
+      <p className="mt-1 whitespace-pre-line"><b>Problem:</b> {f.text}</p>
+      {f.hasSolution && <p className="mt-1 whitespace-pre-line text-sm"><b>Solution:</b> {f.hasSolution === 'yes' ? f.solution ?? 'Yes (not written down)' : f.hasSolution === 'no' ? 'None known' : 'Not sure'}</p>}
       <div className="text-xs text-muted mt-1">{f.context.page} · {f.context.viewport}</div>
       {img && <img src={img} alt="Screenshot" className="mt-2 rounded-xl max-h-48" />}
       <div className="flex items-center gap-2 mt-2">

@@ -49,7 +49,8 @@ export async function routeCommand(body: string): Promise<boolean> {
   if (/^(?:i'?m |im |i feel |feeling )?(?:so |really |kinda )?(?:overwhelmed|stressed|drowning|frozen|paralysed|paralyzed)\b|^(?:too much|where do i (?:even )?start|i can'?t do this|everything is too much)/i.test(b)) { await overwhelmed(); return true; }
   if ((m = b.match(/^(bug|note|test note|idea|feedback|flaw|edit|fix)\s*[:\-–]\s*(.{2,})$/i))) {
     const kind = /bug|flaw|fix/i.test(m[1]) ? 'bug' : /idea|edit/i.test(m[1]) ? 'idea' : 'observation';
-    const f = addFeedback(m[2], kind as never);
+    const [prob, sol] = m[2].split(/\s*(?:[.;,]\s*)?\b(?:fix|solution|maybe fix|could fix)\s*[:\-–]\s*/i);
+    const f = addFeedback(prob, kind as never, 'medium', undefined, sol ? { has: 'yes', text: sol } : undefined);
     io.receipt([io.line(`📝 Saved to your test notes${kind !== 'observation' ? ` (${kind})` : ''}`, () => act((s: AppState) => { s.feedback = s.feedback?.filter((x) => x.id !== f.id); }))]);
     return true;
   }

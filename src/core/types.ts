@@ -509,7 +509,10 @@ export type ReflectTarget = { kind: 'event' | 'task' | 'food' | 'movie' | 'book'
 // ── Personal test mode ──────────────────────────────────────
 export interface FeedbackItem {
   id: ID; at: number; type: 'bug' | 'feature' | 'design' | 'navigation' | 'inconvenience' | 'missing' | 'idea' | 'observation';
+  /** The problem. */
   text: string; priority: 'low' | 'medium' | 'high';
+  /** Is there a fix in mind, and what is it? */
+  hasSolution?: 'yes' | 'no' | 'unsure'; solution?: string;
   status: 'new' | 'considering' | 'planned' | 'in-progress' | 'fixed' | 'retest' | 'resolved';
   context: { page: string; module?: string; version: string; viewport: string; theme: string }; photoId?: ID;
 }
