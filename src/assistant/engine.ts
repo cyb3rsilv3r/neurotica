@@ -19,7 +19,11 @@ import { uid } from '../core/ids';
 import { money } from '../core/derive';
 import type { AppState, DateKey, HHMM, MorningPlan, PetCareKind, Task } from '../core/types';
 import { personalNow, TRACKER_MODULE, setModulePref } from '../personal';
-import { parseMessage, parseClause, bestMatches, breakdown, takeTime, takeDate, spendCategory, type Intent } from './parse';
+import { parseMessage, parseClause, bestMatches, breakdown, takeTime, takeDate, takeRange, type Intent } from './parse';
+import * as C from '../core/commands';
+import { pick } from './voice';
+import { routeCommand, greetExtras } from './flows';
+import { mute as muteType } from './levels';
 
 // ── conversation model ──────────────────────────────────────
 export interface Option { label: string; value: string; hint?: string; color?: string }
@@ -33,6 +37,7 @@ export interface ReceiptLine { id: string; text: string; undo?: () => void; undo
 export type Card =
   | { kind: 'help'; topics: Topic[] }
   | { kind: 'manual' }
+  | { kind: 'suggest'; text: string; options: Option[]; onPick: (value: string) => void | Promise<void>; picked?: string; mutable?: string }
   | { kind: 'receipt'; lines: ReceiptLine[] }
   | { kind: 'review'; rows: ReviewRow[]; state: 'open' | 'saved' | 'cancelled' }
   | { kind: 'agenda'; title: string; entries: { key: string; title: string; time?: string; icon: string; overdue?: boolean; done: boolean }[] }
@@ -51,7 +56,7 @@ let pending: Pending | null = null;
 const queue: string[] = [];
 function drain() { if (pending || busy || mode !== 'idle') return; const next = queue.shift(); if (next) void handleText(next); }
 let busy = false;
-type Mode = 'idle' | 'morning' | 'night' | 'dump';
+type Mode = 'idle' | 'morning' | 'night' | 'dump' | 'setup' | 'plan' | 'wizard';
 let mode = 'idle' as Mode;
 const listeners = new Set<() => void>();
 let snap = { messages, pending: null as Ask | null, busy, mode: mode as typeof mode };
@@ -64,6 +69,22 @@ const show = (card: Card) => say('', card);
 const ask = (text: string, a: Ask): Promise<Answer> => new Promise((resolve) => { say(text); pending = { ask: a, resolve }; emit(); });
 
 const S = () => getState();
+/** Pieces the conversation flows (flows.ts) build on. */
+export const io = {
+  ask: (text: string, a: Ask) => ask(text, a), say: (text: string, card?: Card) => say(text, card), show: (card: Card) => show(card),
+  line: (text: string, undo?: () => void) => line(text, undo), receipt: (lines: ReceiptLine[]) => { if (lines.length) show({ kind: 'receipt', lines }); },
+  apply: (it: Intent) => apply(it), setMode: (m: Mode) => { mode = m; emit(); }, idle: () => { mode = 'idle'; emit(); drain(); },
+  mode: () => mode,
+};
+/** Someone tapped an option on a suggestion card. */
+export async function pickSuggestion(card: Extract<Card, { kind: 'suggest' }>, value: string) {
+  if (card.picked) return; card.picked = value; emit();
+  const label = card.options.find((o) => o.value === value)?.label ?? value;
+  messages.push({ id: uid('m'), from: 'me', text: label, at: Date.now() }); emit();
+  if (value === '__mute' && card.mutable) { muteType(card.mutable); say('Got it, I won’t suggest that again. (You can undo this in Assistant settings.)'); return; }
+  if (value === '__later') { say('No problem.'); return; }
+  await card.onPick(value);
+}
 const today = () => dateKey(clock());
 const name = () => S().settings.name?.trim();
 
@@ -94,6 +115,7 @@ export function greet() {
     const overdue = agendaFor(st, t, t).filter((e) => e.overdue && !e.done);
     if (overdue.length) say(`Heads up: ${overdue.length} thing${overdue.length > 1 ? 's are' : ' is'} overdue. Tap “What’s left?” to sort ${overdue.length > 1 ? 'them' : 'it'}.`);
   }
+  greetExtras();
 }
 
 export function checkInDue(): 'morning' | 'night' | null {
@@ -118,6 +140,7 @@ export async function send(text: string) {
     say('Noted, I’ll file that next. First, the question above 👆');
     return;
   }
+  if (await routeCommand(body)) return;
   if (/^(morning|morning check.?in|good morning)$/i.test(body)) return startMorning();
   if (/^(night|night check.?in|nightly|good ?night|evening check.?in)$/i.test(body)) return startNight();
   if (/^(brain ?dump|dump)$/i.test(body)) return startDump();
@@ -138,7 +161,8 @@ export async function send(text: string) {
 export function answer(value: Answer, label?: string) {
   if (!pending) return;
   const p = pending; pending = null;
-  const shown = label ?? (Array.isArray(value) ? `${value.length} selected` : value ?? 'Skip');
+  const opts = 'options' in p.ask ? p.ask.options : [];
+  const shown = label ?? (Array.isArray(value) ? (value.length ? value.map((v) => opts.find((o) => o.value === v)?.label ?? v).join(', ') : 'None') : value ?? 'Skip');
   messages.push({ id: uid('m'), from: 'me', text: shown, at: Date.now() }); emit();
   p.resolve(value);
 }
@@ -303,39 +327,39 @@ async function apply(it: Intent): Promise<ReceiptLine[]> {
       return [line(`${task.kind === 'homework' ? '📚' : '✅'} Added “${it.title}”${when}${task.alarm?.enabled ? ' with a reminder' : ''}`, () => act(A.remove, 'tasks', id))];
     }
     case 'event': {
-      let time = it.time;
+      // Fill in what's missing, one question at a time (date → time → reminder).
+      let date = it.date, time = it.time, endTime = it.endTime;
+      if (!date) {
+        const a = await ask(pick(['When is it?', 'What day is that?', 'When’s that happening?']), { kind: 'text', placeholder: 'e.g. next Tuesday', skipLabel: 'Not sure yet' });
+        if (typeof a !== 'string') { return addInbox(it.title); }
+        const d = takeDate(a, t); date = d.date ?? t;
+        const rr = takeRange(d.rest); if (rr.time) { time = rr.time; endTime = rr.endTime; } else time = takeTime(d.rest).time ?? time;
+      }
       if (!time) {
         const a = await ask(`What time is “${it.title}”?`, { kind: 'text', placeholder: 'e.g. 3pm', skipLabel: 'All day / not sure' });
-        if (typeof a === 'string') time = takeTime(/\d/.test(a) && !/at /i.test(a) ? `at ${a}` : a).time;
+        if (typeof a === 'string') { const r = takeRange(a); if (r.time) { time = r.time; endTime = r.endTime; } else time = takeTime(/\d/.test(a) && !/at /i.test(a) ? `at ${a}` : a).time; }
+      } else if (it.ambiguous && endTime) {
+        const pm = `${fmtTime(time, st.settings.timeFormat)}–${fmtTime(endTime, st.settings.timeFormat)}`;
+        const am = `${fmtTime(fromMin(toMin(time) % 720), st.settings.timeFormat)}–${fmtTime(fromMin(toMin(endTime) % 720), st.settings.timeFormat)}`;
+        if (pm !== am) {
+          const a = await ask(`Just checking: ${pm}?`, { kind: 'choice', options: [{ label: pm, value: 'pm' }, { label: am, value: 'am' }] });
+          if (a === 'am') { time = fromMin(toMin(time) % 720); endTime = fromMin(toMin(endTime) % 720); }
+        }
       }
-      const id = uid('ev');
-      const endTime = time ? fromMin(Math.min(toMin(time) + 60, 23 * 60 + 59)) : undefined;
-      act(A.upsert, 'events', { id, title: it.title, kind: it.kind, schedule: { start: it.date ?? t, time, endTime, rec: { kind: 'none' } }, blocksTime: !!time, ...(time ? { alarm: { enabled: true, retryMin: st.settings.defaultRetryMin, time: fromMin(Math.max(0, toMin(time) - 30)) } } : {}) });
-      return [line(`📅 ${it.title}, ${relWord(it.date ?? t)}${time ? ` at ${fmtTime(time, st.settings.timeFormat)}` : ''}${time ? ' (reminder 30 min before)' : ''}`, () => act(A.remove, 'events', id))];
+      let remindMin: number | null = null;
+      if (time) {
+        const a = await ask(pick(['Want a reminder beforehand?', 'Should I remind you before it?', 'Reminder before it?']), { kind: 'choice', options: [{ label: '30 min before', value: '30' }, { label: 'An hour before', value: '60' }, { label: '2 hours before', value: '120' }, { label: 'The day before', value: '1440' }, { label: 'No reminder', value: 'none' }] });
+        remindMin = a == null || a === 'none' ? null : Math.min(Number(a), toMin(time));
+      }
+      const r = C.createEvent({ title: it.title, date, time, endTime, kind: it.kind, remindMin });
+      if (!r.ok) return [line(r.error)];
+      const when = `${relWord(date)}${time ? ` at ${fmtTime(time, st.settings.timeFormat)}` : ''}${endTime && time ? `–${fmtTime(endTime, st.settings.timeFormat)}` : ''}`;
+      const rem = remindMin == null ? '' : remindMin >= 1440 ? ' · reminder the day before' : ` · reminder ${remindMin >= 60 ? `${remindMin / 60} hour${remindMin > 60 ? 's' : ''}` : `${remindMin} min`} before`;
+      return [line(`📅 ${it.title}, ${when}${rem}`, r.undo)];
     }
     case 'done': return markDone(it.query, it.text);
     case 'meds': return takeMeds(it.query);
-    case 'shop': {
-      const list0 = st.shopping[0] as AppState["shopping"][number] | undefined; const created = !list0; let list = list0;
-      const listId = list0?.id ?? uid('sh');
-      const existing = new Set((list0?.items ?? []).filter((x) => !x.checked).map((x) => x.name.toLowerCase()));
-      const fresh = it.items.filter((n) => !existing.has(n.toLowerCase()));
-      const skipped = it.items.length - fresh.length;
-      if (!fresh.length) return [line(`🛒 Already on your list: ${it.items.join(', ')}`)];
-      const newItems = fresh.map((n) => ({ id: uid('it'), name: n, qty: 1, price: 0, checked: false, category: spendCategory(n) === 'Other' ? 'Groceries' : spendCategory(n) }));
-      act((s: AppState) => {
-        let l = s.shopping.find((x) => x.id === listId);
-        if (!l) { l = { id: listId, name: 'Shopping', items: [] }; s.shopping.push(l); }
-        l.items.push(...newItems);
-      });
-      const ids = new Set(newItems.map((x) => x.id));
-      list = S().shopping.find((x) => x.id === listId);
-      return [line(`🛒 Added ${fresh.join(', ')} to ${list?.name ?? 'Shopping'}${skipped ? ` (${skipped} already there)` : ''}`, () => act((s: AppState) => {
-        const l = s.shopping.find((x) => x.id === listId); if (!l) return;
-        l.items = l.items.filter((x) => !ids.has(x.id));
-        if (created && !l.items.length) s.shopping = s.shopping.filter((x) => x.id !== listId);
-      }))];
-    }
+    case 'shop': { const r = C.addShoppingItem(it.items); return [line(r.ok ? r.summary : r.error, r.ok ? r.undo : undefined)]; }
     case 'food': {
       const id = uid('fd');
       act(A.upsert, 'food', { id, date: t, time: hhmm(clock()), meal: it.meal, text: it.what });

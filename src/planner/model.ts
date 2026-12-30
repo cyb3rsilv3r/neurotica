@@ -241,7 +241,7 @@ export function leftovers(s: AppState, day: DateKey): Task[] {
 /** Move leftovers to tomorrow (same time if they had one). Deadlines are left alone. */
 export function rollToTomorrow(s: AppState, ids: string[], day: DateKey) {
   const tmr = addDays(day, 1);
-  for (const t of s.tasks) if (ids.includes(t.id)) t.plan = { date: tmr, start: t.plan?.start, dur: t.plan?.dur ?? t.estMin ?? 30 };
+  for (const t of s.tasks) if (ids.includes(t.id)) { t.plan = { date: tmr, start: t.plan?.start, dur: t.plan?.dur ?? t.estMin ?? 30 }; t.postponed = (t.postponed ?? 0) + 1; }
 }
 /** Unschedule leftovers back into the Inbox. */
 export function backToInbox(s: AppState, ids: string[]) {

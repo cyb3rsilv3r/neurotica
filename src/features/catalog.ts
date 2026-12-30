@@ -81,6 +81,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'storage', cat: 'wardrobe', title: 'Storage spots', icon: '🗄️', blurb: 'Drawers, shelves, boxes' },
   // Plant
   { id: 'pets', cat: 'pets', title: 'Pet care', icon: '🐾', blurb: 'Feeding, walks, vet visits, supplies', summary: (s, n) => { const t = today(n); const jobs = agendaFor(s, t, t).filter((e) => e.src === 'petcare' && !e.done).length; return !(s.pets ?? []).length ? 'Add your pet' : jobs ? `${jobs} job${jobs > 1 ? 's' : ''} left today` : 'All cared for today'; } },
+  { id: 'guided', cat: 'routines', title: 'Do it with me', icon: '🫶', blurb: 'Step-by-step help actually doing a task', required: true },
   { id: 'garden', cat: 'plant', title: 'Fruits of your labour', icon: '🍓', blurb: 'Habits grow into fruit plants in your window' },
   { id: 'plants', cat: 'plant', title: 'Plants', icon: '🪴', blurb: 'Profiles, watering, care log', summary: (s, n) => { const k = s.plants.filter((p) => plantDueDate(p) <= today(n)).length; return k ? `${k} need water` : 'Everyone’s happy'; } },
   { id: 'books', cat: 'bookshelf', title: 'Books', icon: '📚', blurb: 'Lists, progress, ratings', summary: (s) => `${s.books.filter((b) => b.status === 'reading').length} reading` },
@@ -89,6 +90,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'personalize', cat: 'phone', title: 'How neurotic are we? ♡', icon: '🎚️', blurb: 'Detail level, modules, simplicity mode', required: true },
   { id: 'account', cat: 'phone', title: 'Account, sync & build status', icon: '☁️', blurb: 'Sign in, sync, what’s built', required: true },
   { id: 'areasettings', cat: 'phone', title: 'Settings for each area', icon: '🧩', blurb: 'Water goal, money, check-in times…', required: true },
+  { id: 'assistant', cat: 'phone', title: 'Your assistant', icon: '💬', blurb: 'How involved it is, how it talks, quiet hours', required: true },
   { id: 'calendars', cat: 'phone', title: 'Calendar links', icon: '🔗', blurb: 'Google & iPhone calendars, both ways', required: true },
   { id: 'inbox', cat: 'phone', title: 'Notification inbox', icon: '📥', blurb: 'Everything I’ve nudged you about', required: true, summary: (s) => { const u = s.inbox.filter((i) => !i.read).length; return u ? `${u} unread` : 'All read'; } },
   { id: 'reminders', cat: 'phone', title: 'Reminder preferences', icon: '🔔', blurb: 'Notifications, quiet hours', required: true },

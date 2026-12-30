@@ -62,6 +62,8 @@ export interface Task {
   color?: string;
   /** When you plan to DO it (separate from the `due` deadline). date only = on the Agenda; with start = a Timeline block. */
   plan?: { date: DateKey; start?: HHMM; dur?: number };
+  /** How many times it has been pushed to another day (for “you keep moving this” nudges). */
+  postponed?: number;
   /** Demo item from first launch; never uploaded. */
   sample?: boolean;
 }
@@ -327,6 +329,8 @@ export type Route =
 export interface Settings {
   name: string;
   theme: 'academia' | 'noir' | 'cozy' | 'night';
+  /** How the assistant talks. */
+  assistTone?: 'calm' | 'cheerful' | 'hype';
   /** True while the example data is still loaded, so the room can offer a fresh start. */
   demoData?: boolean;
   /** Getting-settled progress: skipped steps, and the day a step was last done. */
@@ -390,6 +394,10 @@ export interface AppState {
   savingsGoals: SavingsGoal[];
   /** Weekly reset, keyed by the week's first day. */
   weeks: Record<string, { priorities: string[]; doneAt?: number }>;
+  /** Guided "do it with me" sessions: the one in progress, and templates you made. */
+  guided?: { active?: GuidedSession; custom: GuidedTemplate[] };
+  /** Assistant memory: onboarding progress, dismissed suggestions, cooldowns, assistance levels. */
+  assist?: AssistState;
   /** Fruits of your labour: which fruit each habit grows, and how many have been picked. */
   garden?: { fruit: Record<string, string>; picked: Record<string, number> };
   closet: ClothingItem[];
@@ -434,3 +442,30 @@ export type Effect =
   | { type: 'speak'; text: string }
   | { type: 'vibrate'; pattern: number[] }
   | { type: 'blockingChanged' };
+
+// ── Guided task execution ("do it with me") ─────────────────
+export interface GuidedStep { title: string; tip?: string; minutes?: number; smaller?: string[] }
+export interface GuidedTemplate { id: ID; name: string; icon: string; area: string; steps: GuidedStep[]; custom?: boolean }
+export interface GuidedSession {
+  id: ID; name: string; icon: string; templateId?: ID; taskId?: ID;
+  steps: (GuidedStep & { status: 'todo' | 'done' | 'skipped' })[];
+  index: number; startedAt: number; minimized?: boolean;
+  timerEndsAt?: number; timerLabel?: string; stuckCount?: number;
+}
+
+// ── Assistant memory & assistance levels ────────────────────
+/** 1 Independent · 2 Gentle · 3 Involved · 4 Hands-on · 5 Micromanage me */
+export type AssistLevel = 1 | 2 | 3 | 4 | 5;
+export interface AssistState {
+  level: AssistLevel;
+  byArea: Record<string, AssistLevel>;
+  /** Until this time, only answer when asked (a pause, not a setting change). */
+  pausedUntil?: number;
+  quiet?: { from: HHMM; to: HHMM };
+  /** Conversational setup: answers so far, so it can be resumed. */
+  onboarding?: { step: number; done?: boolean; answers: Record<string, string | string[]> };
+  /** Suggestion types the user said “don't suggest this” to. */
+  muted: string[];
+  /** Last time each suggestion was shown, for cooldowns. */
+  shown: Record<string, number>;
+}

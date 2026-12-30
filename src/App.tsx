@@ -11,6 +11,7 @@ import { refreshCalendars } from './features/calendars';
 import { publishFree, syncRequests } from './features/social';
 import { local } from './foundation';
 import { TourHost, startTour, tourSeen } from './ui/Tour';
+import { GuidedHost } from './features/guided';
 import type { CategoryId } from './core/types';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
 import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
@@ -23,7 +24,7 @@ import { StrucDoist } from './planner/StrucDoist';
 
 setPhotoErrorHandler((t) => toast(t, 'bad'));
 
-const SETTINGS_IDS = new Set(['personalize', 'account', 'calendars', 'areasettings', 'reminders', 'alarmsettings', 'appearance', 'trackers', 'general']);
+const SETTINGS_IDS = new Set(['assistant', 'personalize', 'account', 'calendars', 'areasettings', 'reminders', 'alarmsettings', 'appearance', 'trackers', 'general']);
 const parent = (r: Route): Route | null => {
   if (r.view === 'tracker' && SETTINGS_IDS.has(r.tracker)) return { view: 'tracker', cat: 'phone', tracker: 'settings' };
   if (r.view === 'tracker' && (r.tracker === 'run' || r.cat === 'planning')) return { view: 'category', cat: r.cat };
@@ -93,6 +94,7 @@ export default function App() {
       <ConfirmHost />
       <Toasts />
       <TourHost />
+      <GuidedHost />
     </div>
   );
 }

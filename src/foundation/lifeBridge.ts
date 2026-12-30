@@ -21,7 +21,7 @@ export const LISTS = ['courses', 'events', 'pets', 'petCare', 'petVisits', 'dayC
 /** Areas stored as records keyed by date (or week). */
 export const MAPS = ['journal', 'morning', 'night', 'water', 'weeks', 'colorOfDay'] as const;
 /** Single objects stored under collection 'single'. */
-const SINGLES = ['finance', 'closetBase', 'garden'] as const;
+const SINGLES = ['finance', 'closetBase', 'garden', 'guided', 'assist'] as const;
 /** Completions the planner bridge already syncs (uuid tasks, routines, habits). */
 const PLANNER_KEY = /^(task|routine|habit):[0-9a-f-]{36}@/i;
 

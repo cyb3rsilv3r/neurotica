@@ -1,0 +1,390 @@
+// ─────────────────────────────────────────────────────────────
+// Conversation flows on top of the engine: commands ("I just woke up",
+// "I have 45 minutes", "help me plan tomorrow", "help me do laundry",
+// "set up my budget"), conversational setup, assistance-level commands,
+// proactive suggestions and section-aware help. All rule-based; every
+// change goes through the central commands or store actions.
+// ─────────────────────────────────────────────────────────────
+import type { AppState, AssistLevel, DateKey, HHMM, Task } from '../core/types';
+import { act, getState, now as clock } from '../store/store';
+import * as A from '../core/actions';
+import * as C from '../core/commands';
+import { addDays, dateKey, fmtTime, fromMin, hhmm, toMin } from '../core/time';
+import { agendaFor } from '../core/agenda';
+import { uid } from '../core/ids';
+import { io, startMorning, startNight, whatsLeft, pickTop3, send, type Option } from './engine';
+import { takeDate, takeRange, takeTime, takeMoney, breakdown } from './parse';
+import { say as voice, pick } from './voice';
+import { LEVELS, AREAS, levelOf, setLevel, pauseFor, isQuiet, markShown, assistOf } from './levels';
+import { suggestions, maxShown, type Suggestion } from './proactive';
+import { findTemplate, startGuidedSession } from '../features/guided/session';
+import { freeWindows } from '../features/freeTime';
+import { setModulePref, setSimplicity, TRACKER_MODULE } from '../personal';
+
+const S = () => getState();
+const today = () => dateKey(clock());
+const fmt = (t: HHMM) => fmtTime(t, S().settings.timeFormat);
+const choice = (options: Option[]) => ({ kind: 'choice' as const, options });
+const opt = (label: string, value = label) => ({ label, value });
+const isDone = (s: AppState, t: Task) => Object.keys(s.completions).some((k) => k.startsWith(`task:${t.id}@`));
+const openTasks = (s: AppState) => s.tasks.filter((t) => !t.sample && !isDone(s, t) && (!t.repeat || t.repeat.kind === 'none'));
+const go = (cat: string, tracker: string) => act(A.go, { view: 'tracker', cat: cat as never, tracker });
+const enableTracker = (id: string) => { const mod = TRACKER_MODULE[id]; if (mod) setModulePref(mod, { enabled: true }); act(A.toggleTracker, id, true); };
+
+// ── routing ─────────────────────────────────────────────────
+export async function routeCommand(body: string): Promise<boolean> {
+  const b = body.trim().replace(/[.!]+$/, '');
+  let m: RegExpMatchArray | null;
+  if (/^(?:i (?:just )?woke up|just woke up|i'?m (?:up|awake)|woke up|good morning)\b/i.test(b)) { await startMorning(); return true; }
+  if (/^(?:i'?m going to bed|going to bed|good ?night|bed ?time|night night)\b/i.test(b)) { await startNight(); return true; }
+  if (/^(?:what'?s (?:left|next|on)(?: for me)?(?: to do)?(?: today)?|what do i (?:have|need to do|still have)(?: left)?(?: to do)?(?: today)?|what else)\??$/i.test(b)) { whatsLeft(); return true; }
+  if ((m = b.match(/\b(?:i (?:have|'ve got|got)|i've|got|have)\s+(?:like\s+|about\s+)?(\d+|an?|half an?|one|two|three)\s*(?:-\s*)?(min(?:ute)?s?|hours?|hrs?|h)\b(?:\s+(?:free|spare|to kill|before))?/i)) && /free|spare|kill|got|have/i.test(b)) { await freeTime(toMinutes(m[1], m[2])); return true; }
+  if ((m = b.match(/^(?:can you )?(?:help me )?plan (my day|today|tomorrow|the day|my week|the week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i))) { await planDay(m[1]); return true; }
+  if (/^(?:i'?m |im |i feel |feeling )?(?:so |really |kinda )?(?:overwhelmed|stressed|drowning|frozen|paralysed|paralyzed)\b|^(?:too much|where do i (?:even )?start|i can'?t do this|everything is too much)/i.test(b)) { await overwhelmed(); return true; }
+  if (/^(?:set me up|set up neurotica|start (?:the )?setup|onboarding|get me started|help me set up (?:my life|everything|the app|neurotica))$/i.test(b)) { await startSetup(); return true; }
+  if ((m = b.match(/^(?:(?:can you )?help me |i want to |i need to |let'?s |i'?d like to )?(?:set ?up|start(?: doing| tracking)?|get started (?:with|on)|organi[sz]e|track|make|build)\s+(?:a |an |my |some )?(budget|money|finances?|spending|bills?|skin ?care(?: routine)?|plants?|plant care|meds|medications?|pills|pets?|habits?|morning routine|night routine|evening routine|bedtime routine|routines?|water|hydration|laundry|closet|wardrobe)\b/i))) { await wizard(m[1]); return true; }
+  if ((m = b.match(/^(?:can you )?(?:help me|walk me through|guide me through|do it with me|body ?double(?: me)?(?: for| with| while i)?|let'?s do|keep me company while i|stay with me while i)\s*:?\s*(?:do |with |through |get |)?(?:the |my )?(.{3,})$/i)) && !/^(?:plan|set ?up|prioriti|decide|remember|think|understand|figure out)/i.test(m[1])) { await guided(m[1]); return true; }
+  if (/\bmicromanage me\b/i.test(b)) { setLevel(5); io.say(`Level 5: Micromanage me. ${LEVELS[4].desc} Say “back off” any time.`); return true; }
+  if ((m = b.match(/^(?:leave me alone|stop (?:bugging|nagging|reminding) me|be quiet|shh+|quiet|pause(?: the assistant)?|do not disturb|dnd)(?: for (\d+|an?|half an?) ?(min(?:ute)?s?|hours?|h))?(?: please)?$/i))) { const mins = m[1] ? toMinutes(m[1], m[2]) : 120; pauseFor(mins); io.say(`Okay, I’ll stay quiet for ${mins >= 60 ? `${Math.round(mins / 60 * 10) / 10} hour${mins > 60 ? 's' : ''}` : `${mins} minutes`}. I’ll still answer if you talk to me. Say “I’m back” to undo.`); return true; }
+  if (/^(?:i'?m back|unpause|resume|you can talk again)$/i.test(b)) { pauseFor(null); io.say(pick(['Welcome back! 👋', 'Hi again! I’m here.'])); return true; }
+  if (/\b(?:be )?(?:more (?:involved|hands.?on|pushy|strict)|check (?:on|in with) me more|push me more)\b/i.test(b)) { const l = Math.min(5, levelOf() + 1) as AssistLevel; setLevel(l); io.say(`Turned it up to level ${l}: ${LEVELS[l - 1].name}. ${LEVELS[l - 1].desc}`); return true; }
+  if (/\b(?:less (?:involved|pushy|strict)|back off|check (?:on|in with) me less|too (?:much|pushy|naggy))\b/i.test(b)) { const l = Math.max(1, levelOf() - 1) as AssistLevel; setLevel(l); io.say(`Turned it down to level ${l}: ${LEVELS[l - 1].name}. ${LEVELS[l - 1].desc}`); return true; }
+  if (/^(?:how involved|assistance level|assistant settings|change (?:your|the assistant'?s?) level)/i.test(b)) { go('phone', 'assistant'); io.say('Opened Assistant settings. You can set one level for everything, or different levels per area.'); return true; }
+  return false;
+}
+
+function toMinutes(n: string, unit: string) {
+  const num = /^half/i.test(n) ? 0.5 : /^(an?|one)$/i.test(n) ? 1 : /^two$/i.test(n) ? 2 : /^three$/i.test(n) ? 3 : Number(n);
+  return Math.round(/^h/i.test(unit) ? num * 60 : num);
+}
+
+// ── "I have 45 minutes free" ────────────────────────────────
+async function freeTime(min: number) {
+  const s = S(); const t = today();
+  const cands = openTasks(s).filter((x) => (x.estMin ?? 30) <= min)
+    .map((x) => ({ x, score: (x.due && x.due < t ? 100 : 0) + (x.due === t ? 60 : 0) + (x.plan?.date === t ? 40 : 0) + (x.priority === 'high' ? 30 : x.priority === 'medium' ? 10 : 0) + ((x.postponed ?? 0) * 5) }))
+    .sort((a, b) => b.score - a.score).slice(0, 4).map((r) => r.x);
+  if (!cands.length) {
+    io.say(`Nothing on your list fits in ${min} minutes. Some ideas: a ${min >= 20 ? 'quick tidy' : '5-minute reset'}, a glass of water, or get ahead on tomorrow.`);
+    const a = await io.ask('Want to do something with me?', choice([opt('Tidy my room', 'tidy room'), opt('Do the dishes', 'dishes'), opt('No thanks', 'no')]));
+    if (a && a !== 'no') await guided(String(a));
+    return;
+  }
+  io.say(`${min} minutes! Here’s what fits:\n${cands.map((x, i) => `${i + 1}. ${x.title}${x.estMin ? ` (~${x.estMin}m)` : ''}`).join('\n')}`);
+  const a = await io.ask('Want to start one?', choice([...cands.slice(0, 3).map((x) => opt(x.title, x.id)), opt('Not now', 'no')]));
+  const task = cands.find((x) => x.id === a); if (!task) return;
+  const how = await io.ask(`Starting “${task.title}”. How?`, choice([opt('Do it with me (step by step)', 'guide'), opt(`Just set a ${Math.min(min, task.estMin ?? 25)}-minute timer`, 'timer'), opt('I’ve got it', 'go')]));
+  if (how === 'guide') startTaskSession(task);
+  else if (how === 'timer') { act(A.startFocus, task.title, Math.min(min, task.estMin ?? 25)); io.say('Timer’s running. Go go go! 🏃'); }
+  else io.say(pick(['You’ve got this!', 'Go get it! ✨', 'Off you go! Tell me when it’s done.']));
+}
+
+export function startTaskSession(task: Task) {
+  const tpl = findTemplate(task.title);
+  const steps = task.subtasks?.filter((x) => !x.done).length ? task.subtasks.filter((x) => !x.done).map((x) => ({ title: x.title })) : undefined;
+  startGuidedSession(tpl && !steps ? { template: tpl, taskId: task.id } : { name: task.title, steps: steps ?? breakdown(task.title).map((x) => ({ title: x })), taskId: task.id });
+}
+
+// ── "help me do laundry" ────────────────────────────────────
+async function guided(what: string) {
+  const q = what.replace(/[?.!]+$/, '').trim();
+  const task = openTasks(S()).find((t) => t.title.toLowerCase().includes(q.toLowerCase()) || q.toLowerCase().includes(t.title.toLowerCase()));
+  const tpl = findTemplate(q);
+  if (tpl) { startGuidedSession({ template: tpl, taskId: task?.id }); io.say(`Let’s do “${tpl.name}” together. ${tpl.steps.length} steps, one at a time. Tap “I’m stuck” whenever.`); return; }
+  if (task) { startTaskSession(task); io.say(`Okay! Walking you through “${task.title}”.`); return; }
+  const a = await io.ask(`I don’t have steps for “${q}” yet. Shall I use simple steps, or do you want to write your own?`, choice([opt('Simple steps', 'simple'), opt('I’ll write them', 'own'), opt('Never mind', 'no')]));
+  if (a === 'simple') startGuidedSession({ name: q[0].toUpperCase() + q.slice(1), steps: breakdown(q).map((x) => ({ title: x })) });
+  else if (a === 'own') { const t = await io.ask('Type the steps, separated by commas or new lines.', { kind: 'text', placeholder: 'e.g. find the form, fill it in, post it' }); if (typeof t === 'string' && t.trim()) startGuidedSession({ name: q[0].toUpperCase() + q.slice(1), steps: t.split(/\n|,|;/).map((x) => x.trim()).filter(Boolean).map((x) => ({ title: x[0].toUpperCase() + x.slice(1) })) }); }
+}
+
+// ── "help me plan tomorrow" ─────────────────────────────────
+async function planDay(word: string) {
+  const t = today();
+  const date: DateKey = /tomorrow/i.test(word) ? addDays(t, 1) : /today|my day|the day/i.test(word) ? t : takeDate(word, t).date ?? t;
+  if (/week/i.test(word)) { go('planning', 'weekly'); io.say('Opened your weekly reset. Five minutes and your week has a shape.'); return; }
+  io.setMode('plan');
+  const s = S(); const label = date === t ? 'today' : date === addDays(t, 1) ? 'tomorrow' : date;
+  const fixed = agendaFor(s, date, t).filter((e) => e.time && (e.src === 'event' || e.src === 'routine' || e.src === 'bill'));
+  io.say(fixed.length ? `Here’s what’s fixed ${label}:\n${fixed.map((e) => `• ${fmt(e.time!)} ${e.title}`).join('\n')}` : `Nothing fixed ${label} yet. Blank page!`);
+  await io.ask(`Anything else happening ${label}? Appointments, plans, things you must do.`, { kind: 'text', placeholder: 'e.g. gym at 6, call the bank', skipLabel: 'Nope' }).then(async (a) => { if (typeof a === 'string' && a.trim()) await send(a); });
+  const pool = openTasks(S()).filter((x) => !x.plan || x.plan.date !== date).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999')).slice(0, 10);
+  let chosen: Task[] = [];
+  if (pool.length) {
+    const a = await io.ask(`Which of these should happen ${label}? (Pick a few, not everything.)`, { kind: 'multi', options: pool.map((x) => ({ label: x.title, value: x.id, hint: x.due ? `due ${x.due === t ? 'today' : x.due}` : undefined })), doneLabel: 'These' });
+    chosen = pool.filter((x) => Array.isArray(a) && a.includes(x.id));
+  }
+  const lines = chosen.map((x) => C.scheduleTask(x.id, date)).filter((r): r is C.Result => r.ok).map((r) => io.line(r.summary, r.undo));
+  if (chosen.length) {
+    const a = await io.ask('Want me to give them times too, around what’s fixed?', choice([opt('Yes, slot them in', 'yes'), opt('No, just the day', 'no')]));
+    if (a === 'yes') {
+      const nowMin = date === t ? toMin(hhmm(clock())) : -1;
+      const wins = freeWindows(S(), date, toMin(S().settings.morningTime), toMin(S().settings.nightTime), 15, nowMin);
+      const placed: string[] = [];
+      for (const x of chosen) {
+        const dur = x.estMin ?? 30; const w = wins.find(([a2, b2]) => b2 - a2 >= dur); if (!w) break;
+        C.scheduleTask(x.id, date, fromMin(w[0]), dur); placed.push(`${fmt(fromMin(w[0]))} ${x.title}`); w[0] += dur + 10;
+      }
+      if (placed.length) io.say(`Slotted in:\n${placed.join('\n')}${placed.length < chosen.length ? `\n${chosen.length - placed.length} didn’t fit. Maybe that’s a sign? 😅` : ''}`);
+    }
+  }
+  io.receipt(lines);
+  io.say(chosen.length ? `${label[0].toUpperCase() + label.slice(1)} is planned ✨` : 'Okay! Nothing extra planned.');
+  io.idle();
+}
+
+// ── "I'm overwhelmed" ───────────────────────────────────────
+async function overwhelmed() {
+  io.say(voice('overwhelmed'));
+  const a = await io.ask('What would help most right now?', choice([opt('Just tell me ONE thing', 'one'), opt('Move non-urgent stuff to tomorrow', 'move'), opt('Simple mode for today', 'simple'), opt('Do something with me', 'guide')]));
+  const s = S(); const t = today();
+  if (a === 'one') return pickTop3();
+  if (a === 'move') {
+    const urgent = (x: Task) => x.due === t || (x.due && x.due < t) || x.priority === 'high';
+    const movable = openTasks(s).filter((x) => x.plan?.date === t && !urgent(x));
+    if (!movable.length) { io.say('Everything left today is actually due today. Let’s just pick one.'); return pickTop3(); }
+    const lines = movable.map((x) => C.rescheduleTask(x.id, addDays(t, 1))).filter((r): r is C.Result => r.ok).map((r) => io.line(r.summary, r.undo));
+    io.receipt(lines); io.say(`Moved ${movable.length} thing${movable.length > 1 ? 's' : ''} to tomorrow. Today just got lighter. 🌿`);
+    return;
+  }
+  if (a === 'simple') { setSimplicity('today'); io.say('Simple mode is on until midnight: fewer fields, fewer prompts. Only the essentials.'); return; }
+  if (a === 'guide') { const top = openTasks(s).sort((x, y) => (x.due ?? '9999').localeCompare(y.due ?? '9999'))[0]; if (top) { startTaskSession(top); io.say(`Let’s do “${top.title}” together, one tiny step at a time.`); } else await guided('tidy room'); }
+}
+
+// ── module setup wizards ────────────────────────────────────
+async function wizard(raw: string) {
+  const w = raw.toLowerCase();
+  io.setMode('wizard');
+  try {
+    if (/budget|money|financ|spending|bill/.test(w)) await budgetWizard();
+    else if (/skin/.test(w)) await skincareWizard();
+    else if (/plant/.test(w)) await plantWizard();
+    else if (/med|pill/.test(w)) await medWizard();
+    else if (/habit/.test(w)) await habitWizard();
+    else if (/morning|night|evening|bedtime|routine/.test(w)) await routineWizard(/night|evening|bedtime/.test(w) ? 'evening' : /morning/.test(w) ? 'morning' : undefined);
+    else if (/water|hydration/.test(w)) { enableTracker('water'); const a = await io.ask('How many glasses a day are you aiming for?', choice(['6', '8', '10'].map((x) => opt(`${x} glasses`, x)))); if (a) C.updateUserPreferences({ waterGoal: Number(a) }); io.say('Water tracking is on. Tap the water bottle, or tell me “drank a glass”.'); }
+    else if (/pet/.test(w)) { enableTracker('pets'); go('pets', 'pets'); io.say('Pets are on! Add your pet here and I’ll remind you about feeding, walks and meds.'); }
+    else { const tr = /laundry/.test(w) ? 'laundry' : 'closet'; enableTracker(tr); go('wardrobe', tr); io.say('Switched it on and opened it for you.'); }
+  } finally { io.idle(); }
+}
+
+async function budgetWizard() {
+  enableTracker('transactions'); enableTracker('bills'); enableTracker('budget');
+  io.say('Let’s set up your money stuff. Three quick questions, skip any you like.');
+  const inc = await io.ask('How much do you usually get paid each payday? (Just a number is fine.)', { kind: 'number', placeholder: 'e.g. 1200', skipLabel: 'Skip' });
+  if (inc != null) act(A.updateFinance, { expectedIncome: Number(inc) });
+  const bal = await io.ask('And roughly how much do you have available right now?', { kind: 'number', placeholder: 'e.g. 340', skipLabel: 'Skip' });
+  if (bal != null) act(A.setBalance, Number(bal));
+  const bills = await io.ask('What bills do you pay regularly? Write them like “rent 1200 on the 1st, phone 60 on the 15th”.', { kind: 'text', placeholder: 'rent 1200 on the 1st, phone 60', skipLabel: 'Skip' });
+  const lines = [];
+  if (typeof bills === 'string') for (const part of bills.split(/,|\n|;| and /)) {
+    const p = part.trim(); if (!p) continue;
+    const money = takeMoney(p.replace(/\b(\d+(?:\.\d{1,2})?)\b(?!\s*(st|nd|rd|th))/, '$$$1'));
+    const day = Number(p.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/)?.[1] ?? 1);
+    const name = money.rest.replace(/\bon the\s*\d{1,2}(st|nd|rd|th)?\b/i, '').replace(/\b\d{1,2}(st|nd|rd|th)\b/, '').replace(/\s+/g, ' ').trim();
+    if (!name) continue;
+    const id = uid('bl');
+    act(A.upsert, 'bills', { id, name: name[0].toUpperCase() + name.slice(1), amount: money.amount ?? 0, category: /rent|mortgage/i.test(name) ? 'Housing' : 'Utilities', schedule: { start: today(), rec: { kind: 'monthly', day: Math.min(31, Math.max(1, day)) } }, remindDaysBefore: 2, autopay: false, payments: [], active: true });
+    lines.push(io.line(`🧾 ${name} ${money.amount ? `$${money.amount}` : ''} on the ${day}${['th', 'st', 'nd', 'rd'][day % 10 > 3 || Math.floor(day / 10) === 1 ? 0 : day % 10]}`, () => act(A.remove, 'bills', id)));
+  }
+  io.receipt(lines);
+  const lvl = await io.ask('How much help with money do you want from me?', choice(LEVELS.map((l) => opt(`${l.n}. ${l.name}`, String(l.n)))));
+  if (lvl) setLevel(Number(lvl) as AssistLevel, 'money');
+  io.say('Money is set up ✨ Tell me “spent $12 on lunch” any time and I’ll log it. Bills will remind you 2 days before.');
+}
+
+async function skincareWizard() {
+  enableTracker('skincare');
+  const when = await io.ask('When do you want to do skincare?', choice([opt('Morning and night', 'both'), opt('Just morning', 'am'), opt('Just night', 'pm')]));
+  if (!when) return;
+  const steps = await io.ask('Which steps? (Start small. Two steps you actually do beat seven you don’t.)', { kind: 'multi', options: ['Cleanser', 'Toner', 'Serum', 'Moisturiser', 'Sunscreen (morning)', 'Eye cream', 'Lip balm'].map((x) => opt(x)), doneLabel: 'These' });
+  const list = (Array.isArray(steps) && steps.length ? steps : ['Cleanser', 'Moisturiser']) as string[];
+  const lines = [];
+  if (when !== 'pm') { const r = C.createRoutine({ name: 'Morning skincare', icon: '🧴', category: 'skincare-am', time: S().settings.morningTime, steps: list.map((x) => x.replace(' (morning)', '')) }); if (r.ok) lines.push(io.line(r.summary, r.undo)); }
+  if (when !== 'am') { const r = C.createRoutine({ name: 'Night skincare', icon: '🌙', category: 'skincare-pm', time: fromMin(Math.max(0, toMin(S().settings.nightTime) - 30)), steps: list.filter((x) => !/sunscreen/i.test(x)) }); if (r.ok) lines.push(io.line(r.summary, r.undo)); }
+  io.receipt(lines);
+  io.say('Your skincare routine is ready ✨ It shows up on your timeline, and the mirror is where you can tweak it or add products.');
+}
+
+async function plantWizard() {
+  enableTracker('plants');
+  const names = await io.ask('What plants do you have? List them, like “monstera, snake plant, basil”.', { kind: 'text', placeholder: 'monstera, snake plant, basil', skipLabel: 'Skip' });
+  if (typeof names !== 'string') return;
+  const every = await io.ask('Roughly how often do they need water?', choice([opt('Every 2–3 days', '3'), opt('About weekly', '7'), opt('Every 2 weeks', '14'), opt('Not sure', '7')]));
+  const lines = names.split(/,|\n| and /).map((x) => x.trim()).filter(Boolean).map((n) => {
+    const id = uid('pl'); act(A.upsert, 'plants', { id, name: n[0].toUpperCase() + n.slice(1), waterEveryDays: Number(every ?? 7), log: [], createdOn: today() });
+    return io.line(`🪴 ${n}`, () => act(A.remove, 'plants', id));
+  });
+  io.receipt(lines); io.say('Plants added. I’ll remind you when they’re thirsty. Tell me “watered the plants” and I’ll tick them off.');
+}
+
+async function medWizard() {
+  enableTracker('meds');
+  const name = await io.ask('What’s the medication called? (Add more after.)', { kind: 'text', placeholder: 'Name', skipLabel: 'Skip' });
+  if (typeof name !== 'string' || !name.trim()) return;
+  const dose = await io.ask('Dose, in your own words?', { kind: 'text', placeholder: 'e.g. 1 tablet', skipLabel: 'Skip' });
+  const when = await io.ask('What time do you take it?', { kind: 'text', placeholder: 'e.g. 8am, or 8am and 8pm' });
+  const times = typeof when === 'string' ? when.split(/,| and /).map((x) => takeTime(/\d/.test(x) && !/at /i.test(x) ? `at ${x}` : x).time).filter((x): x is HHMM => !!x) : [];
+  const id = uid('md');
+  act(A.upsert, 'meds', { id, name: name.trim(), dosage: typeof dose === 'string' ? dose : '', times: times.length ? times : [S().settings.morningTime], schedule: { start: today(), rec: { kind: 'daily', every: 1 } }, alarm: { enabled: true, retryMin: S().settings.defaultRetryMin }, active: true });
+  io.receipt([io.line(`💊 ${name.trim()} at ${(times.length ? times : [S().settings.morningTime]).map(fmt).join(', ')}`, () => act(A.remove, 'meds', id))]);
+  const more = await io.ask('Got another one?', choice([opt('Yes', 'yes'), opt('That’s all', 'no')]));
+  if (more === 'yes') await medWizard();
+}
+
+async function habitWizard() {
+  const a = await io.ask('Which habits? Pick a couple, or type your own after.', { kind: 'multi', options: ['Drink water', 'Read 10 pages', 'Stretch', 'Walk outside', 'Journal', 'No phone in bed', 'Floss'].map((x) => opt(x)), doneLabel: 'These' });
+  const lines = (Array.isArray(a) ? a : []).map((n) => C.createHabit({ name: n })).filter((r): r is C.Result => r.ok).map((r) => io.line(r.summary, r.undo));
+  io.receipt(lines);
+  if (lines.length) io.say('Planted! 🌱 Each habit grows into a fruit plant in your window as you check in.');
+}
+
+async function routineWizard(kind?: 'morning' | 'evening') {
+  const k = kind ?? ((await io.ask('Which routine?', choice([opt('Morning', 'morning'), opt('Night', 'evening')]))) as 'morning' | 'evening' | null);
+  if (!k) return;
+  const opts = k === 'morning' ? ['Drink water', 'Brush teeth', 'Wash face', 'Skincare', 'Get dressed', 'Breakfast', 'Take meds', 'Make bed', 'Check today’s plan'] : ['Tidy for 5 min', 'Lay out clothes', 'Brush teeth', 'Skincare', 'Take meds', 'Charge phone', 'Pyjamas on', 'Read', 'Lights off'];
+  const steps = await io.ask('Pick the steps (fewer is better):', { kind: 'multi', options: opts.map((x) => opt(x)), doneLabel: 'Make it' });
+  const time = await io.ask('What time should it start?', choice((k === 'morning' ? ['06:30', '07:00', '07:30', '08:00', '09:00'] : ['21:00', '21:30', '22:00', '22:30', '23:00']).map((x) => opt(fmt(x), x))));
+  const r = C.createRoutine({ name: k === 'morning' ? 'Morning routine' : 'Night routine', icon: k === 'morning' ? '☀️' : '🌙', category: k, time: (time as HHMM) ?? undefined, alarm: levelOf('hygiene') >= 3, steps: (Array.isArray(steps) && steps.length ? steps : opts.slice(0, 3)) as string[] });
+  io.receipt(r.ok ? [io.line(r.summary, r.undo)] : []);
+}
+
+// ── conversational setup ("set me up") ──────────────────────
+const SETUP_STEPS = ['name', 'struggles', 'wake', 'wantWake', 'bed', 'work', 'responsibilities', 'remember', 'level', 'review'] as const;
+const saveAnswer = (key: string, v: string | string[], step: number) => act((s: AppState) => { const a = (s.assist ??= { level: 2, byArea: {}, muted: [], shown: {} }); a.onboarding ??= { step: 0, answers: {} }; a.onboarding.answers[key] = v; a.onboarding.step = step; });
+
+export async function startSetup() {
+  io.setMode('setup');
+  const prev = assistOf().onboarding;
+  const ans: Record<string, string | string[]> = { ...(prev?.answers ?? {}) };
+  let i = prev && !prev.done ? prev.step : 0;
+  if (i > 0) io.say(`Welcome back! Picking up where we left off (${i} of ${SETUP_STEPS.length - 1} done). Say “skip” to skip a question.`);
+  else io.say(`Hi! I’m your assistant. I’ll set Neurotica up with you, one question at a time, so you don’t have to touch any settings. Skip anything. Stop any time and I’ll remember where we were.`);
+  const st = S();
+  while (i < SETUP_STEPS.length) {
+    const k = SETUP_STEPS[i]; let a: string | string[] | null = null;
+    if (k === 'name') { if (st.settings.name) { ans.name = st.settings.name; i++; continue; } a = await io.ask('What should I call you?', { kind: 'text', placeholder: 'Your name or nickname', skipLabel: 'Skip' }); if (typeof a === 'string') C.updateUserPreferences({ name: a.trim() }); }
+    if (k === 'struggles') a = await io.ask(`Nice to meet you${typeof ans.name === 'string' && ans.name ? `, ${ans.name}` : ''}! What are you struggling with most? Pick any.`, { kind: 'multi', options: ['Remembering things', 'Getting started', 'Mornings', 'Keeping my space clean', 'Money', 'Hygiene', 'Deadlines', 'Sleep', 'Taking meds', 'Eating regularly'].map((x) => opt(x)), doneLabel: 'That’s me' });
+    if (k === 'wake') a = await io.ask('What time do you usually wake up?', choice(['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((x) => opt(fmt(x), x))));
+    if (k === 'wantWake') a = await io.ask('And what time would you LIKE to wake up?', choice([opt('Same, that’s fine', String(ans.wake ?? '08:00')), ...['06:00', '06:30', '07:00', '07:30', '08:00', '09:00'].map((x) => opt(fmt(x), x))]));
+    if (k === 'bed') a = await io.ask('When do you want to start winding down for bed?', choice(['21:00', '21:30', '22:00', '22:30', '23:00', '23:30', '00:00'].map((x) => opt(fmt(x), x))));
+    if (k === 'work') {
+      a = await io.ask('Do you work or go to school?', choice([opt('Work', 'work'), opt('School', 'school'), opt('Both', 'both'), opt('Neither right now', 'none')]));
+      if (a === 'work' || a === 'school' || a === 'both') {
+        const days = await io.ask(`Which days do you usually ${a === 'school' ? 'have school' : 'work'}?`, { kind: 'multi', options: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x, j) => opt(x, String((j + 1) % 7))), doneLabel: 'Those days' });
+        const hrs = await io.ask('What hours, usually? (e.g. 9 to 5)', { kind: 'text', placeholder: '9 to 5', skipLabel: 'It changes' });
+        if (Array.isArray(days) && days.length) { ans.workDays = days; saveAnswer('workDays', days, i); }
+        if (typeof hrs === 'string') { ans.workHours = hrs; saveAnswer('workHours', hrs, i); }
+      }
+    }
+    if (k === 'responsibilities') a = await io.ask('What do you regularly look after? I’ll switch on just those parts.', { kind: 'multi', options: ['Pets', 'Plants', 'Meds', 'Bills', 'Cooking', 'Laundry', 'Groceries', 'Skincare', 'Workouts'].map((x) => opt(x)), doneLabel: 'That’s it' });
+    if (k === 'remember') a = await io.ask('What would you like help remembering every day?', { kind: 'multi', options: ['Drink water', 'Take meds', 'Brush teeth', 'Eat meals', 'Skincare', 'Bills due', 'Tidy up'].map((x) => opt(x)), doneLabel: 'Those' });
+    if (k === 'level') a = await io.ask('Last one: how involved should I be?', { kind: 'choice', options: LEVELS.map((l) => ({ label: `${l.n}. ${l.name}`, value: String(l.n), hint: l.short })) });
+    if (k === 'review') { const ok = await reviewSetup(ans); if (ok === 'restart') { i = 1; continue; } if (ok === 'later') { io.idle(); return; } break; }
+    if (a === null && io.mode() !== 'setup') return; // cancelled
+    if (a !== null) { ans[k] = a; saveAnswer(k, a, i + 1); } else saveAnswer(k, ans[k] ?? '', i + 1);
+    i++;
+  }
+  act((s: AppState) => { if (s.assist?.onboarding) s.assist.onboarding.done = true; });
+  io.idle();
+}
+
+async function reviewSetup(ans: Record<string, string | string[]>) {
+  const list = (k: string) => (Array.isArray(ans[k]) ? (ans[k] as string[]) : []);
+  const wantWake = (typeof ans.wantWake === 'string' && ans.wantWake) || (typeof ans.wake === 'string' && ans.wake) || '08:00';
+  const bed = (typeof ans.bed === 'string' && ans.bed) || '22:30';
+  const morningSteps = ['Drink water', ...(list('remember').includes('Brush teeth') || list('struggles').includes('Hygiene') ? ['Brush teeth', 'Wash face'] : []), ...(list('remember').includes('Take meds') ? ['Take meds'] : []), ...(list('remember').includes('Skincare') ? ['Skincare'] : []), 'Get dressed', 'Check today’s plan'];
+  const nightSteps = [...(list('struggles').includes('Keeping my space clean') || list('remember').includes('Tidy up') ? ['Tidy for 5 minutes'] : []), 'Lay out tomorrow’s clothes', 'Brush teeth', ...(list('remember').includes('Take meds') ? ['Take meds'] : []), 'Phone on charge'];
+  const habits = list('remember').filter((x) => ['Drink water', 'Eat meals'].includes(x));
+  const lvl = Number(ans.level ?? 2) as AssistLevel;
+  const summary = [
+    `☀️ Morning routine at ${fmt(wantWake as HHMM)}: ${morningSteps.join(', ')}`,
+    `🌙 Night routine at ${fmt(bed as HHMM)}: ${nightSteps.join(', ')}`,
+    ans.workDays ? `💼 ${ans.work === 'school' ? 'School' : 'Work'} on your days${typeof ans.workHours === 'string' ? `, ${ans.workHours}` : ''}` : '',
+    habits.length ? `🌱 Habits: ${habits.join(', ')}` : '',
+    list('responsibilities').length ? `🔌 Switch on: ${list('responsibilities').join(', ')}` : '',
+    `🤝 Me at level ${lvl}: ${LEVELS[lvl - 1].name}`,
+  ].filter(Boolean);
+  io.say(`Here’s what I’ll set up:\n${summary.join('\n')}`);
+  const a = await io.ask('Look good?', choice([opt('Yes, set it up!', 'yes'), opt('Change something', 'restart'), opt('Finish later', 'later')]));
+  if (a !== 'yes') return a === 'restart' ? 'restart' : 'later';
+  const lines = [];
+  C.updateUserPreferences({ morningTime: wantWake as HHMM, nightTime: bed as HHMM });
+  for (const [name, cat, time, steps] of [['Morning routine', 'morning', wantWake, morningSteps], ['Night routine', 'evening', bed, nightSteps]] as const) {
+    if (S().routines.some((r) => r.category === cat && r.active)) continue;
+    const r = C.createRoutine({ name, icon: cat === 'morning' ? '☀️' : '🌙', category: cat, time: time as HHMM, alarm: lvl >= 3, steps: [...steps] }); if (r.ok) lines.push(io.line(r.summary, r.undo));
+  }
+  for (const h of habits) { const r = C.createHabit({ name: h }); if (r.ok) lines.push(io.line(r.summary, r.undo)); }
+  if (Array.isArray(ans.workDays) && ans.workDays.length) {
+    const rg = typeof ans.workHours === 'string' ? takeRange(ans.workHours) : { time: undefined, endTime: undefined };
+    const id = uid('ev');
+    act(A.upsert, 'events', { id, title: ans.work === 'school' ? 'School' : 'Work', kind: ans.work === 'school' ? 'class' : 'work', blocksTime: true, schedule: { start: today(), time: rg.time, endTime: rg.endTime, rec: { kind: 'weekly', days: (ans.workDays as string[]).map(Number) } } });
+    lines.push(io.line(`💼 ${ans.work === 'school' ? 'School' : 'Work'} added to your calendar`, () => act(A.remove, 'events', id)));
+  }
+  const map: Record<string, string> = { Pets: 'pets', Plants: 'plants', Meds: 'meds', Bills: 'bills', Cooking: 'food', Laundry: 'laundry', Groceries: 'shopping', Skincare: 'skincare', Workouts: 'workouts' };
+  for (const r of list('responsibilities')) if (map[r]) enableTracker(map[r]);
+  if (list('remember').includes('Drink water')) enableTracker('water');
+  setLevel(lvl);
+  io.receipt(lines);
+  const next = list('responsibilities').find((r) => ['Bills', 'Plants', 'Meds', 'Skincare'].includes(r));
+  io.say(`All set ✨ You can start using Neurotica now. Everything else can wait.${next ? `\nWhen you’re ready, say “set up my ${next.toLowerCase()}” and I’ll walk you through it.` : ''}`);
+  return 'yes';
+}
+
+// ── proactive suggestions & section-aware help ──────────────
+const CONTEXT: Record<string, Option[]> = {
+  wallet: [opt('Help me set up my budget', 'say:help me set up my budget'), opt('Log spending', 'say:'), opt('What bills are due?', 'say:how do bills work')],
+  routines: [opt('Make a morning routine', 'say:set up my morning routine'), opt('Do it with me', 'say:help me do laundry'), opt('Plan my day', 'say:help me plan my day')],
+  planning: [opt('Plan my day', 'say:help me plan my day'), opt('What’s left?', 'say:what’s left'), opt('I have 30 minutes', 'say:I have 30 minutes free')],
+  mirror: [opt('Set up skincare', 'say:help me set up skincare'), opt('Walk me through a shower', 'say:help me shower')],
+  plant: [opt('Set up my plants', 'say:help me set up my plants'), opt('Add a habit', 'say:help me set up habits')],
+  pillbox: [opt('Add my meds', 'say:help me set up my meds')],
+  wardrobe: [opt('Help me do laundry', 'say:help me do laundry'), opt('Get ready with me', 'say:help me get ready')],
+  shopping: [opt('Run errands with me', 'say:help me run errands')],
+};
+
+export function greetExtras() {
+  const s = S();
+  const route = s.route as { view: string; cat?: string };
+  // First time: offer the chat setup instead of settings screens.
+  if (!assistOf(s).onboarding?.done && !s.settings.demoData && s.routines.filter((r) => r.active).length === 0 && !assistOf(s).onboarding?.step) {
+    io.show({ kind: 'suggest', text: 'Want me to set things up with you? A few quick questions and your routines, reminders and settings are done for you.', options: [opt('Set me up', 'setup'), opt('Not now', '__later')], onPick: () => startSetup() });
+    return;
+  }
+  if (assistOf(s).onboarding && !assistOf(s).onboarding?.done && (assistOf(s).onboarding?.step ?? 0) > 0) {
+    io.show({ kind: 'suggest', text: 'We didn’t finish setting you up. Carry on where we left off?', options: [opt('Carry on', 'go'), opt('Later', '__later')], onPick: () => startSetup() });
+  }
+  if (route.cat && CONTEXT[route.cat]) io.show({ kind: 'suggest', text: 'Since you’re in here, I can help with:', options: CONTEXT[route.cat], onPick: (v) => (v === 'say:' ? io.say('Just tell me, like “spent $12 on lunch”.') : send(v.slice(4))) });
+  if (isQuiet(s)) return;
+  const sug = suggestions(s).slice(0, maxShown(levelOf()));
+  for (const x of sug) { markShown(x.type); io.show(suggestCard(x)); }
+}
+
+function suggestCard(x: Suggestion) {
+  return { kind: 'suggest' as const, text: x.text, mutable: x.type.split(/[:@]/)[0], options: [...x.options, opt('Not now', '__later'), opt('Don’t suggest this', '__mute')], onPick: (v: string) => runSuggestion(x, v) };
+}
+
+async function runSuggestion(x: Suggestion, v: string) {
+  const s = S(); const t = today();
+  const task = x.ref ? s.tasks.find((y) => y.id === x.ref) : undefined;
+  if (v === 'guide' && task) { startTaskSession(task); return; }
+  if (v === 'steps' && task) { act((st: AppState) => { const y = st.tasks.find((z) => z.id === task.id); if (y && !y.subtasks.length) y.subtasks = breakdown(y.title).map((b) => ({ id: uid('st'), title: b, done: false })); }); io.say(`Added steps to “${task.title}”. The first one shows on your Now card.`); return; }
+  if (v === 'drop' && task) { act(A.remove, 'tasks', task.id); io.receipt([io.line(`🗑️ Let go of “${task.title}”`, () => act(A.upsert, 'tasks', task))]); return; }
+  if (v === 'today' && task) { const r = C.scheduleTask(task.id, t); if (r.ok) io.receipt([io.line(r.summary, r.undo)]); return; }
+  if (v === 'spread') {
+    const od = agendaFor(s, t, t).filter((e) => e.overdue && !e.done && e.src === 'task');
+    const lines = od.map((e, i) => C.rescheduleTask(e.id, addDays(t, 1 + Math.floor(i / 2)))).filter((r): r is C.Result => r.ok).map((r) => io.line(r.summary, r.undo));
+    io.receipt(lines); io.say('Spread out, two a day. Much calmer.'); return;
+  }
+  if (v === 'show') { whatsLeft(); return; }
+  if (v === 'ready') { const tpl = findTemplate('get ready'); if (tpl) startGuidedSession({ template: tpl }); return; }
+  if (v === 'morning') { await startMorning(); return; }
+  if (v.startsWith('setup:')) { await wizard(v.slice(6)); return; }
+  if (v === 'bill' && x.ref) {
+    const tx = s.transactions.filter((y) => y.note && y.note.toLowerCase().replace(/[^a-z ]/g, '').trim() === x.ref).slice(-1)[0];
+    const id = uid('bl'); const day = Number(tx?.date.slice(8, 10) ?? 1);
+    act(A.upsert, 'bills', { id, name: tx?.note ?? x.ref, amount: tx?.amount ?? 0, category: tx?.category ?? 'Other', schedule: { start: t, rec: { kind: 'monthly', day } }, remindDaysBefore: 2, autopay: false, payments: [], active: true });
+    io.receipt([io.line(`🧾 New monthly bill: ${tx?.note ?? x.ref}, around the ${day}th`, () => act(A.remove, 'bills', id))]);
+  }
+}
+
+export { AREAS };

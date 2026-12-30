@@ -90,7 +90,7 @@ export const saveNight: A<[NightReview]> = (s, now, fx, n) => {
 export const deferEntry: A<[Entry]> = (s, now, fx, e) => {
   // Move a one-off task / homework to tomorrow. Recurring things just skip today.
   const t = e.src === 'task' ? s.tasks.find((x) => x.id === e.id) : undefined;
-  if (t && (!t.repeat || t.repeat.kind === 'none')) t.due = addDays(dateKey(now), 1);
+  if (t && (!t.repeat || t.repeat.kind === 'none')) { t.due = addDays(dateKey(now), 1); t.postponed = (t.postponed ?? 0) + 1; }
 };
 export const saveJournal: A<[DateKey, string]> = (s, now, fx, date, text) => {
   if (text.trim()) s.journal[date] = { text, updatedAt: now }; else delete s.journal[date];

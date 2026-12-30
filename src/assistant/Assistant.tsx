@@ -116,6 +116,14 @@ function CardView({ card }: { card: E.Card }) {
   if (card.kind === 'help') return <div className="space-y-2 max-w-[94%]">{card.topics.map((t) => <TopicCard key={t.id} t={t} />)}</div>;
   if (card.kind === 'manual') return <ManualCard />;
   if (card.kind === 'review') return <ReviewCard card={card} />;
+  if (card.kind === 'suggest') return (
+    <div className="rounded-2xl border-2 border-line bg-surface p-2.5 max-w-[94%]">
+      <div className="text-sm whitespace-pre-line">{card.text}</div>
+      {!card.picked && <div className="flex flex-wrap gap-1.5 mt-2">{card.options.map((o) => (
+        <button key={o.value + o.label} type="button" onClick={() => void E.pickSuggestion(card, o.value)}
+          className={cx('rounded-full border-2 px-3 min-h-9 text-xs font-bold', o.value.startsWith('__') ? 'border-line text-muted' : 'border-accent text-accent')}>{o.label}</button>))}</div>}
+    </div>
+  );
   return (
     <div className="rounded-2xl border-2 border-line bg-surface p-2 max-w-[96%] space-y-1">
       {card.entries.map((e) => <Nudge key={e.key} e={e} />)}
@@ -227,7 +235,7 @@ function AskBox({ ask }: { ask: E.Ask }) {
         })}
       </div>
       <div className="flex gap-2 mt-2">
-        <button type="button" onClick={() => E.answer(sel, sel.length ? `${sel.length} selected` : 'None')} className="rounded-full bg-accent text-accentInk px-4 min-h-10 text-sm font-bold">{ask.doneLabel ?? 'Done'}{sel.length ? ` (${sel.length})` : ''}</button>
+        <button type="button" onClick={() => E.answer(sel)} className="rounded-full bg-accent text-accentInk px-4 min-h-10 text-sm font-bold">{ask.doneLabel ?? 'Done'}{sel.length ? ` (${sel.length})` : ''}</button>
         <button type="button" onClick={() => E.answer([], 'None of these')} className={cx(chip, 'border-line text-muted')}>None</button>
       </div>
     </div>

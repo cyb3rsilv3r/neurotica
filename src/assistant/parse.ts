@@ -15,7 +15,7 @@ export type Intent =
   | { k: 'expense'; amount?: number; note: string; category: string; date: DateKey; text: string }
   | { k: 'income'; amount?: number; note: string; date: DateKey; text: string }
   | { k: 'task'; title: string; due?: DateKey; time?: HHMM; remind: boolean; homework: boolean; text: string }
-  | { k: 'event'; title: string; date?: DateKey; time?: HHMM; kind: 'appointment' | 'event' | 'work' | 'social' | 'class'; text: string }
+  | { k: 'event'; title: string; date?: DateKey; time?: HHMM; endTime?: HHMM; ambiguous?: boolean; kind: 'appointment' | 'event' | 'work' | 'social' | 'class'; text: string }
   | { k: 'done'; query: string; text: string }
   | { k: 'meds'; query?: string; text: string }
   | { k: 'shop'; items: string[]; text: string }
@@ -101,6 +101,20 @@ export function takeTime(text: string): { time?: HHMM; rest: string } {
   if (/\b(in the |this )?afternoon\b/i.test(text)) return { time: '14:00', rest: cut(/\b(in the |this )?afternoon\b/i) };
   if (/\b(in the |this )?evening\b/i.test(text)) return { time: '18:00', rest: cut(/\b(in the |this )?evening\b/i) };
   return { rest: text };
+}
+
+/** "from 3 to 9", "3-9pm", "9am to 5pm". `ambiguous` when neither end says am/pm. */
+export function takeRange(text: string): { time?: HHMM; endTime?: HHMM; ambiguous?: boolean; rest: string } {
+  const re = /\b(?:from\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?\s*(?:to|till|until|-|–)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\W|$)/i;
+  const m = text.match(re);
+  if (!m) return { rest: text };
+  const a = Number(m[1]), b = Number(m[4]);
+  if (a > 23 || b > 23) return { rest: text };
+  const ap1 = m[3]?.[0]?.toLowerCase(), ap2 = m[6]?.[0]?.toLowerCase();
+  const to24 = (h: number, ap?: string, guessPm = true) => (ap ? (h % 12) + (ap === 'p' ? 12 : 0) : h > 12 ? h : guessPm && h <= 7 ? h + 12 : h);
+  let h1 = to24(a, ap1 ?? (ap2 && a <= b ? ap2 : undefined)); let h2 = to24(b, ap2);
+  if (!ap1 && !ap2 && h2 <= h1) h2 = b + 12 <= 23 ? b + 12 : h2; // "9 to 5" → 9:00–17:00
+  return { time: `${pad(h1)}:${m[2] ?? '00'}`, endTime: `${pad(h2 % 24)}:${m[5] ?? '00'}`, ambiguous: !ap1 && !ap2, rest: tidy(text.replace(re, ' ').replace(/\bfrom\s*$/i, '')) };
 }
 
 /** "$12", "12.50 dollars", "12 bucks". */
@@ -222,7 +236,7 @@ export function isChat(text: string) {
 const TASK_PREFIX = /^(?:(?:please |pls |can you |could you )?(?:add|put|create|make)(?: a)?(?: (?:task|todo|to-do|reminder))?(?: to)?|todo:?|to-?do:?|task:?|remind me to|remind me|i need to|i have to|i've got to|need to|have to|gotta|got to|must|i should|should|don'?t forget to|dont forget to|don'?t let me forget to)\s+/i;
 const DONE_PREFIX = /^(?:i\s+)?(?:just\s+)?(?:finished|completed|did|done with|done|knocked out|got through|crossed off|cleaned|went to|went)\s+/i;
 const SHOP_PREFIX = /^(?:(?:i |we )?(?:need to )?(?:buy|get|grab|pick up|order)|(?:we'?re |i'?m )?(?:out of|running low on|low on)|add\s+(.+?)\s+to (?:the |my )?(?:shopping|grocery|groceries) list)\s+/i;
-const EVENT_WORDS = /\b(appointment|appt|dentist|doctor|dr\.?|therapy|therapist|meeting|interview|class|lecture|party|birthday|wedding|date with|dinner with|lunch with|coffee with|drinks with|concert|flight|shift|exam|haircut|nails|lashes)\b/i;
+const EVENT_WORDS = /\b(appointment|appt|dentist|doctor|dr\.?|therapy|therapist|meeting|interview|class|lecture|party|birthday|wedding|date with|dinner with|lunch with|coffee with|drinks with|concert|flight|shift|exam|haircut|nails|lashes|work|practice|rehearsal|game|appointment)\b/i;
 
 export interface ParseContext { today: DateKey }
 
@@ -299,13 +313,17 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   const remind = /^(?:please\s+)?remind me|don'?t (?:let me )?forget/i.test(text);
   const stripped = text.replace(TASK_PREFIX, '');
   const d = takeDate(stripped, ctx.today);
-  const t = takeTime(d.rest);
+  const rg = takeRange(d.rest);
+  const t = rg.time ? { time: rg.time, rest: rg.rest } : takeTime(d.rest);
   const time = t.time ?? (d.tonight ? '20:00' : undefined);
   const title = cap(tidy(t.rest.replace(/^(to|that i need to|that i have to)\s+/i, '').replace(/\s+(at|on|by|for)$/i, '')));
 
-  if (EVENT_WORDS.test(low) && (d.date || time) && !/^(?:email|call|text|reply|book|schedule|make|cancel|reschedule|confirm|find)\b/i.test(title)) {
+  const haveIt = /^(?:i have|i've got|ive got|i got|there'?s|i'?m going to|going to)\s+(?:a |an |my |the )?/i.test(text);
+  if (EVENT_WORDS.test(low) && (d.date || time || haveIt) && !/^(?:email|call|text|reply|book|schedule|make|cancel|reschedule|confirm|find)\b/i.test(title)) {
+    if (/\bwork\b/i.test(low) && !/\b(work on|homework)\b/i.test(low) && title.replace(/^(i have |i've got |ive got )/i, '').trim().toLowerCase() !== 'work' && !haveIt && !rg.time) { /* "work on x" etc: fall through */ } else {
     const kind = /\b(dentist|doctor|dr\.?|therapy|therapist|appointment|appt|haircut|nails|lashes)\b/i.test(low) ? 'appointment' : /\b(class|lecture|exam)\b/i.test(low) ? 'class' : /\b(meeting|interview|shift)\b/i.test(low) ? 'work' : /\b(with|party|birthday|wedding|drinks)\b/i.test(low) ? 'social' : 'event';
-    return { k: 'event', title: title.replace(/^(i have |i've got |ive got |there'?s )(an? )?/i, '').replace(/^./, (c) => c.toUpperCase()), date: d.date ?? ctx.today, time, kind, text };
+    return { k: 'event', title: title.replace(/^(i have |i've got |ive got |i got |there'?s |i'?m going to |going to )(an? |my |the )?/i, '').replace(/^./, (c) => c.toUpperCase()), date: d.date ?? (haveIt && !time ? undefined : ctx.today), time, endTime: rg.endTime, ambiguous: rg.ambiguous, kind: /\b(work|shift)\b/i.test(low) && kind === 'event' ? 'work' : kind, text };
+    }
   }
   if (hadPrefix || d.date || time) {
     const homework = /\b(essay|homework|hw|problem set|pset|assignment|paper|lab report|study for|readings?)\b/i.test(low);
