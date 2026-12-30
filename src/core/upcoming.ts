@@ -4,6 +4,7 @@
 // and whenever the app opens, so taking a task off your list cancels its ring.
 import type { AppState } from './types';
 import { agendaFor, leaveBy } from './agenda';
+import { morningRingAt, morningRoutineDone } from './dayStart';
 import { addDays, at, dateKey, inWindow, MIN } from './time';
 
 export interface PlannedNote { key: string; at: number; title: string; body: string; alarm: boolean }
@@ -23,10 +24,11 @@ export function upcomingNotes(s: AppState, now: number, days = 2): PlannedNote[]
     for (const e of agendaFor(s, day, today)) {
       if (e.done) continue;
       // Alarms (with follow-ups, because a closed app can't ask "did you do it?")
-      if (e.alarm?.enabled && !s.sentReminders[`dismissed:${e.key}`]) {
+      const held = morningRingAt(s, e, day);
+      if (e.alarm?.enabled && held !== null && !s.sentReminders[`dismissed:${e.key}`]) {
         const rt = s.alarms[e.key];
-        const first = rt ? Math.max(rt.nextRingAt, now + 1000) : at(day, e.alarm.time ?? e.time ?? '09:00');
-        if (first >= s.createdAt) {
+        const first = rt ? Math.max(rt.nextRingAt, now + 1000) : held ?? at(day, e.alarm.time ?? e.time ?? '09:00');
+        if (held != null || first >= s.createdAt) {
           const gap = Math.max(1, e.alarm.retryMin || s.settings.defaultRetryMin || 10) * MIN;
           for (let k = 0; k <= FOLLOW_UPS; k++)
             add({ key: `${e.key}~${k}`, at: first + k * gap, title: e.title, body: k === 0 ? 'Did you do it?' : 'Still not ticked off. Did you do it?', alarm: true });
@@ -46,13 +48,17 @@ export function upcomingNotes(s: AppState, now: number, days = 2): PlannedNote[]
     for (const [type, time] of [['morning', s.settings.morningTime], ['night', s.settings.nightTime]] as const) {
       if (!on(type)) continue;
       const key = `checkin:${type}@${day}`;
-      const done = type === 'morning' ? s.morning[day]?.completedAt : s.night[day]?.completedAt;
+      const done = type === 'morning' ? s.morning[day]?.completedAt || s.morning[day]?.awakeAt : s.night[day]?.completedAt;
       if (done || s.sentReminders[`dismissed:${key}`] || (!s.settings.checkInAlarms && s.sentReminders[key])) continue;
       const t = at(day, time);
       if (t < s.createdAt) continue;
       add({ key, at: t, title: type === 'morning' ? 'Morning check-in' : 'Nightly check-in', body: type === 'morning' ? 'Time to plan your day.' : 'Time to close out the day.', alarm: s.settings.checkInAlarms });
     }
   }
+  // Start of day: the gentle nudge and “time to get moving”.
+  const p = s.morning[today];
+  if (p?.nudgeAt && !p.committedAt) add({ key: `daystart:nudge@${today}`, at: p.nudgeAt, title: 'Ready when you are', body: 'Want to pick up your morning where you left off?', alarm: false });
+  if (p?.committedAt && p.routineAt && !morningRoutineDone(s, today)) add({ key: `daystart:go@${today}`, at: p.routineAt, title: 'Time to get moving ☀️', body: 'Your morning routine starts now.', alarm: true });
   // Snoozed alarms that ring today but aren't on the agenda list above (check-ins).
   for (const rt of Object.values(s.alarms)) if (rt.key.startsWith('checkin') && !out.some((n) => n.key === rt.key) && rt.nextRingAt > now)
     add({ key: rt.key, at: rt.nextRingAt, title: rt.key.includes('morning') ? 'Morning check-in' : 'Nightly check-in', body: 'Ready when you are.', alarm: true });

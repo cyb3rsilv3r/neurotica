@@ -80,8 +80,15 @@ const medDoneOn = (s: AppState, medId: string, date: DateKey) => { const m = s.m
 
 // ── check-ins, journal, colours ─────────────────────────────
 export const saveMorning: A<[MorningPlan]> = (s, now, fx, p) => {
-  s.morning[p.date] = p;
-  if (p.completedAt) delete s.alarms[`checkin:morning@${p.date}`];
+  // Merge, so older callers that pass only the plan fields keep the start-of-day states.
+  s.morning[p.date] = { ...s.morning[p.date], ...p };
+  if (p.completedAt || p.awakeAt) delete s.alarms[`checkin:morning@${p.date}`];
+};
+/** Update just some start-of-day fields for a date. */
+export const patchMorning: A<[DateKey, Partial<MorningPlan>]> = (s, now, fx, date, p) => {
+  const prev = s.morning[date] ?? { date, priorities: [], order: [], deferred: [] };
+  s.morning[date] = { ...prev, ...p, date };
+  if (p.completedAt || p.awakeAt) delete s.alarms[`checkin:morning@${date}`];
 };
 export const saveNight: A<[NightReview]> = (s, now, fx, n) => {
   s.night[n.date] = n;

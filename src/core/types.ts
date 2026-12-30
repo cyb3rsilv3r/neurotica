@@ -133,7 +133,23 @@ export interface MorningPlan {
   deferred: string[]; // entry keys pushed to tomorrow
   energy?: number; // 1–5
   note?: string;
+  /** Briefing + planning finished (the check-in is done). */
   completedAt?: number;
+  // ── Start of day, as separate states (none of these earn strikes) ──
+  /** Said they're up / opened the morning check-in. Silences the check-in alarm. */
+  awakeAt?: number;
+  mood?: string;
+  sleep?: string;
+  briefedAt?: number;
+  /** Where to pick up if they leave: briefing → planning → ready. */
+  phase?: 'briefing' | 'planning' | 'ready';
+  plannedAt?: number;
+  planSkipped?: boolean;
+  /** Committed to a start time: only from here do morning-routine alarms and strikes apply. */
+  committedAt?: number;
+  routineAt?: number;
+  /** “Remind me later”: one gentle nudge, never a strike. */
+  nudgeAt?: number;
 }
 export interface NightReview { date: DateKey; completedAt?: number; mood?: string }
 
@@ -351,6 +367,8 @@ export interface Settings {
   morningTime: HHMM;
   nightTime: HHMM;
   checkInAlarms: boolean;
+  /** Morning-routine alarms wait until you pick a start time in the morning check-in (default on). */
+  holdMorningRoutine?: boolean;
   defaultRetryMin: number;
   alarmSound: boolean;
   vibration: boolean;

@@ -6,6 +6,7 @@
 // reminders are de-duplicated by key).
 // ─────────────────────────────────────────────────────────────
 import type { AppState, DateKey, Effect, InboxItem, Lock } from './types';
+import { morningInProgress, morningRingAt, morningRoutineDone } from './dayStart';
 import { agendaFor, findEntry, leaveBy, subSchedule, type Entry } from './agenda';
 import { at, addDays, dateKey, inWindow, MIN, fmtDate } from './time';
 import { billPaidFor, plantDueDate } from './derive';
@@ -152,8 +153,11 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
   const live = new Set<string>();
   for (const e of entries) {
     if (!e.alarm?.enabled || e.done || s.sentReminders[`dismissed:${e.key}`]) continue;
-    const ringAt = at(today, e.alarm.time ?? e.time ?? '09:00');
-    if (now < ringAt || ringAt < s.createdAt) continue;
+    // Morning routine: held until you commit to a start time in the morning check-in.
+    const held = morningRingAt(s, e, today);
+    if (held === null) continue;
+    const ringAt = held ?? at(today, e.alarm.time ?? e.time ?? '09:00');
+    if (now < ringAt || (held == null && ringAt < s.createdAt)) continue;
     live.add(e.key);
     const rt = (s.alarms[e.key] ??= { key: e.key, firstRingAt: ringAt, nextRingAt: Math.max(ringAt, now - 1), rings: 0, noCount: 0, strikes: 0 });
     ringOnce(s, fx, now, rt, e.title, e.overdue ? 'Overdue. Did you do it?' : 'Did you do it?');
@@ -163,7 +167,8 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
     for (const [type, time] of [['morning', s.settings.morningTime], ['night', s.settings.nightTime]] as const) {
       // Doing your morning (or evening) routine counts: no nagging about a check-in after you've clearly started the day.
       const routineDone = s.routines.some((r) => r.category === (type === 'morning' ? 'morning' : 'evening') && s.completions[`routine:${r.id}@${today}`]);
-      const done = (type === 'morning' ? s.morning[today]?.completedAt : s.night[today]?.completedAt) || routineDone;
+      // Once you're up (you opened the morning check-in), the check-in alarm stops: no pressure while you ease in.
+      const done = (type === 'morning' ? s.morning[today]?.completedAt || s.morning[today]?.awakeAt : s.night[today]?.completedAt || morningInProgress(s, today, now)) || routineDone;
       const key = `checkin:${type}@${today}`;
       const ringAt = at(today, time);
       if (done || now < ringAt || ringAt < s.createdAt || !trackerEnabled(s, type) || s.sentReminders[`dismissed:${key}`]) continue;
@@ -176,6 +181,7 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
   for (const k of Object.keys(s.alarms)) if (!live.has(k)) delete s.alarms[k];
 
   oneShotReminders(s, fx, now, today);
+  startOfDayNudges(s, fx, now, today);
 
   for (const o of s.overrides) if (!o.noted && !o.endedEarlyAt && now >= o.endsAt) {
     o.noted = true;
@@ -196,6 +202,17 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
       f.prompt = prompts[Math.floor(elapsed / MIN) % prompts.length];
       fx.push({ type: 'vibrate', pattern: [60] });
     }
+  }
+}
+
+/** Start of day: the gentle “remind me later” nudge, and “time to start” at the committed time. Never strikes. */
+function startOfDayNudges(s: AppState, fx: Fx, now: number, today: string) {
+  const p = s.morning[today]; if (!p) return;
+  if (p.nudgeAt && !p.committedAt && now >= p.nudgeAt && once(s, `daystart:nudge@${today}:${p.nudgeAt}`, now))
+    pushInbox(s, fx, now, { kind: 'checkin', title: 'Ready when you are', body: p.plannedAt || p.planSkipped ? 'Your day’s planned. Want to pick a start time for your morning routine?' : 'Want to finish planning your day?', route: { view: 'home' } });
+  if (p.committedAt && p.routineAt && now >= p.routineAt && !morningRoutineDone(s, today) && once(s, `daystart:go@${today}:${p.routineAt}`, now)) {
+    pushInbox(s, fx, now, { kind: 'alarm', title: 'Time to get moving ☀️', body: 'Your morning routine starts now.', route: { view: 'tracker', cat: 'routines', tracker: 'routines' } });
+    fx.push({ type: 'vibrate', pattern: [80, 60, 80] });
   }
 }
 

@@ -25,6 +25,10 @@ import { pick } from './voice';
 import { routeCommand, greetExtras, offerMediaReview } from './flows';
 import { mute as muteType, assistOf } from './levels';
 import { reflect } from './reflect';
+import { dayState, morningInProgress, type DayState } from '../core/dayStart';
+import { freeMinutes } from '../features/briefing';
+import { outsideEventsOn } from '../features/calendars';
+import { timelineFor } from '../planner/model';
 
 // ── conversation model ──────────────────────────────────────
 export interface Option { label: string; value: string; hint?: string; color?: string }
@@ -109,12 +113,15 @@ const sig = (i: Intent) => `${i.k}:${i.text.toLowerCase().replace(/\s+/g, ' ')}`
 // ── public API used by the UI ───────────────────────────────
 export function greet() {
   if (messages.length) return;
-  const st = S(); const t = today(); const nowMin = toMin(hhmm(clock()));
+  const st = S(); const t = today();
   const hi = `Hi${name() ? ` ${name()}` : ''}! Tell me what you did or need to do and I'll file it. You can type, or use your keyboard's mic to talk.`;
   say(hi);
-  const morningDue = trackerEnabled('morning') && !st.morning[t]?.completedAt && nowMin >= toMin(st.settings.morningTime) && nowMin < toMin(st.settings.nightTime);
-  const nightDue = trackerEnabled('night') && !st.night[t]?.completedAt && nowMin >= toMin(st.settings.nightTime);
-  if (morningDue) say('Your morning check-in is ready whenever you are.');
+  const due = checkInDue();
+  const mp = st.morning[t];
+  const morningDue = due === 'morning';
+  const nightDue = due === 'night';
+  if (morningDue) say(mp?.briefedAt ? 'Want to pick up your morning where we left off?' : 'Your morning check-in is ready whenever you are. Say “good morning” or tap below.');
+  else if (mp?.completedAt && !mp.committedAt && trackerEnabled('morning') && dayState(st, t, clock()) === 'planned') say('Your day’s planned. Ready to pick a start time for your morning routine?');
   else if (nightDue) say('Ready for your night check-in?');
   else if (accountability() >= 1) {
     const overdue = agendaFor(st, t, t).filter((e) => e.overdue && !e.done);
@@ -125,8 +132,12 @@ export function greet() {
 
 export function checkInDue(): 'morning' | 'night' | null {
   const st = S(); const t = today(); const m = toMin(hhmm(clock()));
-  if (trackerEnabled('night') && !st.night[t]?.completedAt && m >= toMin(st.settings.nightTime)) return 'night';
-  if (trackerEnabled('morning') && !st.morning[t]?.completedAt && m >= toMin(st.settings.morningTime) && m < toMin(st.settings.nightTime)) return 'morning';
+  const now = clock();
+  // Night waits while a (late) day has only just started.
+  if (trackerEnabled('night') && !st.night[t]?.completedAt && m >= toMin(st.settings.nightTime) && !morningInProgress(st, t, now)) return 'night';
+  // Morning = start of day, whatever the clock says: due once you're up, or from your morning time.
+  const mp = st.morning[t];
+  if (trackerEnabled('morning') && !mp?.completedAt && (mp?.awakeAt || (m >= toMin(st.settings.morningTime) && m < toMin(st.settings.nightTime)))) return 'morning';
   return null;
 }
 
@@ -160,6 +171,10 @@ export async function send(text: string) {
   messages.push({ id: uid('m'), from: 'me', text: body, at: Date.now() }); emit();
   if (pending) {
     const p = pending; const a = p.ask;
+    // Typing “skip” (or the skip button's words) works like tapping Skip.
+    const skipWords = 'skipLabel' in a && a.skipLabel ? norm(a.skipLabel) : '';
+    if (/^(skip|skip it|skip this|pass)$/i.test(body) || (skipWords && norm(body) === skipWords)) { pending = null; emit(); p.resolve(null); return; }
+    if (a.kind === 'multi' && a.doneLabel && norm(body) === norm(a.doneLabel)) { pending = null; emit(); p.resolve([]); return; }
     if (a.kind === 'text') { pending = null; emit(); p.resolve(body); return; }
     if (a.kind === 'number') { const n = Number(body.replace(/[^0-9.]/g, '')); if (body && !Number.isNaN(n) && /\d/.test(body)) { pending = null; emit(); p.resolve(String(n)); return; } }
     if (a.kind === 'choice') { const o = a.free ? a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()) : matchOption(a.options, body); if (o) { pending = null; emit(); p.resolve(o.value); return; } if (a.free && !/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; } }
@@ -173,7 +188,7 @@ export async function send(text: string) {
     if (a.kind === 'dial') { const n = Number(body.match(/[1-5]/)?.[0]); if (n) { pending = null; emit(); p.resolve(String(n)); return; } }
     if (a.kind === 'edit' && !/^(skip|cancel)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; }
     if (/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(null); return; }
-    if (mode === 'setup') { say(`I didn’t catch that one. Tap an answer above, type one of them, or say “skip”.`); return; }
+    if (mode === 'setup' || ((mode === 'morning' || mode === 'night') && (a.kind === 'choice' || a.kind === 'multi'))) { say(`I didn’t catch that one. Tap an answer above, type one of them, or say “skip”.`); return; }
     // Not an answer: hold it and file it once this question is settled.
     queue.push(body);
     say('Noted, I’ll file that next. First, the question above 👆');
@@ -580,72 +595,267 @@ const agendaCard = (title: string, entries: Entry[]): Card => ({ kind: 'agenda',
 async function freeEntryLoop(prompt: string, doneLabel: string) {
   for (;;) {
     const a = await ask(prompt, { kind: 'text', placeholder: 'Type or dictate…', skipLabel: doneLabel });
-    if (a == null || /^(no|nope|nothing|that'?s it|thats it|done|all good|i'?m good)\.?$/i.test(String(a))) return;
+    if (a == null || /^(no|nope|nah|nothing|nothing (else|to add)|no thanks|that'?s (it|all|everything)|thats it|done|all good|i'?m good|skip)\.?$/i.test(String(a).trim())) return;
     await handleText(String(a));
     prompt = 'Anything else?';
   }
 }
 
+// ── Start of day: briefing → plan → get moving ──────────────
+// Three gentle phases. Progress is saved after each, so closing the app
+// and coming back picks up where you were. Nothing here earns a strike:
+// accountability for the morning routine starts only once you pick a
+// start time (see core/dayStart.ts).
+/** A one-off appointment that has finished (not a recurring block like work, not one still going on). */
+function isMissed(e: Entry, nowMin: number) {
+  if (!e.time) return false;
+  if (e.src === 'event') { const ev = S().events.find((x) => x.id === e.id); if (!ev || ev.schedule.rec.kind !== 'none') return false; }
+  const end = e.endTime ? toMin(e.endTime) : toMin(e.time) + 60;
+  return end < nowMin;
+}
+const patchDay = (p: Partial<MorningPlan>) => act(A.patchMorning, today(), p);
+const still = () => mode === 'morning';
+const hm = (ms: number) => fmtTime(hhmm(ms), S().settings.timeFormat);
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+function listJoin(xs: string[]) { return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`; }
+
 export async function startMorning() {
   if (mode !== 'idle') cancel();
   mode = 'morning'; emit();
-  const st = S(); const t = today(); const L = levelFor('morning');
-  const ag = agendaFor(st, t, t).filter((e) => !e.done);
-  say(`Good morning${name() ? `, ${name()}` : ''}! ☀️`);
-  if (ag.length) show(agendaCard(`Today: ${ag.length} thing${ag.length > 1 ? 's' : ''}`, ag));
-  else say('Nothing is scheduled for today yet.');
+  const t = today();
+  if (!S().morning[t]?.awakeAt) patchDay({ awakeAt: clock() });
+  const ds = dayState(S(), t, clock());
+  if (ds === 'committed' || ds === 'active' || ds === 'done') { await committedCheck(ds); return endMorning(); }
+  const p = S().morning[t];
+  if (p?.briefedAt) say(pick(['Welcome back! Let’s pick up where we left off.', 'Hey again! Picking up where we were.']));
+  else if (!(await briefing())) return endMorning();
+  const p2 = S().morning[t];
+  if (!(p2?.plannedAt || p2?.planSkipped || p2?.completedAt)) {
+    const r = await planning();
+    if (r !== 'done') return endMorning();
+  }
+  await getMoving();
+  endMorning();
+}
+function endMorning() { if (mode === 'morning') { mode = 'idle'; emit(); drain(); } }
 
+/** Phase 1: lying-in-bed friendly. Feelings, then the day at a glance. No pressure. */
+async function briefing(): Promise<boolean> {
+  const t = today(); const now = clock(); const nowMin = toMin(hhmm(now)); const L = levelFor('morning');
+  const late = nowMin >= 12 * 60;
+  say(late ? `Hey${name() ? ` ${name()}` : ''}! Good morning, whenever your morning is ☀️` : `Good morning${name() ? `, ${name()}` : ''}! ☀️`);
+  const mood = await ask('How are you feeling?', { kind: 'choice', options: [['😫', 'Rough'], ['😕', 'Meh'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']].map(([e, l]) => ({ label: `${e} ${l}`, value: e })) });
+  if (!still()) return false;
+  let sleep: string | undefined; let energy: number | undefined;
+  if (L >= 2) {
+    const a = await ask('How did you sleep?', { kind: 'choice', options: [{ label: 'Badly', value: 'bad' }, { label: 'So-so', value: 'ok' }, { label: 'Well', value: 'good' }] });
+    if (!still()) return false;
+    if (typeof a === 'string') sleep = a;
+  }
+  const e = await ask('And your energy?', { kind: 'choice', options: ['1 🪫', '2', '3', '4', '5 ⚡'].map((x, i) => ({ label: x, value: String(i + 1) })) });
+  if (!still()) return false;
+  if (e) energy = Number(e);
+  patchDay({ mood: typeof mood === 'string' ? mood : undefined, sleep, energy });
+  if ((energy && energy <= 2) || sleep === 'bad' || mood === '😫') say(pick(['Thanks for telling me. We’ll keep today gentle.', 'Noted. Light day, then. We’ll focus on what really matters.']));
+
+  // The day at a glance
+  const st = S(); const all = agendaFor(st, t, t);
+  const kindOf = (x: Entry) => (x.src === 'event' ? st.events.find((v) => v.id === x.id)?.kind : undefined);
+  const blocks = all.filter((x) => x.src === 'event' && ['work', 'class', 'study'].includes(kindOf(x) ?? '') && !x.done);
+  const appts = all.filter((x) => (x.src === 'event' || x.src === 'petvisit') && !x.done && !blocks.includes(x));
+  const outside = outsideEventsOn(t);
+  const missed = appts.filter((x) => isMissed(x, nowMin));
+  const tasks = all.filter((x) => x.src === 'task' && !x.done);
+  const overdue = tasks.filter((x) => x.overdue).length;
+  const bills = [...all, ...agendaFor(st, addDays(t, 1), t)].filter((x) => (x.src === 'bill' || x.src === 'sub') && !x.done);
+  const bits: string[] = [];
+  const nAppt = appts.length + outside.length;
+  if (blocks.length) bits.push(listJoin(blocks.map((x) => `${x.title.toLowerCase()}${x.time ? ` from ${fmtTime(x.time, st.settings.timeFormat)}` : ''}`)));
+  if (nAppt) bits.push(plural(nAppt, 'appointment'));
+  if (tasks.length) bits.push(`${plural(tasks.length, 'outstanding task')}${overdue ? ` (${overdue} overdue)` : ''}`);
+  if (bills.length) bits.push(bills.length === 1 ? `a bill due ${bills[0].date === t ? 'today' : 'tomorrow'}` : `${bills.length} bills due by tomorrow`);
+  say(bits.length ? `You’ve got ${listJoin(bits)}.` : 'Nothing’s booked today. A clean slate.');
+  const show1 = [...blocks, ...appts, ...tasks.filter((x) => x.overdue || x.priority === 'high'), ...tasks.filter((x) => !x.overdue && x.priority !== 'high'), ...bills].slice(0, 10);
+  if (show1.length) show(agendaCard('Today', show1));
+  const meds = all.filter((x) => x.src === 'med' && !x.done).length;
+  const care = all.filter((x) => (x.src === 'plant' || x.src === 'petcare') && !x.done).map((x) => x.title);
+  const remind = [meds ? `${plural(meds, 'dose')} of meds` : '', ...care.slice(0, 3)].filter(Boolean);
+  if (remind.length) say(`Also on your radar: ${listJoin(remind)}.`);
+  if (missed.length) say(`${missed.map((x) => `“${x.title}”`).join(', ')} ${missed.length > 1 ? 'were' : 'was'} earlier. We’ll sort ${missed.length > 1 ? 'those' : 'that'} out when we plan. No stress.`);
+  const prev = S().morning[t];
+  if (prev?.priorities?.length) { const pr = prev.priorities.map((k) => all.find((x) => x.key === k)?.title).filter(Boolean); if (pr.length) say(`Last night you picked: ${pr.join(', ')}.`); }
+  patchDay({ briefedAt: clock(), phase: 'planning' });
+
+  const go = await ask('Let’s take a look at your day?', { kind: 'choice', options: [{ label: 'Let’s plan', value: 'plan' }, { label: 'It’s already planned', value: 'skip' }, { label: 'Later', value: 'later' }] });
+  if (!still()) return false;
+  if (go === 'skip') { patchDay({ planSkipped: true, phase: 'ready', completedAt: clock() }); return true; }
+  if (go === 'later' || go == null) { remindLater('No rush. Open me when you’re ready and we’ll pick up from here.'); return false; }
+  return true;
+}
+
+/** Phase 2: plan with the existing planner. Skippable at every step. */
+async function planning(): Promise<'done' | 'paused'> {
+  const t = today(); const nowMin = toMin(hhmm(clock())); const L = levelFor('morning');
+  const p = S().morning[t];
   const deferred: string[] = [];
-  const overdue = ag.filter((e) => e.overdue && e.src === 'task');
+
+  // Came back from the timeline?
+  if (p?.phase === 'planning' && p.priorities?.length) {
+    const a = await ask('Happy with your plan?', { kind: 'choice', options: [{ label: 'Yes, I’m done', value: 'yes' }, { label: 'Open the timeline', value: 'tl' }, { label: 'Plan with me', value: 'again' }] });
+    if (!still()) return 'paused';
+    if (a === 'yes') return finishPlan();
+    if (a === 'tl') return openTimeline();
+  }
+
+  // Missed commitments: just a quick review, no judgement.
+  const all = agendaFor(S(), t, t);
+  const missed = all.filter((x) => (x.src === 'event' || x.src === 'petvisit') && !x.done && isMissed(x, nowMin)).slice(0, 3);
+  for (const m of missed) {
+    const a = await ask(`“${m.title}” was at ${fmtTime(m.time!, S().settings.timeFormat)}. What happened?`, { kind: 'choice', options: [{ label: 'It’s done', value: 'done' }, { label: 'Missed it', value: 'missed' }, { label: 'Still happening', value: 'later' }] });
+    if (!still()) return 'paused';
+    if (a === 'done') act(A.toggleKey, m.key, true);
+    if (a === 'missed') say(pick(['Okay. Want to rebook it? Just tell me when, like “dentist friday at 2”.', 'Got it. If it needs rebooking, tell me the new time any time.']));
+  }
+
+  // Overdue to-dos
+  const overdue = agendaFor(S(), t, t).filter((e) => e.overdue && e.src === 'task' && !e.done);
   if (overdue.length) {
-    const a = await ask(`${overdue.length} overdue task${overdue.length > 1 ? 's' : ''}. What should we do?`, { kind: 'choice', options: [{ label: 'Do them today', value: 'today' }, { label: 'Move to tomorrow', value: 'tmrw' }, { label: 'Pick for me', value: 'pick' }, { label: 'Leave them', value: 'leave' }] });
+    const a = await ask(`${plural(overdue.length, 'overdue task')}. What should we do?`, { kind: 'choice', options: [{ label: 'Do them today', value: 'today' }, { label: 'Move to tomorrow', value: 'tmrw' }, { label: 'Let me pick', value: 'pick' }, { label: 'Leave them', value: 'leave' }] });
+    if (!still()) return 'paused';
     if (a === 'today') act((s: AppState) => { for (const e of overdue) { const x = s.tasks.find((y) => y.id === e.id); if (x) x.due = t; } });
     else if (a === 'tmrw') { for (const e of overdue) act(A.deferEntry, e); deferred.push(...overdue.map((e) => e.key)); say(`Moved ${overdue.length} to tomorrow.`); }
     else if (a === 'pick') {
-      const pick = await ask('Which ones are happening today? The rest move to tomorrow.', { kind: 'multi', options: overdue.map((e) => ({ label: e.title, value: e.key })), doneLabel: 'Save' });
-      const keep = new Set(Array.isArray(pick) ? pick : []);
+      const pk = await ask('Which ones are happening today? The rest move to tomorrow.', { kind: 'multi', options: overdue.map((e) => ({ label: e.title, value: e.key })), doneLabel: 'Save' });
+      if (!still()) return 'paused';
+      const keep = new Set(Array.isArray(pk) ? pk : []);
       act((s: AppState) => { for (const e of overdue) { const x = s.tasks.find((y) => y.id === e.id); if (x && keep.has(e.key)) x.due = t; } });
       for (const e of overdue) if (!keep.has(e.key)) { act(A.deferEntry, e); deferred.push(e.key); }
     }
   }
 
-  await freeEntryLoop('What do you want to get done today? Add anything: tasks, appointments, errands. Tap “That’s it” when you’re done.', 'That’s it');
+  await freeEntryLoop('Anything to add? Tasks, errands, appointments. Type or talk.', 'Nothing to add');
+  if (!still()) return 'paused';
 
-  const todayList = agendaFor(S(), t, t).filter((e) => !e.done && e.src !== 'med');
-  let priorities: string[] = [];
+  // Priorities
+  const todayList = agendaFor(S(), t, t).filter((e) => !e.done && e.src !== 'med' && e.src !== 'routine');
+  let priorities = S().morning[t]?.priorities ?? [];
   if (todayList.length >= 2) {
-    const a = await ask(L >= 2 ? 'Which are your must-dos? Pick up to 3.' : 'What matters most today? Pick one.', L >= 2 ? { kind: 'multi', options: todayList.slice(0, 12).map((e) => ({ label: e.title, value: e.key, hint: e.time })), doneLabel: 'Set priorities' } : { kind: 'choice', options: todayList.slice(0, 8).map((e) => ({ label: e.title, value: e.key })) });
-    priorities = (Array.isArray(a) ? a : a ? [a] : []).slice(0, 3);
+    const a = await ask(L >= 2 ? 'What are today’s must-dos? Up to 3.' : 'What matters most today?', L >= 2 ? { kind: 'multi', options: todayList.slice(0, 12).map((e) => ({ label: e.title, value: e.key, hint: e.time })), doneLabel: 'These' } : { kind: 'choice', options: todayList.slice(0, 8).map((e) => ({ label: e.title, value: e.key })) });
+    if (!still()) return 'paused';
+    const chosen = (Array.isArray(a) ? a : a ? [a] : []).slice(0, 3);
+    if (chosen.length) priorities = chosen;
   } else if (todayList.length === 1) priorities = [todayList[0].key];
+  patchDay({ priorities, deferred: [...(S().morning[t]?.deferred ?? []), ...deferred] });
 
-  let energy: number | undefined;
-  if (L >= 3) {
-    const a = await ask('Energy check: how much do you have today?', { kind: 'choice', options: ['1 🪫', '2', '3', '4', '5 ⚡'].map((x, i) => ({ label: x, value: String(i + 1) })) });
-    if (a) energy = Number(a);
-    if (energy && energy <= 2) say('Low-energy day noted. Focus on the must-dos; routines can use their low-energy versions.');
+  // Is it realistic? To-dos vs free time, scaled by energy.
+  const st = S();
+  const todos = st.tasks.filter((x) => (x.due === t || (x.due && x.due < t)) && !st.completions[`task:${x.id}@once`] && !st.completions[`task:${x.id}@${t}`] && (!x.repeat || x.repeat.kind === 'none'));
+  const load = todos.reduce((n, x) => n + (x.estMin ?? 30), 0);
+  const free = freeMinutes(st, t, Math.max(nowMin, 0));
+  const energy = st.morning[t]?.energy ?? 3;
+  const room = Math.round(free * (energy <= 2 ? 0.5 : 0.8));
+  if (load > room && todos.length > 1) {
+    const hrs = (m: number) => (m >= 60 ? `${Math.round(m / 30) / 2}h` : `${m} min`);
+    const movable = todos.filter((x) => !priorities.includes(`task:${x.id}@once`) && !priorities.some((k) => k.includes(x.id)));
+    if (movable.length) {
+      const a = await ask(`That’s about ${hrs(load)} of to-dos and roughly ${hrs(free)} free${energy <= 2 ? ', on a low-energy day' : ''}. Move some to tomorrow?`, { kind: 'multi', options: movable.slice(0, 10).map((x) => ({ label: x.title, value: x.id, hint: x.estMin ? `${x.estMin} min` : undefined })), doneLabel: 'Move these' });
+      if (!still()) return 'paused';
+      const ids = Array.isArray(a) ? a : [];
+      if (ids.length) { act((s: AppState) => { for (const x of s.tasks) if (ids.includes(x.id)) { x.due = addDays(t, 1); x.postponed = (x.postponed ?? 0) + 1; } }); say(`Moved ${ids.length} to tomorrow. Much more doable.`); }
+    }
   }
 
-  // Optional extras, depending on how curious/involved you've asked me to be.
-  let note: string | undefined;
-  const cur = assistOf().dials?.curiosity ?? 3;
-  if (cur >= 3) {
-    const a = await ask('Anything you’re looking forward to today?', { kind: 'text', placeholder: 'Big or tiny…', skipLabel: 'Skip' });
-    if (typeof a === 'string' && a.trim()) note = `Looking forward to: ${a.trim()}`;
+  // Overlaps on the timeline
+  const blocks = timelineFor(S(), t, t).blocks.filter((b) => b.start && b.end && !b.done && b.kind !== 'habit').sort((x, y) => toMin(x.start!) - toMin(y.start!));
+  for (let i = 1; i < blocks.length; i++) if (toMin(blocks[i].start!) < toMin(blocks[i - 1].end!) && toMin(blocks[i].end!) > nowMin) {
+    say(`Heads up: “${blocks[i - 1].title}” and “${blocks[i].title}” overlap around ${fmtTime(blocks[i].start!, S().settings.timeFormat)}.`); break;
   }
+
   if (L >= 3 && trackerEnabled('food') && !S().food.some((f) => f.date === t)) {
     const a = await ask('Any idea what you’ll eat today? (Helps you not skip meals.)', { kind: 'text', placeholder: 'e.g. eggs, leftovers, takeout', skipLabel: 'Skip' });
-    if (typeof a === 'string' && a.trim()) note = `${note ? `${note}\n` : ''}Meals: ${a.trim()}`;
+    if (!still()) return 'paused';
+    if (typeof a === 'string' && a.trim()) patchDay({ note: `${S().morning[t]?.note ? `${S().morning[t]?.note}\n` : ''}Meals: ${a.trim()}` });
   }
-  if (L >= 3 && trackerEnabled('outfits') && !(S().outfits ?? []).some((o) => o.scheduled === t) && (S().outfits ?? []).length) {
-    const a = await ask('Wearing one of your saved outfits today?', { kind: 'choice', options: [...(S().outfits ?? []).slice(0, 5).map((o) => ({ label: o.name, value: o.id })), { label: 'Not today', value: 'no' }] });
-    if (typeof a === 'string' && a !== 'no') act((s: AppState) => { const o = s.outfits?.find((x) => x.id === a); if (o) o.scheduled = t; });
+
+  const a = await ask('Want to fine-tune on the timeline? Drag things in, change how long they take.', { kind: 'choice', options: [{ label: 'Looks good', value: 'ok' }, { label: 'Open the timeline', value: 'tl' }] });
+  if (!still()) return 'paused';
+  if (a === 'tl') return openTimeline();
+  return finishPlan();
+}
+
+function openTimeline(): 'paused' {
+  patchDay({ phase: 'planning' });
+  try { localStorage.setItem('sd.panel', '2'); localStorage.setItem('sd.drawer', '1'); } catch { /* */ }
+  say('Take your time. Open me when you’re done and we’ll pick a start time.');
+  act(A.openCategory, 'planning');
+  window.dispatchEvent(new Event('neurotica:close-assistant'));
+  return 'paused';
+}
+
+function finishPlan(): 'done' {
+  const t = today(); const st = S(); const all = agendaFor(st, t, t);
+  const pr = (st.morning[t]?.priorities ?? []).map((k) => all.find((e) => e.key === k)?.title).filter(Boolean);
+  const nextFixed = all.filter((e) => (e.src === 'event' || e.src === 'petvisit') && e.time && toMin(e.time) > toMin(hhmm(clock())) && !e.done).sort((x, y) => toMin(x.time!) - toMin(y.time!))[0];
+  patchDay({ plannedAt: clock(), phase: 'ready', completedAt: clock() });
+  say(`Perfect, your day’s planned ✨${pr.length ? ` Focus: ${pr.join(', ')}.` : ''}${nextFixed ? ` First fixed thing: ${nextFixed.title} at ${fmtTime(nextFixed.time!, st.settings.timeFormat)}.` : ''}`);
+  return 'done';
+}
+
+function remindLater(text: string, min = 30) {
+  patchDay({ nudgeAt: clock() + min * 60_000 });
+  say(`${text} I’ll check back in ${min} min. No strikes, promise.`);
+}
+
+/** Phase 3: commit to a start time. Only now does morning accountability switch on. */
+async function getMoving() {
+  const t = today(); const st = S();
+  const routine = st.routines.find((r) => r.category === 'morning' && r.active);
+  const a = await ask(routine ? 'Alright, we’ve got a plan! Ready to get moving?' : 'Alright, we’ve got a plan! When do you want to get going?', { kind: 'choice', options: [
+    { label: 'Start now', value: '0' }, { label: 'Give me 5 min', value: '5' }, { label: 'Give me 15 min', value: '15' }, { label: 'Give me 30 min', value: '30' }, { label: 'Pick a time', value: 'time' }, { label: 'Remind me later', value: 'later' }] });
+  if (!still()) return;
+  if (a === 'later' || a == null) return remindLater('Okay.');
+  let at = clock();
+  if (a === 'time') {
+    const base = Math.ceil((toMin(hhmm(clock())) + 10) / 15) * 15;
+    const opts = [0, 15, 30, 60, 90].map((d) => fromMin(Math.min(base + d, 1439)));
+    const b = await ask('What time?', { kind: 'choice', options: opts.map((x) => ({ label: fmtTime(x, st.settings.timeFormat), value: x })) });
+    if (!still()) return;
+    if (typeof b !== 'string' || !/^\d\d:\d\d$/.test(b)) return remindLater('No worries.');
+    at = new Date(`${t}T${b}:00`).getTime();
+    if (at < clock()) at = clock();
+  } else at = clock() + Number(a) * 60_000;
+  commitStart(at, routine?.name);
+}
+
+function commitStart(at: number, routineName?: string) {
+  const st = S();
+  patchDay({ committedAt: clock(), routineAt: at, nudgeAt: undefined });
+  const strict = st.settings.strictMode;
+  if (at - clock() < 60_000) {
+    say(pick(['Let’s go! ☀️', 'Love it. Let’s go! ☀️']));
+    if (routineName) { const r = st.routines.find((x) => x.name === routineName); if (r?.steps?.length) say(`${r.name}:\n${r.steps.map((x, i) => `${i + 1}. ${x.title}`).join('\n')}\nTick them off in Routines, or tell me “done with my morning routine”.`); }
+  } else say(`Locked in for ${hm(at)}. Until then, no pressure.${strict ? ' From then on your strict-mode alarms and strikes apply as usual.' : ' I’ll nudge you then.'}`);
+}
+
+/** Already committed today: just a light status, with an easy way to adjust. */
+async function committedCheck(ds: DayState) {
+  const t = today(); const p = S().morning[t];
+  if (ds === 'done') { say(pick(['Morning routine done ✅ You’re all set.', 'You’ve already done your morning routine. Nice.'])); return; }
+  const when = p?.routineAt ? hm(p.routineAt) : 'now';
+  const a = await ask(ds === 'committed' ? `You’re set to start your morning routine at ${when}.` : `Your morning routine started at ${when}. How’s it going?`, { kind: 'choice', options: ds === 'committed'
+    ? [{ label: 'Start now', value: 'now' }, { label: 'Change the time', value: 'change' }, { label: 'That’s fine', value: 'ok' }]
+    : [{ label: 'Done!', value: 'done' }, { label: 'Give me 5 min', value: '5' }, { label: 'On it', value: 'ok' }] });
+  if (!still()) return;
+  if (a === 'now') commitStart(clock());
+  else if (a === 'change') await getMoving();
+  else if (a === 'done') { const r = S().routines.find((x) => x.category === 'morning' && x.active); if (r) show({ kind: 'receipt', lines: [complete(`routine:${r.id}@${t}`, r.name)] }); }
+  else if (a === '5') {
+    // A snooze after the start time: tracked like any alarm snooze (no strike for asking).
+    const r = S().routines.find((x) => x.category === 'morning' && x.active);
+    if (r) act((s: AppState) => { const rt = s.alarms[`routine:${r.id}@${t}`]; if (rt) { rt.nextRingAt = clock() + 5 * 60_000; rt.noCount++; } });
+    patchDay({ routineAt: clock() + 5 * 60_000 });
+    say('Okay, 5 minutes. Then let’s go.');
   }
-  const prev = S().morning[t];
-  const plan: MorningPlan = { date: t, priorities, order: prev?.order ?? [], deferred: [...(prev?.deferred ?? []), ...deferred], energy, note: note ?? prev?.note, completedAt: clock() };
-  act(A.saveMorning, plan);
-  const top = priorities.map((k) => todayList.find((e) => e.key === k)?.title).filter(Boolean);
-  say(top.length ? `Plan saved ✨ Today's focus: ${top.join(', ')}. You've got this.` : 'Plan saved ✨ Have a good one.');
-  mode = 'idle'; emit(); drain();
 }
 
 export async function startNight() {

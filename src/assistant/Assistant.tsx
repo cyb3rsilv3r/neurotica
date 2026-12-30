@@ -21,11 +21,13 @@ export function AssistantButton() {
   const home = useApp().route.view === 'home'; // lift above the room's area tabs
   useEffect(() => {
     const o = () => setOpen(true);
+    const c = () => setOpen(false);
     window.addEventListener('neurotica:open-assistant', o);
+    window.addEventListener('neurotica:close-assistant', c);
     // First run: open straight into the chat setup.
     let first = false; try { first = localStorage.getItem('neurotica.startSetup') === '1'; if (first) localStorage.removeItem('neurotica.startSetup'); } catch { /* */ }
     if (first) { setOpen(true); setTimeout(() => { void E.beginSetup(); }, 300); }
-    return () => window.removeEventListener('neurotica:open-assistant', o);
+    return () => { window.removeEventListener('neurotica:open-assistant', o); window.removeEventListener('neurotica:close-assistant', c); };
   }, []);
   return (
     <>

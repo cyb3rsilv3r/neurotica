@@ -54,7 +54,7 @@ export default function App() {
   useEffect(() => { const off = subscribeApp(() => {
     const st = getState(); const d = dateKey(Date.now());
     const done = st.routines.some((r) => r.category === 'morning' && st.completions[`routine:${r.id}@${d}`]);
-    if (!done) return;
+    if (!done || st.morning[d]?.briefedAt || st.morning[d]?.completedAt) return; // already briefed in the morning check-in
     try { if (localStorage.getItem('neurotica.briefed') === d) return; localStorage.setItem('neurotica.briefed', d); } catch { return; }
     setTimeout(() => act(A.go, { view: 'tracker', cat: 'routines', tracker: 'briefing' }), 600);
   }); return () => { off(); }; }, []);

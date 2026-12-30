@@ -11,7 +11,7 @@ import { outsideEventsOn } from '../features/calendars';
 import { act, getState } from '../store/store';
 import { agendaFor, trackerOn, EVENT_ICONS } from '../core/agenda';
 import { occursOn, nextOccurrence } from '../core/schedule';
-import { addDays, toMin, fromMin } from '../core/time';
+import { addDays, toMin, fromMin, hhmm } from '../core/time';
 import type { AppState, CalEvent, DateKey, HHMM, PlannerSection, Priority, Task } from '../core/types';
 import { DEFAULT_SECTIONS } from '../core/defaults';
 
@@ -117,7 +117,10 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
     if (!trackerOn(s, r.category.startsWith('skincare') ? 'skincare' : 'routines')) continue;
     const dur = Math.max(10, r.steps.reduce((m, x) => m + (x.minutes ?? 0), 0) || 20);
     const key = `routine:${r.id}@${date}`;
-    blocks.push({ key, kind: 'routine', id: r.id, title: r.name, icon: r.icon, color: r.color, sectionId: 'routine', date, start: r.schedule.time, end: fromMin(Math.min(toMin(r.schedule.time) + dur, 1439)), done: !!s.completions[key], recurring: true, locked: true });
+    // Morning routine sits at the start time you committed to, when you've picked one.
+    const mp = r.category === 'morning' ? s.morning[date] : undefined;
+    const st0 = mp?.committedAt && mp.routineAt ? hhmm(mp.routineAt) : r.schedule.time;
+    blocks.push({ key, kind: 'routine', id: r.id, title: r.name, icon: r.icon, color: r.color, sectionId: 'routine', date, start: st0, end: fromMin(Math.min(toMin(st0) + dur, 1439)), done: !!s.completions[key], recurring: true, locked: true });
   }
   // Habits with a time (hygiene, the weekly skin photo…) are short locked blocks too.
   for (const h of s.habits) {

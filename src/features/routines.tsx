@@ -334,7 +334,8 @@ export function AlarmsTracker() {
       {ring.length > 0 && <Section title="Ringing now"><ListCard>{ring.map((k) => <Row key={k} title={findEntry(s, k, today)?.title ?? (k.startsWith('checkin') ? 'Check-in' : k)} sub="Waiting for your answer" />)}</ListCard></Section>}
       {pending.length > 0 && <Section title="Asking again soon"><ListCard>{pending.map((a) => <Row key={a.key} title={findEntry(s, a.key, today)?.title ?? 'Check-in'} sub={`Next ring in ${fmtDuration(a.nextRingAt - now)} · said “No” ${a.noCount}×`} />)}</ListCard></Section>}
       <Section title="Check-in alarms">
-        <Card><Toggle checked={s.settings.checkInAlarms} onChange={(v) => act(A.updateSettings, { checkInAlarms: v })} label="Ring for morning and nightly check-ins" hint={`${fmtTime(s.settings.morningTime, s.settings.timeFormat)} and ${fmtTime(s.settings.nightTime, s.settings.timeFormat)}`} /></Card>
+        <Card><Toggle checked={s.settings.checkInAlarms} onChange={(v) => act(A.updateSettings, { checkInAlarms: v })} label="Ring for morning and nightly check-ins" hint={`${fmtTime(s.settings.morningTime, s.settings.timeFormat)} and ${fmtTime(s.settings.nightTime, s.settings.timeFormat)}. The morning one stops once you’ve opened your check-in.`} />
+          <Toggle checked={s.settings.holdMorningRoutine !== false} onChange={(v) => act(A.updateSettings, { holdMorningRoutine: v })} label="Morning routine waits for my start time" hint="Its alarms and strikes begin only after you pick a start time in the morning check-in. Off: they ring at the routine’s set time." /></Card>
       </Section>
       <Section title="Alarms this week">
         {withAlarms.length ? <ListCard>{withAlarms.map((e) => <Row key={e.key} onClick={() => act(A.go, e.route)} leading={<span className="text-xl">{e.icon}</span>} title={e.title} sub={`${fmtDate(e.date)} · rings ${fmtTime(e.alarm!.time ?? e.time ?? '09:00', s.settings.timeFormat)} · retry every ${e.alarm!.retryMin} min`} />)}</ListCard>

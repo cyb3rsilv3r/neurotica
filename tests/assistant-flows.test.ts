@@ -264,3 +264,46 @@ describe('notepad', () => {
     expect(S().feedback![0]).toMatchObject({ text: 'check-in card covers the nav', hasSolution: 'yes', solution: 'make it smaller' });
   });
 });
+
+describe('start of day: briefing → plan → get moving', () => {
+  it('walks the phases, saves progress, resumes, and commits a start time', async () => {
+    const d = t();
+    store.act((s: any) => { delete s.morning[d]; });
+    void E.startMorning(); await flush();
+    expect(S().morning[d]?.awakeAt).toBeTruthy();         // being up is its own state
+    expect(pending()?.kind).toBe('choice');               // How are you feeling?
+    await reply('🙂');
+    if (/sleep/i.test(E.snapshot().messages.slice(-1)[0]?.text ?? '')) await reply('good');
+    await reply('2');                                     // energy
+    expect(S().morning[d]?.energy).toBe(2);
+    expect(S().morning[d]?.briefedAt).toBeTruthy();
+    expect(pending()?.options?.map((o: any) => o.value)).toContain('plan');
+    E.cancel(); await flush();                            // leave mid-way
+    expect(S().morning[d]?.committedAt).toBeUndefined();
+
+    void E.startMorning(); await flush();                 // resume: no second briefing
+    expect(E.snapshot().messages.some((m: any) => /pick(ing)? up where/i.test(m.text ?? ''))).toBe(true);
+    // Work through planning, skipping everything
+    for (let i = 0; i < 12 && pending() && !pending().options?.some((o: any) => o.value === '15'); i++) {
+      const p = pending();
+      if (p.kind === 'text') E.answer(null as any); else if (p.kind === 'multi') E.answer([]); else E.answer(p.options.find((o: any) => ['ok', 'leave', 'yes'].includes(o.value))?.value ?? p.options[0].value);
+      await flush(); await flush();
+    }
+    expect(S().morning[d]?.plannedAt).toBeTruthy();
+    expect(pending()?.options?.map((o: any) => o.value)).toEqual(['0', '5', '15', '30', 'time', 'later']);
+    const before = store.now();
+    await reply('15');
+    const m = S().morning[d]!;
+    expect(m.committedAt).toBeTruthy();
+    expect(m.routineAt! - before).toBeGreaterThanOrEqual(14 * 60_000);
+  });
+
+  it('“remind me later” is a gentle nudge, not a commitment', async () => {
+    const d = t();
+    store.act((s: any) => { s.morning[d] = { date: d, priorities: [], order: [], deferred: [], awakeAt: store.now(), briefedAt: store.now(), plannedAt: store.now(), completedAt: store.now(), phase: 'ready' }; });
+    void E.startMorning(); await flush();
+    await reply('later');
+    expect(S().morning[d]?.committedAt).toBeUndefined();
+    expect(S().morning[d]?.nudgeAt).toBeGreaterThan(store.now());
+  });
+});
