@@ -10,6 +10,7 @@ import { MANUAL, SECTIONS, type Topic } from './manual';
 import { cx } from '../ui/kit';
 import { useNow } from '../store/store';
 import * as E from './engine';
+import * as Q from './actions';
 import { savePhoto } from '../services/photos';
 
 const useAssistant = () => useSyncExternalStore(E.subscribe, E.snapshot);
@@ -44,7 +45,10 @@ export function AssistantButton() {
 function Panel({ onClose }: { onClose: () => void }) {
   const a = useAssistant();
   const [text, setText] = useState('');
+  const [menu, setMenu] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  // Prefill the message box when a question already has an answer (e.g. editing your name).
+  useEffect(() => { if (a.pending?.kind === 'text' && a.pending.value) setText(a.pending.value); }, [a.pending]);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { E.greet(); }, []);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [a.messages.length, a.pending]);
@@ -55,7 +59,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   return (
     <CloseCtx.Provider value={onClose}>
     <div className="fixed inset-0 z-[65] flex flex-col bg-bg/60 backdrop-blur-sm sm:items-start sm:justify-end sm:p-4" role="dialog" aria-label="Assistant">
-      <div className="flex flex-col bg-bg h-full sm:h-[min(720px,90vh)] w-full sm:max-w-md sm:rounded-3xl sm:border-2 sm:border-line shadow-cozy overflow-hidden">
+      <div className="relative flex flex-col bg-bg h-full sm:h-[min(720px,90vh)] w-full sm:max-w-md sm:rounded-3xl sm:border-2 sm:border-line shadow-cozy overflow-hidden">
         <header className="flex items-center gap-2 px-4 py-3 border-b-2 border-line safe-top">
           <MessageCircleHeart size={22} className="text-accent" />
           <div className="flex-1"><div className="font-display font-semibold leading-tight">Neura</div><div className="text-xs text-muted">Works offline · nothing leaves your device</div></div>
@@ -64,7 +68,7 @@ function Panel({ onClose }: { onClose: () => void }) {
 
         <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2" aria-live="polite">
           {a.messages.map((m) => <Bubble key={m.id} m={m} />)}
-          {a.pending && <AskBox ask={a.pending} />}
+          {a.pending && <AskBox ask={a.pending} guided={a.mode !== 'idle'} />}
           <div ref={end} />
         </div>
 
@@ -84,6 +88,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         {a.mode !== 'idle' && !a.pending && <div className="px-3 pb-2 text-xs text-muted">Working…</div>}
 
         <form className="flex items-end gap-2 border-t-2 border-line px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <button type="button" onClick={() => setMenu(true)} aria-label="Everything Neura can do" className="h-11 w-11 shrink-0 rounded-full border-2 border-accent text-accent grid place-items-center text-2xl leading-none font-light">＋</button>
           <label className="sr-only" htmlFor="asst-in">Message</label>
           <textarea id="asst-in" ref={input} rows={1} value={text} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
@@ -91,7 +96,8 @@ function Panel({ onClose }: { onClose: () => void }) {
             className="flex-1 resize-none rounded-2xl border-2 border-line bg-surface px-3 py-2.5 text-base max-h-32" />
           <button type="submit" disabled={!text.trim()} aria-label="Send" className="h-11 w-11 shrink-0 rounded-full bg-accent text-accentInk grid place-items-center disabled:opacity-40"><Send size={18} /></button>
         </form>
-        <p className="px-4 pb-2 -mt-1 text-[11px] text-muted flex items-center gap-1"><Mic size={11} /> Use your keyboard’s mic to talk. Say “undo” to take back the last change.</p>
+        <p className="px-4 pb-2 -mt-1 text-[11px] text-muted flex items-center gap-1"><Mic size={11} /> Type, talk, or tap ＋. Say “undo” to take back the last change.</p>
+        {menu && <QuickMenu onClose={() => setMenu(false)} onLeave={onClose} />}
       </div>
     </div>
     </CloseCtx.Provider>
@@ -263,15 +269,31 @@ function DialAsk({ start }: { start: number }) {
   );
 }
 
-function AskBox({ ask }: { ask: E.Ask }) {
-  const [sel, setSel] = useState<string[]>([]);
-  useEffect(() => setSel([]), [ask]);
+/** Back, Save for later, Progress, Do something else: only the ones this question offers. */
+function Controls({ ask, guided }: { ask: E.Ask; guided: boolean }) {
+  const list = [...(ask.controls ?? [])];
+  if (guided && !list.includes('other')) list.push('other');
+  if (!list.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 pl-1 pt-1.5">
+      {list.map((c) => <button key={c} type="button" onClick={() => E.control(c)} className="rounded-full border border-line px-2.5 min-h-8 text-xs font-semibold text-muted hover:bg-surface2">{E.CTL_LABEL[c]}</button>)}
+    </div>
+  );
+}
+
+function AskBox({ ask, guided }: { ask: E.Ask; guided: boolean }) {
+  return <div><AskInner ask={ask} /><Controls ask={ask} guided={guided} /></div>;
+}
+
+function AskInner({ ask }: { ask: E.Ask }) {
+  const [sel, setSel] = useState<string[]>(ask.kind === 'multi' ? ask.selected ?? [] : []);
+  useEffect(() => setSel(ask.kind === 'multi' ? ask.selected ?? [] : []), [ask]);
   const chip = 'rounded-full border-2 px-3 min-h-10 text-sm font-semibold transition';
   if (ask.kind === 'choice') return (
     <div className="flex flex-wrap gap-1.5 pl-1">
       {ask.options.map((o) => (
-        <button key={o.value} type="button" onClick={() => E.answer(o.value, o.label)} className={cx(chip, 'border-accent bg-surface flex items-center gap-1.5')}>
-          {o.color && <span className="h-4 w-4 rounded-full border border-line" style={{ background: o.color }} aria-hidden />}{o.label}
+        <button key={o.value} type="button" aria-pressed={ask.current === o.value} onClick={() => E.answer(o.value, o.label)} className={cx(chip, ask.current === o.value ? 'border-accent bg-accent text-accentInk' : 'border-accent bg-surface', 'flex items-center gap-1.5')}>
+          {o.color && <span className="h-4 w-4 rounded-full border border-line" style={{ background: o.color }} aria-hidden />}{ask.current === o.value && '✓ '}{o.label}
         </button>
       ))}
       {!ask.options.some((o) => ['skip', 'no', 'none', 'leave'].includes(o.value)) && <button type="button" onClick={() => E.answer(null, 'Skip')} className={cx(chip, 'border-line text-muted')}>Skip</button>}
@@ -296,5 +318,46 @@ function AskBox({ ask }: { ask: E.Ask }) {
   if (ask.kind === 'dial') return <DialAsk start={ask.value} />;
   return (
     <div className="pl-1"><button type="button" onClick={() => E.answer(null, ask.skipLabel ?? 'Skip')} className={cx(chip, 'border-line text-muted')}>{ask.skipLabel ?? 'Skip'}</button></div>
+  );
+}
+
+/** The ＋ menu: everything Neura can do, by area, with recents and favourites. */
+function QuickMenu({ onClose, onLeave }: { onClose: () => void; onLeave: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const [, force] = useState(0);
+  const fav = Q.favourites();
+  const favs = fav.map(Q.findAction).filter(Boolean) as Q.Action[];
+  const rec = Q.recents().filter((x) => !fav.includes(x.id)).slice(0, 4);
+  const hits = q.trim() ? Q.MENU.flatMap((g) => g.actions).filter((x) => x.label.toLowerCase().includes(q.trim().toLowerCase())) : [];
+  const run = (x: Q.Action) => { onClose(); void Q.runAction(x, onLeave); };
+  const Row = ({ x }: { x: Q.Action }) => (
+    <div className="flex items-center gap-1">
+      <button type="button" onClick={() => run(x)} className="flex-1 flex items-center gap-2.5 rounded-2xl px-3 min-h-11 text-left text-sm font-semibold hover:bg-surface2"><span aria-hidden className="w-6 text-center">{x.icon}</span>{x.label}</button>
+      <button type="button" aria-label={fav.includes(x.id) ? `Unstar ${x.label}` : `Star ${x.label}`} onClick={() => { Q.toggleFav(x.id); force((n) => n + 1); }} className={cx('h-9 w-9 grid place-items-center rounded-full text-base', fav.includes(x.id) ? 'text-accent' : 'text-muted/50')}>{fav.includes(x.id) ? '★' : '☆'}</button>
+    </div>
+  );
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col justify-end bg-black/30" onClick={onClose}>
+      <div role="dialog" aria-label="Everything Neura can do" className="max-h-[85%] overflow-y-auto rounded-t-3xl border-t-2 border-line bg-bg px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line" />
+        <div className="flex items-center gap-2 mb-2">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search actions" aria-label="Search actions" className="flex-1 rounded-2xl border-2 border-line bg-surface px-3 min-h-11 text-base" />
+          <button type="button" onClick={onClose} aria-label="Close menu" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><X size={20} /></button>
+        </div>
+        {q.trim() ? (hits.length ? hits.map((x) => <Row key={x.id} x={x} />) : <p className="text-sm text-muted px-3 py-2">Nothing matches. You can also just type it to me.</p>) : (
+          <>
+            {favs.length > 0 && <div className="mb-1"><div className="px-3 pt-1 text-xs font-bold text-muted uppercase tracking-wide">★ Favourites</div>{favs.map((x) => <Row key={x.id} x={x} />)}</div>}
+            {rec.length > 0 && <div className="mb-1"><div className="px-3 pt-1 text-xs font-bold text-muted uppercase tracking-wide">Recent</div>{rec.map((x) => <Row key={x.id} x={x} />)}</div>}
+            {Q.MENU.map((g) => (
+              <div key={g.id} className="border-t border-line/60">
+                <button type="button" aria-expanded={open === g.id} onClick={() => setOpen(open === g.id ? null : g.id)} className="w-full flex items-center gap-2.5 px-3 min-h-12 text-left font-bold"><span aria-hidden className="w-6 text-center">{g.icon}</span><span className="flex-1">{g.label}</span><ChevronDown size={18} className={cx('transition', open === g.id && 'rotate-180')} /></button>
+                {open === g.id && <div className="pb-2">{g.actions.map((x) => <Row key={x.id} x={x} />)}</div>}
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

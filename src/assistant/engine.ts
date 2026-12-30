@@ -32,15 +32,22 @@ import { timelineFor } from '../planner/model';
 
 // ── conversation model ──────────────────────────────────────
 export interface Option { label: string; value: string; hint?: string; color?: string }
-export type Ask =
-  | { kind: 'choice'; options: Option[]; /** Typed text is also an answer. */ free?: boolean }
+/** Navigation buttons shown under a question (only the ones that apply). */
+export type Ctl = 'back' | 'later' | 'restart' | 'progress' | 'summary' | 'other';
+export const CTL_LABEL: Record<Ctl, string> = { back: '← Back', later: 'Save for later', restart: 'Start over', progress: 'Progress', summary: 'Back to summary', other: 'Do something else' };
+/** Pressing a control resolves the question with this token. */
+export const ctl = (c: Ctl) => `__ctl:${c}`;
+export const isCtl = (a: unknown, c?: Ctl): a is string => typeof a === 'string' && (c ? a === ctl(c) : a.startsWith('__ctl:'));
+type Common = { controls?: Ctl[] };
+export type Ask = Common & (
+  | { kind: 'choice'; options: Option[]; /** Typed text is also an answer. */ free?: boolean; /** Already-chosen answer, highlighted. */ current?: string }
   | { kind: 'photo'; skipLabel?: string }
   | { kind: 'edit'; value: string; saveLabel?: string }
-  | { kind: 'multi'; options: Option[]; doneLabel?: string }
-  | { kind: 'text'; placeholder?: string; skipLabel?: string }
+  | { kind: 'multi'; options: Option[]; doneLabel?: string; /** Pre-ticked. */ selected?: string[] }
+  | { kind: 'text'; placeholder?: string; skipLabel?: string; /** Prefilled in the message box. */ value?: string }
   | { kind: 'number'; placeholder?: string; skipLabel?: string }
   /** The neurometer: “How neurotic are we?” 1–5 with a live preview. */
-  | { kind: 'dial'; value: number };
+  | { kind: 'dial'; value: number });
 
 export interface ReceiptLine { id: string; text: string; undo?: () => void; undone?: boolean }
 export type Card =
@@ -92,6 +99,7 @@ export async function pickSuggestion(card: Extract<Card, { kind: 'suggest' }>, v
   messages.push({ id: uid('m'), from: 'me', text: label, at: Date.now() }); emit();
   if (value === '__mute' && card.mutable) { muteType(card.mutable); say('Got it, I won’t suggest that again. (You can undo this in Assistant settings.)'); return; }
   if (value === '__later') { say('No problem.'); return; }
+  if (value === '__stay') return;
   await card.onPick(value);
 }
 const today = () => dateKey(clock());
@@ -114,7 +122,8 @@ const sig = (i: Intent) => `${i.k}:${i.text.toLowerCase().replace(/\s+/g, ' ')}`
 export function greet() {
   if (messages.length) return;
   const st = S(); const t = today();
-  const hi = `Hi${name() ? ` ${name()}` : ''}! Tell me what you did or need to do and I'll file it. You can type, or use your keyboard's mic to talk.`;
+  let seen = false; try { seen = localStorage.getItem('neura.greeted') === '1'; localStorage.setItem('neura.greeted', '1'); } catch { /* */ }
+  const hi = seen ? pick([`Hey${name() ? ` ${name()}` : ''}! What’s up?`, `Hi${name() ? ` ${name()}` : ''}! What do you need?`, `Hey${name() ? ` ${name()}` : ''} 👋`]) : `Hi${name() ? ` ${name()}` : ''}! Tell me what you did or need to do and I’ll file it. Type, talk, or tap ＋ to see everything I can do.`;
   say(hi);
   const due = checkInDue();
   const mp = st.morning[t];
@@ -166,11 +175,14 @@ export function matchOption(options: Option[], typed: string): Option | undefine
 }
 
 /** The user typed or dictated something. */
-export async function send(text: string) {
+export async function send(text: string, echo = true) {
   const body = text.trim(); if (!body) return;
-  messages.push({ id: uid('m'), from: 'me', text: body, at: Date.now() }); emit();
+  if (echo) { messages.push({ id: uid('m'), from: 'me', text: body, at: Date.now() }); emit(); }
   if (pending) {
     const p = pending; const a = p.ask;
+    // Typed navigation words work like the control buttons.
+    const typedCtl: [Ctl, RegExp][] = [['back', /^(back|go back|previous|undo that answer|change (my |that |the )?(last )?answer)$/i], ['later', /^(save for later|finish later|pause|later)$/i], ['restart', /^(start over|restart|from the top)$/i], ['progress', /^(progress|how far (along )?am i|where are we)$/i], ['summary', /^(summary|back to (the )?summary|return to summary)$/i]];
+    for (const [c, re] of typedCtl) if (a.controls?.includes(c) && re.test(body)) { pending = null; emit(); p.resolve(ctl(c)); return; }
     // Typing “skip” (or the skip button's words) works like tapping Skip.
     const skipWords = 'skipLabel' in a && a.skipLabel ? norm(a.skipLabel) : '';
     if (/^(skip|skip it|skip this|pass)$/i.test(body) || (skipWords && norm(body) === skipWords)) { pending = null; emit(); p.resolve(null); return; }
@@ -188,7 +200,13 @@ export async function send(text: string) {
     if (a.kind === 'dial') { const n = Number(body.match(/[1-5]/)?.[0]); if (n) { pending = null; emit(); p.resolve(String(n)); return; } }
     if (a.kind === 'edit' && !/^(skip|cancel)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; }
     if (/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(null); return; }
-    if (mode === 'setup' || ((mode === 'morning' || mode === 'night') && (a.kind === 'choice' || a.kind === 'multi'))) { say(`I didn’t catch that one. Tap an answer above, type one of them, or say “skip”.`); return; }
+    if (mode === 'setup' || ((mode === 'morning' || mode === 'night') && (a.kind === 'choice' || a.kind === 'multi'))) {
+      // Not an answer. Maybe they want to do something else: offer to pause (progress is saved) and do that.
+      if (body.split(/\s+/).length >= 2) {
+        show({ kind: 'suggest', text: `That doesn’t look like an answer to the question. Want me to pause ${mode === 'setup' ? 'setup' : 'the check-in'} and do “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” instead? Your progress is saved.`, options: [{ label: 'Yes, do that', value: 'go' }, { label: 'No, back to the question', value: '__stay' }], onPick: async (v) => { if (v !== 'go') return; cancel(); await send(body); } });
+      } else say(`I didn’t catch that one. Tap an answer above, type one of them, or say “skip”.`);
+      return;
+    }
     // Not an answer: hold it and file it once this question is settled.
     queue.push(body);
     say('Noted, I’ll file that next. First, the question above 👆');
@@ -219,6 +237,13 @@ export function answer(value: Answer, label?: string) {
   const shown = label ?? (Array.isArray(value) ? (value.length ? value.map((v) => opts.find((o) => o.value === v)?.label ?? v).join(', ') : 'None') : value ?? 'Skip');
   messages.push({ id: uid('m'), from: 'me', text: shown, at: Date.now() }); emit();
   p.resolve(value);
+}
+
+/** A navigation control under a question was tapped. “Do something else” leaves the flow (progress is kept). */
+export function control(c: Ctl) {
+  if (!pending) return;
+  if (c === 'other') { messages.push({ id: uid('m'), from: 'me', text: 'Do something else', at: Date.now() }); cancel(); say('Sure. Your progress is saved. What do you want to do? Tap ＋ for everything I can help with.'); return; }
+  answer(ctl(c), CTL_LABEL[c]);
 }
 
 export function cancel() { if (pending) { const p = pending; pending = null; p.resolve(null); } mode = 'idle'; emit(); }

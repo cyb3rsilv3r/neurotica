@@ -245,6 +245,9 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   const low = text.toLowerCase();
   let m: RegExpMatchArray | null;
 
+  // "add milk and eggs to my shopping/grocery list"
+  if ((m = text.match(/^(?:add|put)\s+(.+?)\s+(?:to|on)\s+(?:my |the )?(?:shopping|grocery|groceries)(?: list)?$/i))) return { k: 'shop', items: m[1].split(/,|\band\b|&/i).map((x) => cap(tidy(x))).filter(Boolean), text };
+
   // Journal: "journal: …", "dear diary …", "note to self: …"
   if ((m = text.match(/^(?:journal|diary|dear diary|note to self|reflection)\s*[:,-]?\s*(.+)$/i))) return { k: 'journal', body: cap(m[1]), text };
 

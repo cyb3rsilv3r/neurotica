@@ -328,3 +328,60 @@ describe('start of day: briefing → plan → get moving', () => {
     store.act((s: any) => { s.settings.strictMode = false; delete s.settings.latestStartHours; });
   });
 });
+
+describe('setup: back, save for later, and change one section', () => {
+  const lastText = () => [...E.snapshot().messages].reverse().find((m: any) => m.from === 'bot' && m.text)?.text ?? '';
+  it('goes back, resumes after leaving, and edits only the chosen section', async () => {
+    store.act((s: any) => { s.assist = { level: 2, byArea: {}, muted: [], shown: {} }; s.settings.name = ''; });
+    void E.send('set me up'); await flush(); await flush();
+    expect(pending().kind).toBe('text');                       // name
+    await reply('Silver');
+    expect(pending().kind).toBe('dial');
+    expect(pending().controls).toContain('back');
+    await reply('4');
+    expect(pending().kind).toBe('multi');                      // struggles
+    E.control('back'); await flush(); await flush();
+    expect(pending().kind).toBe('dial');                       // back to the meter, answer kept
+    expect(pending().value).toBe(4);
+    await reply('3');
+    await reply(['Mornings']);
+    expect(pending().kind).toBe('choice');                     // wake
+    E.control('later'); await flush(); await flush();
+    expect(E.snapshot().mode).toBe('idle');
+    const saved = (S() as any).assist.onboarding;
+    expect(saved.answers.meter).toBe('3');
+    expect(saved.answers.struggles).toEqual(['Mornings']);
+
+    void E.send('set me up'); await flush(); await flush();   // resume at wake, no re-introduction
+    expect(E.snapshot().messages.some((m: any) => /Welcome back, Silver/.test(m.text ?? ''))).toBe(true);
+    expect(pending().options.some((o: any) => o.value === '08:00')).toBe(true);
+    // Answer the rest quickly
+    for (let i = 0; i < 20 && pending() && !pending().options?.some((o: any) => o.value === 'change'); i++) {
+      const p = pending();
+      if (p.kind === 'text') E.answer(null as any); else if (p.kind === 'multi') E.answer([]); else if (p.kind === 'dial') E.answer('2'); else E.answer(p.options[0].value);
+      await flush(); await flush();
+    }
+    expect(pending().options.map((o: any) => o.value)).toEqual(['yes', 'change', 'later']);
+    await reply('change');
+    expect(lastText()).toMatch(/What would you like to change/);
+    expect(pending().options.map((o: any) => o.label)).toContain('Wake-up and bedtime');
+    await reply('sleep');
+    expect(pending().current).toBe('06:00');                    // prefilled with the earlier answer
+    await reply('07:00'); await reply('07:00'); await reply('22:00');
+    expect(E.snapshot().messages.some((m: any) => /Updated wake-up and bedtime/.test(m.text ?? ''))).toBe(true);
+    expect(pending().options.map((o: any) => o.value)).toEqual(['yes', 'change', 'later']); // back at the summary
+    const ans = (S() as any).assist.onboarding.answers;
+    expect(ans.wake).toBe('07:00');
+    expect(ans.meter).toBe('3');                                // untouched
+    expect(ans.struggles).toEqual(['Mornings']);
+    E.cancel(); await flush();
+  });
+
+  it('typing a different request mid-setup offers to switch', async () => {
+    void E.send('set me up'); await flush(); await flush();
+    await E.send('what is left today'); await flush();
+    const card = [...E.snapshot().messages].reverse().find((m: any) => m.card?.kind === 'suggest')?.card as any;
+    expect(card?.text).toMatch(/pause setup/);
+    E.cancel(); await flush();
+  });
+});

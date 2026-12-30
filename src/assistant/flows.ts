@@ -12,7 +12,7 @@ import * as C from '../core/commands';
 import { addDays, dateKey, fmtTime, fromMin, hhmm, toMin } from '../core/time';
 import { agendaFor } from '../core/agenda';
 import { uid } from '../core/ids';
-import { io, startMorning, startNight, whatsLeft, pickTop3, send, type Option } from './engine';
+import { io, startMorning, startNight, whatsLeft, pickTop3, send, isCtl, type Option, type Ctl } from './engine';
 import { takeDate, takeRange, takeTime, takeMoney, breakdown } from './parse';
 import { say as voice, pick } from './voice';
 import { LEVELS, AREAS, levelOf, setLevel, pauseFor, isQuiet, markShown, assistOf } from './levels';
@@ -283,69 +283,176 @@ async function routineWizard(kind?: 'morning' | 'evening') {
 }
 
 // ── conversational setup ("set me up") ──────────────────────
-const SETUP_STEPS = ['name', 'meter', 'struggles', 'wake', 'wantWake', 'bed', 'work', 'responsibilities', 'remember', 'firm', 'plan', 'games', 'level', 'review'] as const;
-const saveAnswer = (key: string, v: string | string[], step: number) => act((s: AppState) => { const a = (s.assist ??= { level: 2, byArea: {}, muted: [], shown: {} }); a.onboarding ??= { step: 0, answers: {} }; a.onboarding.answers[key] = v; a.onboarding.step = step; });
+// Steps are grouped into sections. Every question has Back, Skip, Save for
+// later, Progress and Do something else; answers save as you go, so you can
+// leave and come back. "Change something" on the summary opens one section
+// with your answers filled in, then returns to the summary.
+type Ans = Record<string, string | string[]>;
+interface Step { k: string; when?: (a: Ans) => boolean }
+const SECTIONS: { id: string; label: string; steps: Step[]; editOnly?: boolean }[] = [
+  { id: 'personal', label: 'Personal information', steps: [{ k: 'name' }] },
+  { id: 'meter', label: 'Neurometer', steps: [{ k: 'meter' }] },
+  { id: 'struggles', label: 'Areas I struggle with', steps: [{ k: 'struggles' }] },
+  { id: 'sleep', label: 'Wake-up and bedtime', steps: [{ k: 'wake' }, { k: 'wantWake' }, { k: 'bed' }] },
+  { id: 'life', label: 'Lifestyle and schedule', steps: [{ k: 'work' }, { k: 'workDays', when: (x) => ['work', 'school', 'both'].includes(String(x.work)) }, { k: 'workHours', when: (x) => ['work', 'school', 'both'].includes(String(x.work)) }, { k: 'responsibilities' }] },
+  { id: 'habits', label: 'Habits and daily reminders', steps: [{ k: 'remember' }] },
+  { id: 'morningRoutine', label: 'Morning routine', steps: [{ k: 'morningSteps' }], editOnly: true },
+  { id: 'nightRoutine', label: 'Night routine', steps: [{ k: 'nightSteps' }], editOnly: true },
+  { id: 'accountability', label: 'Accountability', steps: [{ k: 'firm' }] },
+  { id: 'planning', label: 'Planning preferences', steps: [{ k: 'plan' }] },
+  { id: 'reminders', label: 'Reminder preferences', steps: [{ k: 'checkinAlarms' }], editOnly: true },
+  { id: 'games', label: 'Gamification', steps: [{ k: 'games' }] },
+  { id: 'tone', label: 'Communication style', steps: [{ k: 'tone' }], editOnly: true },
+  { id: 'involvement', label: 'Neura’s involvement', steps: [{ k: 'level' }] },
+];
+const MAIN_STEPS = SECTIONS.filter((x) => !x.editOnly).flatMap((x) => x.steps);
+const FLOW_CTLS: Ctl[] = ['back', 'later', 'progress', 'other'];
+const saveAnswers = (ans: Ans, step: number) => act((s: AppState) => { const a = (s.assist ??= { level: 2, byArea: {}, muted: [], shown: {} }); a.onboarding = { ...(a.onboarding ?? { answers: {} }), step, answers: { ...ans } }; });
+const listOf = (ans: Ans, k: string) => (Array.isArray(ans[k]) ? (ans[k] as string[]) : []);
+const strOf = (ans: Ans, k: string) => (typeof ans[k] === 'string' ? (ans[k] as string) : undefined);
+
+function morningStepsFor(ans: Ans) {
+  if (Array.isArray(ans.morningSteps) && ans.morningSteps.length) return ans.morningSteps as string[];
+  const r = listOf(ans, 'remember'), st = listOf(ans, 'struggles');
+  return ['Drink water', ...(r.includes('Brush teeth') || st.includes('Hygiene') ? ['Brush teeth', 'Wash face'] : []), ...(r.includes('Take meds') ? ['Take meds'] : []), ...(r.includes('Skincare') ? ['Skincare'] : []), 'Get dressed', 'Check today’s plan'];
+}
+function nightStepsFor(ans: Ans) {
+  if (Array.isArray(ans.nightSteps) && ans.nightSteps.length) return ans.nightSteps as string[];
+  const r = listOf(ans, 'remember'), st = listOf(ans, 'struggles');
+  return [...(st.includes('Keeping my space clean') || r.includes('Tidy up') ? ['Tidy for 5 minutes'] : []), 'Lay out tomorrow’s clothes', 'Brush teeth', ...(r.includes('Take meds') ? ['Take meds'] : []), 'Phone on charge'];
+}
+
+/** Ask one step. Returns the answer, null (skipped), or a control token. */
+async function askStep(k: string, ans: Ans, controls: Ctl[]): Promise<string | string[] | null> {
+  const c = { controls };
+  const cur = strOf(ans, k);
+  const ch = (q: string, options: Option[]) => io.ask(q, { kind: 'choice', options, current: cur, ...c });
+  const multi = (q: string, options: Option[], doneLabel: string, selected = listOf(ans, k)) => io.ask(q, { kind: 'multi', options, doneLabel, selected, ...c });
+  const nm = strOf(ans, 'name');
+  switch (k) {
+    case 'name': return io.ask('What should I call you?', { kind: 'text', placeholder: 'Your name or nickname', skipLabel: 'Skip', value: cur ?? S().settings.name ?? '', ...c });
+    case 'meter': return io.ask(`How neurotic are we? ♡ This is how much detail you see everywhere. Tap a number to preview it.`, { kind: 'dial', value: Number(cur ?? 2), ...c });
+    case 'struggles': return multi(`${nm && !cur && !listOf(ans, k).length ? `Nice to meet you, ${nm}! ` : ''}What are you struggling with most? Pick any.`, ['Remembering things', 'Getting started', 'Mornings', 'Keeping my space clean', 'Money', 'Hygiene', 'Deadlines', 'Sleep', 'Taking meds', 'Eating regularly'].map((x) => opt(x)), 'That’s me');
+    case 'wake': return ch('What time do you usually wake up?', ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((x) => opt(fmt(x), x)));
+    case 'wantWake': return ch('And what time would you LIKE to wake up?', [opt('Same, that’s fine', String(ans.wake ?? '08:00')), ...['06:00', '06:30', '07:00', '07:30', '08:00', '09:00'].map((x) => opt(fmt(x), x))]);
+    case 'bed': return ch('When do you want to start winding down for bed?', ['21:00', '21:30', '22:00', '22:30', '23:00', '23:30', '00:00'].map((x) => opt(fmt(x), x)));
+    case 'work': return ch('Do you work or go to school?', [opt('Work', 'work'), opt('School', 'school'), opt('Both', 'both'), opt('Neither right now', 'none')]);
+    case 'workDays': return multi(`Which days do you usually ${ans.work === 'school' ? 'have school' : 'work'}?`, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x, j) => opt(x, String((j + 1) % 7))), 'Those days');
+    case 'workHours': return io.ask('What hours, usually? (e.g. 9 to 5)', { kind: 'text', placeholder: '9 to 5', skipLabel: 'It changes', value: cur ?? '', ...c });
+    case 'responsibilities': return multi('What do you regularly look after? I’ll switch on just those parts.', ['Pets', 'Plants', 'Meds', 'Bills', 'Cooking', 'Laundry', 'Groceries', 'Skincare', 'Workouts'].map((x) => opt(x)), 'That’s it');
+    case 'remember': return multi('What would you like help remembering every day?', ['Drink water', 'Take meds', 'Brush teeth', 'Eat meals', 'Skincare', 'Bills due', 'Tidy up'].map((x) => opt(x)), 'Those');
+    case 'morningSteps': { const base = morningStepsFor(ans); const all = [...new Set([...base, 'Drink water', 'Brush teeth', 'Wash face', 'Take meds', 'Skincare', 'Shower', 'Make bed', 'Breakfast', 'Get dressed', 'Stretch', 'Check today’s plan'])]; return multi('Which steps go in your morning routine? (You can add your own later in Routines.)', all.map((x) => opt(x)), 'Save', base); }
+    case 'nightSteps': { const base = nightStepsFor(ans); const all = [...new Set([...base, 'Tidy for 5 minutes', 'Lay out tomorrow’s clothes', 'Brush teeth', 'Take meds', 'Skincare', 'Shower', 'Phone on charge', 'Plan tomorrow', 'Read'])]; return multi('Which steps go in your night routine?', all.map((x) => opt(x)), 'Save', base); }
+    case 'firm': return ch('When you miss something, how firm should I be?', ACCOUNTABILITY.map((o) => ({ label: o.label, value: String(o.value), hint: o.hint })));
+    case 'plan': return ch('How do you like to plan?', PLANNING_OPTS.map((o) => ({ label: o.label, value: o.value, hint: o.hint })));
+    case 'checkinAlarms': return ch('Should your morning and night check-ins ring like alarms?', [opt('Yes, ring', 'yes'), opt('Just a quiet reminder', 'no')]);
+    case 'games': return ch('Games and rewards: coins, the garden, little quests?', GAME_OPTS.map((o) => ({ label: o.label, value: o.value, hint: o.hint })));
+    case 'tone': return ch('How should I talk to you?', [opt('Calm', 'calm'), opt('Cheerful', 'cheerful'), opt('Hype me up', 'hype')]);
+    case 'level': return ch('How involved should I be?', LEVELS.map((l) => ({ label: `${l.n}. ${l.name}`, value: String(l.n), hint: l.short })));
+  }
+  return null;
+}
+
+/** Apply answers that take effect straight away (so the preview matches). */
+function applyNow(k: string, v: string | string[]) {
+  if (k === 'name' && typeof v === 'string' && v.trim()) C.updateUserPreferences({ name: v.trim() });
+  if (k === 'meter' && typeof v === 'string') setPrefs({ defaultDetailLevel: Number(v) as never });
+  if (k === 'tone' && typeof v === 'string') act(A.updateSettings, { assistTone: v as never });
+}
+
+function showProgress(ans: Ans, i: number) {
+  const steps = MAIN_STEPS.filter((x) => !x.when || x.when(ans));
+  const done = SECTIONS.filter((x) => !x.editOnly).map((x) => `${x.steps.every((y) => (y.when && !y.when(ans)) || ans[y.k] !== undefined) ? '✅' : '⬜'} ${x.label}`);
+  io.say(`You’re ${Math.min(i, steps.length)} of ${steps.length} questions in.\n${done.join('\n')}`);
+}
+
+/** Run some steps. Returns 'done', 'later', 'cancel' or 'restart'. Back steps within the list. */
+async function runSteps(steps: Step[], ans: Ans, from: number, opts: { controls: Ctl[]; save?: boolean; saveFrom?: number }): Promise<'done' | 'later' | 'cancel' | 'restart' | 'summary'> {
+  let i = from;
+  const hist: number[] = [];
+  while (i < steps.length) {
+    const st = steps[i];
+    if (st.when && !st.when(ans)) { i++; continue; }
+    const ctls = opts.controls.filter((x) => x !== 'back' || hist.length > 0 || i > 0);
+    const a = await askStep(st.k, ans, ctls);
+    if (a === null && io.mode() !== 'setup') return 'cancel';
+    if (isCtl(a, 'back')) { i = hist.length ? hist.pop()! : Math.max(0, i - 1); continue; }
+    if (isCtl(a, 'later')) { if (opts.save) saveAnswers(ans, (opts.saveFrom ?? 0) + i); return 'later'; }
+    if (isCtl(a, 'restart')) return 'restart';
+    if (isCtl(a, 'summary')) return 'summary';
+    if (isCtl(a, 'progress')) { showProgress(ans, i); continue; }
+    if (a !== null) { ans[st.k] = a; applyNow(st.k, a); }
+    hist.push(i); i++;
+    if (opts.save) saveAnswers(ans, (opts.saveFrom ?? 0) + i);
+  }
+  return 'done';
+}
 
 export async function startSetup() {
   io.setMode('setup');
   const prev = assistOf().onboarding;
-  const ans: Record<string, string | string[]> = { ...(prev?.answers ?? {}) };
-  let i = prev && !prev.done ? prev.step : 0;
-  if (i > 0) io.say(`Welcome back! Picking up where we left off (${i} of ${SETUP_STEPS.length - 1} done). Say “skip” to skip a question.`);
-  else io.say(`Hi! I’m Neura, your assistant ✨ I’ll set Neurotica up with you, one question at a time, so you never have to dig through settings. Skip anything. Stop any time and I’ll remember where we were.`);
-  const st = S();
-  while (i < SETUP_STEPS.length) {
-    const k = SETUP_STEPS[i]; let a: string | string[] | null = null;
-    if (k === 'name') { if (st.settings.name) { ans.name = st.settings.name; i++; continue; } a = await io.ask('What should I call you?', { kind: 'text', placeholder: 'Your name or nickname', skipLabel: 'Skip' }); if (typeof a === 'string') C.updateUserPreferences({ name: a.trim() }); }
-    if (k === 'meter') { a = await io.ask(`First, the big one. How neurotic are we? ♡ This is how much detail you see everywhere. Tap a number to preview it.`, { kind: 'dial', value: 2 }); if (typeof a === 'string') setPrefs({ defaultDetailLevel: Number(a) as never }); }
-    if (k === 'struggles') a = await io.ask(`Nice to meet you${typeof ans.name === 'string' && ans.name ? `, ${ans.name}` : ''}! What are you struggling with most? Pick any.`, { kind: 'multi', options: ['Remembering things', 'Getting started', 'Mornings', 'Keeping my space clean', 'Money', 'Hygiene', 'Deadlines', 'Sleep', 'Taking meds', 'Eating regularly'].map((x) => opt(x)), doneLabel: 'That’s me' });
-    if (k === 'wake') a = await io.ask('What time do you usually wake up?', choice(['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((x) => opt(fmt(x), x))));
-    if (k === 'wantWake') a = await io.ask('And what time would you LIKE to wake up?', choice([opt('Same, that’s fine', String(ans.wake ?? '08:00')), ...['06:00', '06:30', '07:00', '07:30', '08:00', '09:00'].map((x) => opt(fmt(x), x))]));
-    if (k === 'bed') a = await io.ask('When do you want to start winding down for bed?', choice(['21:00', '21:30', '22:00', '22:30', '23:00', '23:30', '00:00'].map((x) => opt(fmt(x), x))));
-    if (k === 'work') {
-      a = await io.ask('Do you work or go to school?', choice([opt('Work', 'work'), opt('School', 'school'), opt('Both', 'both'), opt('Neither right now', 'none')]));
-      if (a === 'work' || a === 'school' || a === 'both') {
-        const days = await io.ask(`Which days do you usually ${a === 'school' ? 'have school' : 'work'}?`, { kind: 'multi', options: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x, j) => opt(x, String((j + 1) % 7))), doneLabel: 'Those days' });
-        const hrs = await io.ask('What hours, usually? (e.g. 9 to 5)', { kind: 'text', placeholder: '9 to 5', skipLabel: 'It changes' });
-        if (Array.isArray(days) && days.length) { ans.workDays = days; saveAnswer('workDays', days, i); }
-        if (typeof hrs === 'string') { ans.workHours = hrs; saveAnswer('workHours', hrs, i); }
-      }
-    }
-    if (k === 'responsibilities') a = await io.ask('What do you regularly look after? I’ll switch on just those parts.', { kind: 'multi', options: ['Pets', 'Plants', 'Meds', 'Bills', 'Cooking', 'Laundry', 'Groceries', 'Skincare', 'Workouts'].map((x) => opt(x)), doneLabel: 'That’s it' });
-    if (k === 'remember') a = await io.ask('What would you like help remembering every day?', { kind: 'multi', options: ['Drink water', 'Take meds', 'Brush teeth', 'Eat meals', 'Skincare', 'Bills due', 'Tidy up'].map((x) => opt(x)), doneLabel: 'Those' });
-    if (k === 'firm') a = await io.ask('When you miss something, how firm should I be?', { kind: 'choice', options: ACCOUNTABILITY.map((o) => ({ label: o.label, value: String(o.value), hint: o.hint })) });
-    if (k === 'plan') a = await io.ask('How do you like to plan?', { kind: 'choice', options: PLANNING_OPTS.map((o) => ({ label: o.label, value: o.value, hint: o.hint })) });
-    if (k === 'games') a = await io.ask('Games and rewards: coins, the garden, little quests?', { kind: 'choice', options: GAME_OPTS.map((o) => ({ label: o.label, value: o.value, hint: o.hint })) });
-    if (k === 'level') a = await io.ask('Last one: how involved should I be?', { kind: 'choice', options: LEVELS.map((l) => ({ label: `${l.n}. ${l.name}`, value: String(l.n), hint: l.short })) });
-    if (k === 'review') { const ok = await reviewSetup(ans); if (ok === 'restart') { i = 1; continue; } if (ok === 'later') { io.idle(); return; } break; }
-    if (a === null && io.mode() !== 'setup') return; // cancelled
-    if (a !== null) { ans[k] = a; saveAnswer(k, a, i + 1); } else saveAnswer(k, ans[k] ?? '', i + 1);
-    i++;
+  const ans: Ans = { ...(prev?.answers ?? {}) };
+  if (!ans.name && S().settings.name) ans.name = S().settings.name;
+  let i = prev && !prev.done ? Math.min(prev.step, MAIN_STEPS.length) : 0;
+  const met = !!(prev?.step || prev?.done || S().settings.name);
+  if (i > 0) io.say(`Welcome back${ans.name ? `, ${ans.name}` : ''}! Picking up where we left off. Tap “Progress” to see where we are, or “← Back” to change an answer.`);
+  else if (!met) io.say(`Hi! I’m Neura, your assistant ✨ I’ll set Neurotica up with you, one question at a time. Skip anything, go back any time, and I’ll save as we go. Tap ＋ whenever you want to do something else.`);
+  else io.say(pick(['Let’s set things up. Skip anything, go back any time.', 'Okay, setup time. I’ll save as we go.']));
+  for (;;) {
+    const r = await runSteps(MAIN_STEPS, ans, i, { controls: FLOW_CTLS, save: true });
+    if (r === 'cancel') return;
+    if (r === 'later') { io.say('Saved. Say “set me up” or tap ＋ → Settings → Finish setup to carry on.'); io.idle(); return; }
+    if (r === 'restart') { i = 0; continue; }
+    break;
   }
+  saveAnswers(ans, MAIN_STEPS.length);
+  const res = await reviewSetup(ans);
+  if (res === 'cancel') return;
+  if (res === 'later') { io.say('Saved. Your answers are kept for whenever you want to finish.'); io.idle(); return; }
   act((s: AppState) => { if (s.assist?.onboarding) s.assist.onboarding.done = true; });
   io.idle();
 }
 
-async function reviewSetup(ans: Record<string, string | string[]>) {
-  const list = (k: string) => (Array.isArray(ans[k]) ? (ans[k] as string[]) : []);
-  const wantWake = (typeof ans.wantWake === 'string' && ans.wantWake) || (typeof ans.wake === 'string' && ans.wake) || '08:00';
-  const bed = (typeof ans.bed === 'string' && ans.bed) || '22:30';
-  const morningSteps = ['Drink water', ...(list('remember').includes('Brush teeth') || list('struggles').includes('Hygiene') ? ['Brush teeth', 'Wash face'] : []), ...(list('remember').includes('Take meds') ? ['Take meds'] : []), ...(list('remember').includes('Skincare') ? ['Skincare'] : []), 'Get dressed', 'Check today’s plan'];
-  const nightSteps = [...(list('struggles').includes('Keeping my space clean') || list('remember').includes('Tidy up') ? ['Tidy for 5 minutes'] : []), 'Lay out tomorrow’s clothes', 'Brush teeth', ...(list('remember').includes('Take meds') ? ['Take meds'] : []), 'Phone on charge'];
-  const habits = list('remember').filter((x) => ['Drink water', 'Eat meals'].includes(x));
-  const lvl = Number(ans.level ?? 2) as AssistLevel;
-  const summary = [
-    `☀️ Morning routine at ${fmt(wantWake as HHMM)}: ${morningSteps.join(', ')}`,
-    `🌙 Night routine at ${fmt(bed as HHMM)}: ${nightSteps.join(', ')}`,
-    ans.workDays ? `💼 ${ans.work === 'school' ? 'School' : 'Work'} on your days${typeof ans.workHours === 'string' ? `, ${ans.workHours}` : ''}` : '',
-    habits.length ? `🌱 Habits: ${habits.join(', ')}` : '',
-    list('responsibilities').length ? `🔌 Switch on: ${list('responsibilities').join(', ')}` : '',
-    ans.meter ? `♡ Neurometer at ${ans.meter}` : '',
-    `🤝 Me at level ${lvl}: ${LEVELS[lvl - 1].name}`,
-  ].filter(Boolean);
-  io.say(`Here’s what I’ll set up:\n${summary.join('\n')}`);
-  const a = await io.ask('Look good?', choice([opt('Yes, set it up!', 'yes'), opt('Change something', 'restart'), opt('Finish later', 'later')]));
-  if (a !== 'yes') return a === 'restart' ? 'restart' : 'later';
+/** "Change something": a menu of sections; each opens with answers filled in, then back to the summary. */
+async function changeSection(ans: Ans): Promise<'summary' | 'cancel'> {
+  const pickS = await io.ask('Of course! What would you like to change?', { kind: 'choice', options: [...SECTIONS.map((x) => opt(x.label, x.id)), opt('Return to summary', '__summary')], controls: ['other'] });
+  if (pickS === null && io.mode() !== 'setup') return 'cancel';
+  const sec = SECTIONS.find((x) => x.id === pickS);
+  if (!sec) return 'summary';
+  const before = JSON.stringify(ans);
+  const r = await runSteps(sec.steps, ans, 0, { controls: ['back', 'summary', 'other'] });
+  if (r === 'cancel') return 'cancel';
+  if (JSON.stringify(ans) !== before) { saveAnswers(ans, MAIN_STEPS.length); io.say(`Updated ${sec.label.toLowerCase()} ✨`); }
+  return 'summary';
+}
+
+async function reviewSetup(ans: Ans): Promise<'yes' | 'later' | 'cancel'> {
+  const list = (k: string) => listOf(ans, k);
+  let wantWake = '08:00', bed = '22:30', morningSteps: string[] = [], nightSteps: string[] = [], habits: string[] = [], lvl = 2 as AssistLevel;
+  for (;;) {
+    wantWake = (typeof ans.wantWake === 'string' && ans.wantWake) || (typeof ans.wake === 'string' && ans.wake) || '08:00';
+    bed = (typeof ans.bed === 'string' && ans.bed) || '22:30';
+    morningSteps = morningStepsFor(ans); nightSteps = nightStepsFor(ans);
+    habits = list('remember').filter((x) => ['Drink water', 'Eat meals'].includes(x));
+    lvl = Number(ans.level ?? 2) as AssistLevel;
+    const summary = [
+      ans.name ? `👋 ${ans.name}` : '',
+      `☀️ Morning routine at ${fmt(wantWake as HHMM)}: ${morningSteps.join(', ')}`,
+      `🌙 Night routine at ${fmt(bed as HHMM)}: ${nightSteps.join(', ')}`,
+      Array.isArray(ans.workDays) && ans.workDays.length ? `💼 ${ans.work === 'school' ? 'School' : 'Work'} on your days${typeof ans.workHours === 'string' ? `, ${ans.workHours}` : ''}` : '',
+      habits.length ? `🌱 Habits: ${habits.join(', ')}` : '',
+      list('responsibilities').length ? `🔌 Switch on: ${list('responsibilities').join(', ')}` : '',
+      ans.meter ? `♡ Neurometer at ${ans.meter}` : '',
+      ans.firm !== undefined && ans.firm !== '' ? `⚖️ Accountability: ${ACCOUNTABILITY.find((o) => String(o.value) === String(ans.firm))?.label ?? ans.firm}` : '',
+      `🤝 Me at level ${lvl}: ${LEVELS[lvl - 1].name}`,
+    ].filter(Boolean);
+    io.say(`Here’s what I’ll set up:\n${summary.join('\n')}`);
+    const a = await io.ask('Look good?', { kind: 'choice', options: [opt('Yes, set it up!', 'yes'), opt('Change something', 'change'), opt('Finish later', 'later')], controls: ['other'] });
+    if (a === null && io.mode() !== 'setup') return 'cancel';
+    if (a === 'change') { const r = await changeSection(ans); if (r === 'cancel') return 'cancel'; continue; }
+    if (a !== 'yes') return 'later';
+    break;
+  }
   const lines = [];
   C.updateUserPreferences({ morningTime: wantWake as HHMM, nightTime: bed as HHMM });
   for (const [name, cat, time, steps] of [['Morning routine', 'morning', wantWake, morningSteps], ['Night routine', 'evening', bed, nightSteps]] as const) {
@@ -362,6 +469,7 @@ async function reviewSetup(ans: Record<string, string | string[]>) {
   const map: Record<string, string> = { Pets: 'pets', Plants: 'plants', Meds: 'meds', Bills: 'bills', Cooking: 'food', Laundry: 'laundry', Groceries: 'shopping', Skincare: 'skincare', Workouts: 'workouts' };
   for (const r of list('responsibilities')) if (map[r]) enableTracker(map[r]);
   if (list('remember').includes('Drink water')) enableTracker('water');
+  if (ans.checkinAlarms === 'yes' || ans.checkinAlarms === 'no') act(A.updateSettings, { checkInAlarms: ans.checkinAlarms === 'yes' });
   setLevel(lvl);
   // The intern sets the dials for you, from your answer.
   setPrefs({
@@ -375,6 +483,7 @@ async function reviewSetup(ans: Record<string, string | string[]>) {
   const next = list('responsibilities').find((r) => ['Bills', 'Plants', 'Meds', 'Skincare'].includes(r));
   io.say(`All set ✨ You can start using Neurotica now. Everything else can wait.${lvl >= 3 ? '\nI’ll check in on you during the day. Say “back off” if it’s too much.' : ''}${next ? `\nWhen you’re ready, say “set up my ${next.toLowerCase()}” and I’ll walk you through it.` : ''}`);
   const tour = await io.ask('Want a quick tour of your room?', choice([opt('Show me around', 'yes'), opt('I’ll explore', 'no')]));
+  if (tour === null && io.mode() !== 'setup') return 'yes';
   if (tour === 'yes') { const { startTour } = await import('../ui/Tour'); document.querySelector<HTMLButtonElement>('[aria-label="Close assistant"], [aria-label*="lose"]')?.click(); setTimeout(startTour, 400); }
   return 'yes';
 }
