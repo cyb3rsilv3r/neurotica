@@ -46,7 +46,7 @@ const STEPS: Step[] = [
 // ── tiny store ──────────────────────────────────────────────
 let index = -1; const ls = new Set<() => void>();
 const emit = () => ls.forEach((l) => l());
-export function startTour() { index = 0; emit(); }
+export function startTour() { index = 0; try { localStorage.setItem('neurotica.tourTaken', '1'); } catch { /* */ } emit(); }
 function stop() { index = -1; try { localStorage.setItem('neurotica.tourDone', '1'); } catch { /* */ } emit(); }
 export const tourSeen = () => { try { return localStorage.getItem('neurotica.tourDone') === '1'; } catch { return true; } };
 const useIndex = () => useSyncExternalStore((l) => { ls.add(l); return () => ls.delete(l); }, () => index);

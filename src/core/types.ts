@@ -452,6 +452,14 @@ export interface Settings {
   killTimeSuggest?: boolean;
   /** “Make Neurotica Yours” jobs you said not to show. */
   setupHidden?: string[];
+  /** Per-job choices: later (until a date), satisfied, not applicable, dismissed; plus when you last worked on it. */
+  setupState?: Record<string, { status?: 'later' | 'satisfied' | 'na' | 'dismissed'; until?: DateKey; last?: number }>;
+  /** Areas you never want setup suggestions for. */
+  setupAreasOff?: string[];
+  /** Turn progressive setup suggestions off entirely. */
+  setupOff?: boolean;
+  /** Hide the setup overview. */
+  setupOverviewOff?: boolean;
   /** Morning-routine alarms wait until you pick a start time in the morning check-in (default on). */
   holdMorningRoutine?: boolean;
   /** Hours after you're up before the morning routine starts anyway. 0 = never. Default: 3 in strict mode, otherwise off. */

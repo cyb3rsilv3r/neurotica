@@ -4,7 +4,8 @@ import { dateKey } from '../core/time';
 import type { AppState, KillTime } from '../core/types';
 import { KT_STARTERS, addKillTimeTask, dismiss, ktTasks, logProgress, markSuggested, readContext, recommend, type KtContext } from '../core/killtime';
 import { io } from './engine';
-import { SETUP_JOBS, setupFirst, setupJobs } from '../core/setup';
+import { SETUP_JOBS, setSetupState, setupFirst, setupJobs, setupShowCount, withLevel, type SetupJob } from '../core/setup';
+import { readPrefs } from '../personal';
 
 export const KT_ASK = /\b(i'?m bored|so bored|kill (some )?time|to kill|to spare|something to do|what can i (do|work on)|give me something|pick something for me|pick for me|i'?m (on the (train|bus|subway)|waiting)|waiting for (someone|my|a)|i have no energy|something easy|help me kill|no (internet|wifi|wi-fi|signal)|without (internet|wifi)|from my phone|while i'?m sitting)\b/i;
 export const KT_SAVE = /^(?:remind me to |add |save |put |i need to |i want to )?(.{3,}?)\s+(?:whenever i'?m (?:bored|free)|when(?:ever)? i'?m bored|(?:to|on) my kill ?time(?: list)?|for (?:when i'?m (?:sitting around|bored|free)|my kill ?time|later free time)|next time i'?m (?:on the (?:train|bus|subway)|waiting(?: somewhere)?)|when i have (?:some )?(?:free|spare) time|when i have my (?:laptop|computer|phone))$/i;
@@ -37,9 +38,9 @@ export function killTimeChat(text: string, ctx0?: KtContext) {
   if (ctx.travel === 'drive') { io.say('You’re driving, so nothing on your screen 🚗 A podcast or music is about it. I’ll have ideas when you’re parked.'); }
   const picks = recommend(s, ctx, today, now).slice(0, 5);
   // Early on, setup jobs ("Make Neurotica yours") come first.
-  const jobs = setupFirst(s) && ctx.travel !== 'drive' && ctx.want !== 'fun' ? setupJobs(s).filter((j) => ctx.minutes == null || j.minutes <= ctx.minutes).slice(0, 2) : [];
+  const jobs = setupFirst(s) && ctx.travel !== 'drive' && ctx.want !== 'fun' ? setupJobs(leveled(), { minutes: ctx.minutes, offline: ctx.offline, home: ctx.where === 'commute' || ctx.where === 'waiting' ? false : undefined, energy: ctx.energy === 1 ? 1 : undefined }).slice(0, 2) : [];
   if (!ktTasks(s).length && jobs.length) {
-    io.show({ kind: 'suggest', text: 'Want to make Neurotica a bit more yours? Each takes a few minutes, and you can stop any time ♡', options: [...jobs.map((j) => ({ label: `${j.icon} ${j.title}`, value: `s:${j.id}`, hint: `~${j.minutes} min` })), { label: 'Something else', value: 'other' }, { label: 'Let me chill', value: '__later' }], onPick: (v) => (v === 'other' ? starterOffer() : runSetupJob(v.slice(2))) });
+    io.show({ kind: 'suggest', text: 'You’ve got a little free time. Want to spend it helping me get better acquainted with your life? ♡', options: [...jobs.map((j) => ({ label: `${j.icon} ${j.title}`, value: `s:${j.id}`, hint: `~${j.minutes} min` })), { label: '🎲 Pick for me', value: 'pick' }, { label: 'Show setup activities', value: 'all' }, { label: 'Something else', value: 'other' }, { label: 'Maybe later', value: '__later' }], onPick: (v) => (v === 'other' ? starterOffer() : v === 'all' ? runSetupJob('__overview') : jobCard(v === 'pick' ? jobs[0] : SETUP_JOBS.find((x) => x.id === v.slice(2))!)) });
     return;
   }
   if (!ktTasks(s).length) { starterOffer(); return; }
@@ -56,7 +57,7 @@ export function killTimeChat(text: string, ctx0?: KtContext) {
     if (v === 'pick') return offerTask(picks[0].task.id, picks[0].why);
     if (v === 'more') return killTimeChat('', { ...ctx, exclude: [...(ctx.exclude ?? []), ...picks.map((p) => p.task.id)] });
     const tw = TWEAK.find(([x]) => x === v); if (tw) return killTimeChat('', tw[2](ctx));
-    if (v.startsWith('s:')) return runSetupJob(v.slice(2));
+    if (v.startsWith('s:')) { const j = SETUP_JOBS.find((x) => x.id === v.slice(2)); if (j) jobCard(j); return; }
     if (v.startsWith('t:')) { const p = picks.find((x) => x.task.id === v.slice(2)); if (p) offerTask(p.task.id, p.why); }
   } });
 }
@@ -82,8 +83,38 @@ function starterOffer() {
   } });
 }
 
+const leveled = () => withLevel(S(), Number(readPrefs().defaultDetailLevel ?? 3));
+const AREA_WORDS: Record<string, string> = { closet: 'Closet', wardrobe: 'Closet', planner: 'Planner', money: 'Money', finances: 'Money', bills: 'Money', books: 'Reading & watching', plants: 'Home', routines: 'Routines', goals: 'Goals', skincare: 'Self-care' };
+
+/** "What else do I need to set up?" — a few setup jobs, with buttons. */
+export function setupChat(minutes?: number, areaWord?: string) {
+  const area = areaWord ? AREA_WORDS[areaWord.toLowerCase()] : undefined;
+  const all = setupJobs(leveled(), { minutes }).filter((j) => !area || j.area === area);
+  if (!all.length) { io.say(area ? `Your ${areaWord} is set up as far as I can tell ✨ You can always add more from its page.` : 'You’re all set up for now ✨ New ideas show up when you switch on more parts of the app.'); return; }
+  const jobs = all.slice(0, setupShowCount(leveled()));
+  io.show({ kind: 'suggest', text: minutes ? `Something quick to set up (about ${minutes} min or less):` : area ? `Let’s work on your ${areaWord} ♡` : 'Want to spend a few minutes helping me get to know your life better? ♡ Totally optional.', options: [
+    ...jobs.map((j) => ({ label: `${j.icon} ${j.title}`, value: j.id, hint: `~${j.minutes} min` })),
+    { label: '🎲 Pick for me', value: '__pick' }, { label: 'Show all setup activities', value: '__all' }, { label: 'Maybe later', value: '__later' }],
+    onPick: (v) => (v === '__all' ? runSetupJob('__overview') : jobCard(v === '__pick' ? jobs[0] : SETUP_JOBS.find((x) => x.id === v)!)) });
+}
+
+function jobCard(j: SetupJob) {
+  const p = j.progress?.(S());
+  io.show({ kind: 'suggest', text: `${j.icon} ${j.title}${p ? ` (${p.done} of ${p.of} so far)` : ''}. About ${j.minutes} min.`, options: [
+    { label: p && p.done ? 'Continue' : 'Let’s do it', value: 'go' }, { label: 'Remind me another time', value: 'later' },
+    ...(j.kind === 'collection' ? [{ label: 'I’m happy with what I’ve got', value: 'satisfied' }] : []), { label: 'I don’t need this', value: 'na' }],
+    onPick: (v) => {
+      if (v === 'go') return runSetupJob(j.id);
+      const until = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+      act((s: AppState) => setSetupState(s, j.id, v === 'later' ? { status: 'later', until } : { status: v as 'satisfied' | 'na' }));
+      io.say(v === 'later' ? 'No problem, I’ll bring it up another day.' : v === 'satisfied' ? 'Great, I’ll stop suggesting it.' : 'Got it, I won’t suggest that one.');
+    } });
+}
+
 export async function runSetupJob(id: string) {
+  if (id === '__overview') { act((s: AppState) => { s.route = { view: 'tracker', cat: 'planning', tracker: 'killtime', param: 'setup' } as never; }); window.dispatchEvent(new Event('neurotica:close-assistant')); return; }
   const j = SETUP_JOBS.find((x) => x.id === id); if (!j) return;
+  act((s: AppState) => setSetupState(s, j.id, { last: clock() }));
   if ('say' in j.go) { const { send } = await import('./engine'); await send(j.go.say); return; }
   act((s: AppState) => { s.route = { view: 'tracker', cat: j.go && 'open' in j.go ? j.go.open[0] : 'planning', tracker: j.go && 'open' in j.go ? j.go.open[1] : 'killtime' } as never; });
   window.dispatchEvent(new Event('neurotica:close-assistant'));

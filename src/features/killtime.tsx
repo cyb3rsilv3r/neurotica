@@ -5,7 +5,8 @@ import { act, getState, now as clock, toast, useApp } from '../store/store';
 import * as A from '../core/actions';
 import { dateKey, MIN } from '../core/time';
 import { Button, Card, Empty, Field, NumberInput, Section, Sheet, Toggle, cx } from '../ui/kit';
-import { setupFirst, setupJobs, setupScore, type SetupJob } from '../core/setup';
+import { AREA_ICON, SETUP_JOBS, areaStatus, setSetupState, setupFirst, setupJobs, setupScore, setupShowCount, statusOf, withLevel, type SetupJob } from '../core/setup';
+import { readPrefs } from '../personal';
 import { KT_PRESETS, KT_STARTERS, addKillTimeTask, dismiss, ktTasks, logProgress, markSuggested, progressText, recommend, setKillTime, type KtContext } from '../core/killtime';
 
 const chip = (on: boolean) => cx('rounded-full border-2 px-3 min-h-9 text-sm font-semibold whitespace-nowrap', on ? 'border-accent bg-accent text-accentInk' : 'border-line bg-surface');
@@ -51,7 +52,7 @@ export function KillTimeTracker({ param }: { param?: string }) {
         </div>
         <div className="flex gap-1.5 flex-wrap mt-2">{FILTERS.map((f) => <button key={f.id} type="button" onClick={() => setFilters(filters.includes(f.id) ? filters.filter((x) => x !== f.id) : [...filters, f.id])} className={chip(filters.includes(f.id))}>{f.label}</button>)}</div>
       </Section>
-      {setupFirst(s) && <MakeItYours mins={mins} />}
+      {(setupFirst(s) || param === 'setup') && <MakeItYours mins={mins} ctx={ctx} openAll={param === 'setup'} />}
       <Section title={all.length ? 'Ideas for right now' : 'Your Kill Time list'}>
         {shown.length ? (
           <div className="space-y-2">{shown.map((p) => <KtCard key={p.task.id} t={p.task} why={p.why} onStart={() => setActive(p.task)} onEdit={() => setEdit(p.task)} onNext={() => setExclude([...exclude, p.task.id])} />)}</div>
@@ -60,7 +61,7 @@ export function KillTimeTracker({ param }: { param?: string }) {
         {picks.length > 5 && <button type="button" onClick={() => setExclude([...exclude, ...shown.map((p) => p.task.id)])} className="text-sm underline text-muted mt-2">Show me different ones</button>}
         {exclude.length > 0 && <button type="button" onClick={() => setExclude([])} className="text-sm underline text-muted mt-2 ml-3">Start over</button>}
       </Section>
-      {!setupFirst(s) && <MakeItYours mins={mins} />}
+      {!setupFirst(s) && param !== 'setup' && <MakeItYours mins={mins} ctx={ctx} />}
       <Section title="Add ideas">
         <Button block onClick={() => setAdding(true)}>Add my own</Button>
         {KT_STARTERS.map((g) => (
@@ -72,7 +73,8 @@ export function KillTimeTracker({ param }: { param?: string }) {
         <p className="text-xs text-muted mt-2">Any to-do can join Kill Time from its editor (“Whenever I’m free”), without making a copy.</p>
       </Section>
       <Section title="Settings">
-        <Card><Toggle checked={s.settings.killTimeSuggest !== false} onChange={(v) => act(A.updateSettings, { killTimeSuggest: v })} label="Suggest ideas on its own" hint="E.g. when you set off on a train or bus ride. Never while driving, cycling or walking. Declining never counts against you." /></Card>
+        <Card><Toggle checked={s.settings.killTimeSuggest !== false} onChange={(v) => act(A.updateSettings, { killTimeSuggest: v })} label="Suggest ideas on its own" hint="E.g. when you set off on a train or bus ride. Never while driving, cycling or walking. Declining never counts against you." />
+          <Toggle checked={!s.settings.setupOff} onChange={(v) => act((st) => { st.settings.setupOff = !v; })} label="“Make Neurotica yours” setup ideas" hint="Small optional setup jobs. Never required, never overdue." /></Card>
       </Section>
       {active && <WorkSheet t={s.tasks.find((x) => x.id === active.id) ?? active} onClose={() => setActive(null)} />}
       {edit && <KtEditor t={edit} onClose={() => setEdit(null)} />}
@@ -196,38 +198,72 @@ function AddSheet({ onClose }: { onClose: () => void }) {
 void MIN;
 
 /** Small optional setup jobs, worked out from what's switched on and what's still empty. */
-function MakeItYours({ mins }: { mins?: number }) {
-  const s = useApp();
-  const [all, setAll] = useState(false);
-  const jobs = setupJobs(s).filter((j) => mins == null || j.minutes <= mins);
-  const sc = setupScore(s);
-  if (!sc.of) return null;
-  const shown = all ? jobs : jobs.slice(0, 3);
-  const run = (j: SetupJob) => { if ('open' in j.go) act(A.go, { view: 'tracker', cat: j.go.open[0] as never, tracker: j.go.open[1] }); else { void import('../assistant/engine').then((E) => E.send(j.go && 'say' in j.go ? j.go.say : '')); window.dispatchEvent(new Event('neurotica:open-assistant')); } };
+function MakeItYours({ mins, ctx, openAll }: { mins?: number; ctx: KtContext; openAll?: boolean }) {
+  const s0 = useApp();
+  const s = withLevel(s0, Number(readPrefs().defaultDetailLevel ?? 3));
+  const today = dateKey(clock());
+  const [all, setAll] = useState(!!openAll);
+  if (s.settings.setupOff) return null;
+  const jobs = setupJobs(s, { minutes: mins, offline: ctx.offline, home: ctx.where === 'commute' || ctx.where === 'waiting' ? false : undefined, energy: ctx.energy === 1 ? 1 : undefined }, today);
+  const sc = setupScore(s, today);
+  const n = setupShowCount(s);
+  const shown = all ? jobs : jobs.slice(0, n);
+  const run = (j: SetupJob) => { act((st) => setSetupState(st, j.id, { last: clock() })); if ('open' in j.go) act(A.go, { view: 'tracker', cat: j.go.open[0] as never, tracker: j.go.open[1] }); else { void import('../assistant/engine').then((E) => E.send(j.go && 'say' in j.go ? j.go.say : '')); window.dispatchEvent(new Event('neurotica:open-assistant')); } };
+  const later = (id: string) => act((st) => setSetupState(st, id, { status: 'later', until: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) }));
   return (
     <Section title="✨ Make Neurotica yours">
-      <p className="text-sm text-muted">Set things up a little at a time, whenever you have a moment. Use the app now, finish this later, or never.</p>
-      <div className="mt-2 flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface2 overflow-hidden"><div className="h-full bg-accent" style={{ width: `${Math.round((sc.done / sc.of) * 100)}%` }} /></div><span className="text-xs font-bold tabular-nums">{sc.done}/{sc.of}</span></div>
+      <p className="text-sm text-muted">Set things up a little at a time, whenever you have a moment. The app works fine as it is.</p>
+      {sc.of > 0 && <div className="mt-2 flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface2 overflow-hidden"><div className="h-full bg-accent" style={{ width: `${Math.round((sc.done / sc.of) * 100)}%` }} /></div><span className="text-xs font-bold tabular-nums">{sc.done}/{sc.of} basics</span></div>}
       <div className="space-y-2 mt-2">
-        {shown.map((j) => { const p = j.progress?.(s); return (
+        {shown.map((j) => { const p = j.progress?.(s); const last = s.settings.setupState?.[j.id]?.last; return (
           <Card key={j.id}>
             <div className="flex items-start gap-3">
               <span className="text-2xl" aria-hidden>{j.icon}</span>
               <div className="flex-1 min-w-0">
                 <div className="font-bold">{j.title}</div>
-                <div className="text-xs text-muted">{j.area} · about {j.minutes} min{p ? ` · ${p.done} of ${p.of}` : ''}</div>
+                <div className="text-xs text-muted">{j.area} · about {j.minutes} min{j.home ? ' · at home' : ''}{j.net ? ' · needs internet' : ' · works offline'}{p ? ` · ${p.done} of ${p.of}` : ''}{last ? ` · last ${new Date(last).toLocaleDateString()}` : ''}</div>
               </div>
             </div>
-            <div className="flex gap-1.5 mt-2">
-              <Button size="sm" variant="primary" onClick={() => run(j)}>{p && p.done ? 'Continue' : 'Do it'}</Button>
-              <Button size="sm" onClick={() => act((st) => { st.settings.setupHidden = [...(st.settings.setupHidden ?? []), j.id]; })}>Not for me</Button>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <Button size="sm" variant="primary" onClick={() => run(j)}>{(p && p.done) || last ? 'Continue' : 'Do it'}</Button>
+              <Button size="sm" onClick={() => later(j.id)}>Maybe later</Button>
+              {j.kind === 'collection' && <Button size="sm" onClick={() => act((st) => setSetupState(st, j.id, { status: 'satisfied' }))}>I’m happy with this</Button>}
+              <Button size="sm" onClick={() => act((st) => setSetupState(st, j.id, { status: 'na' }))}>Not for me</Button>
             </div>
           </Card>
         ); })}
-        {!jobs.length && <p className="text-sm text-muted">{mins != null ? 'Nothing in setup fits that time. Try a longer slot.' : 'All set up for now ✨ New ideas show up when you switch on more parts of the app.'}</p>}
-        {jobs.length > 3 && <button type="button" onClick={() => setAll(!all)} className="text-sm underline text-muted">{all ? 'Show fewer' : `Show all ${jobs.length}`}</button>}
-        {(s.settings.setupHidden ?? []).length > 0 && <button type="button" onClick={() => act((st) => { st.settings.setupHidden = []; })} className="text-xs underline text-muted ml-3">Bring back hidden ones</button>}
+        {!jobs.length && <p className="text-sm text-muted">{mins != null ? 'Nothing in setup fits that. Try a longer slot.' : 'All set up for now ✨ New ideas show up when you switch on more parts of the app.'}</p>}
+        {jobs.length > n && <button type="button" onClick={() => setAll(!all)} className="text-sm underline text-muted">{all ? 'Show fewer' : `Show all ${jobs.length}`}</button>}
+      </div>
+      {!s.settings.setupOverviewOff && <SetupOverview open={openAll} />}
+      <div className="flex flex-wrap gap-3 mt-2 text-xs">
+        <button type="button" className="underline text-muted" onClick={() => act((st) => { st.settings.setupOverviewOff = !st.settings.setupOverviewOff; })}>{s.settings.setupOverviewOff ? 'Show the overview' : 'Hide the overview'}</button>
+        <button type="button" className="underline text-muted" onClick={() => act((st) => { st.settings.setupState = Object.fromEntries(Object.entries(st.settings.setupState ?? {}).map(([k, v]) => [k, { last: v.last }])); st.settings.setupHidden = []; st.settings.setupAreasOff = []; })}>Bring back everything I hid</button>
+        <button type="button" className="underline text-muted" onClick={() => act((st) => { st.settings.setupOff = true; })}>Turn setup suggestions off</button>
       </div>
     </Section>
+  );
+}
+
+/** By area: what's ready, partly set up, or turned off. Expand for the jobs. */
+function SetupOverview({ open }: { open?: boolean }) {
+  const s0 = useApp();
+  const s = withLevel(s0, Number(readPrefs().defaultDetailLevel ?? 3));
+  const today = dateKey(clock());
+  const areas = [...new Set(SETUP_JOBS.filter((j) => j.relevant(s)).map((j) => j.area))];
+  const LABEL: Record<string, string> = { 'not-started': 'To do', 'in-progress': 'Started', completed: 'Done', later: 'Later', dismissed: 'Hidden', na: 'Not for me', satisfied: 'Happy with it' };
+  return (
+    <details open={open} className="mt-3 rounded-2xl border-2 border-line bg-surface px-3 py-2">
+      <summary className="font-bold cursor-pointer">Setup overview</summary>
+      <div className="mt-2 space-y-2">{areas.map((a) => (
+        <details key={a} className="rounded-xl bg-surface2 px-2 py-1.5">
+          <summary className="cursor-pointer text-sm flex items-center gap-2"><span>{AREA_ICON[a]}</span><span className="flex-1 font-semibold">{a}</span><span className="text-xs text-muted">{areaStatus(s, a, today)}</span></summary>
+          <ul className="mt-1.5 space-y-1">{SETUP_JOBS.filter((j) => j.area === a && j.relevant(s) && (j.minLevel ?? 1) <= Number(readPrefs().defaultDetailLevel ?? 3)).map((j) => { const st = statusOf(s, j, today); return (
+            <li key={j.id} className="flex items-center gap-2 text-sm"><span className="flex-1">{j.title}</span><span className="text-xs text-muted">{LABEL[st]}</span>{['later', 'dismissed', 'na', 'satisfied'].includes(st) && <button type="button" className="text-xs underline" onClick={() => act((x) => setSetupState(x, j.id, { status: undefined }))}>Undo</button>}</li>
+          ); })}</ul>
+          <button type="button" className="text-xs underline text-muted mt-1" onClick={() => act((x) => { const off = x.settings.setupAreasOff ?? []; x.settings.setupAreasOff = off.includes(a) ? off.filter((y) => y !== a) : [...off, a]; })}>{(s.settings.setupAreasOff ?? []).includes(a) ? 'Show suggestions for this again' : 'Never suggest this area'}</button>
+        </details>
+      ))}</div>
+    </details>
   );
 }
