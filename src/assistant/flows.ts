@@ -481,7 +481,7 @@ async function reviewSetup(ans: Ans): Promise<'yes' | 'later' | 'cancel'> {
   if (lvl >= 3) { const { setCheckins } = await import('./checkins'); setCheckins({ enabled: true }); }
   io.receipt(lines);
   const next = list('responsibilities').find((r) => ['Bills', 'Plants', 'Meds', 'Skincare'].includes(r));
-  io.say(`All set ✨ You can start using Neurotica now. Everything else can wait.${lvl >= 3 ? '\nI’ll check in on you during the day. Say “back off” if it’s too much.' : ''}${next ? `\nWhen you’re ready, say “set up my ${next.toLowerCase()}” and I’ll walk you through it.` : ''}`);
+  io.say(`All set ✨ You can start using Neurotica now. Everything else can wait: whenever you have a spare minute, Kill Time has small “Make Neurotica yours” jobs.${lvl >= 3 ? '\nI’ll check in on you during the day. Say “back off” if it’s too much.' : ''}${next ? `\nWhen you’re ready, say “set up my ${next.toLowerCase()}” and I’ll walk you through it.` : ''}`);
   const tour = await io.ask('Want a quick tour of your room?', choice([opt('Show me around', 'yes'), opt('I’ll explore', 'no')]));
   if (tour === null && io.mode() !== 'setup') return 'yes';
   if (tour === 'yes') { const { startTour } = await import('../ui/Tour'); document.querySelector<HTMLButtonElement>('[aria-label="Close assistant"], [aria-label*="lose"]')?.click(); setTimeout(startTour, 400); }

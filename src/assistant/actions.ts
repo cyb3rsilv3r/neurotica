@@ -38,6 +38,7 @@ export const MENU: Group[] = [
   ] },
   { id: 'killtime', label: 'Kill Time', icon: '⏳', actions: [
     { id: 'kt-open', label: 'What do I have time for?', icon: '⏳', run: { open: ['planning', 'killtime'] } },
+    { id: 'kt-setup', label: 'Make Neurotica yours (setup bits)', icon: '✨', run: { open: ['planning', 'killtime'] } },
     { id: 'kt-pick', label: 'Pick something for me', icon: '🎲', run: { say: 'pick something for me' } },
     { id: 'kt-5', label: '5 minutes, offline', icon: '📴', run: { say: 'I have 5 minutes offline' } },
     { id: 'kt-train', label: 'I’m on the train', icon: '🚆', run: { say: 'I’m on the train' } },

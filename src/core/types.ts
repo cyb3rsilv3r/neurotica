@@ -450,6 +450,8 @@ export interface Settings {
   eventStages?: EventStage[];
   /** Kill Time may suggest things on its own (e.g. before a train ride). Default on. */
   killTimeSuggest?: boolean;
+  /** “Make Neurotica Yours” jobs you said not to show. */
+  setupHidden?: string[];
   /** Morning-routine alarms wait until you pick a start time in the morning check-in (default on). */
   holdMorningRoutine?: boolean;
   /** Hours after you're up before the morning routine starts anyway. 0 = never. Default: 3 in strict mode, otherwise off. */
