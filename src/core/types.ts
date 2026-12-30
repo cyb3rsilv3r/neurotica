@@ -513,6 +513,8 @@ export interface FeedbackItem {
   text: string; priority: 'low' | 'medium' | 'high';
   /** Is there a fix in mind, and what is it? */
   hasSolution?: 'yes' | 'no' | 'unsure'; solution?: string;
+  /** Set once it has been sent to the shared tester notes. */
+  remoteId?: string;
   status: 'new' | 'considering' | 'planned' | 'in-progress' | 'fixed' | 'retest' | 'resolved';
   context: { page: string; module?: string; version: string; viewport: string; theme: string }; photoId?: ID;
 }

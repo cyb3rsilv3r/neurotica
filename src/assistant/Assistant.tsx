@@ -17,6 +17,14 @@ export function AssistantButton() {
   useNow(60_000);
   const due = E.checkInDue();
   const home = useApp().route.view === 'home'; // lift above the room's area tabs
+  useEffect(() => {
+    const o = () => setOpen(true);
+    window.addEventListener('neurotica:open-assistant', o);
+    // First run: open straight into the chat setup.
+    let first = false; try { first = localStorage.getItem('neurotica.startSetup') === '1'; if (first) localStorage.removeItem('neurotica.startSetup'); } catch { /* */ }
+    if (first) { setOpen(true); setTimeout(() => { void E.beginSetup(); }, 300); }
+    return () => window.removeEventListener('neurotica:open-assistant', o);
+  }, []);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={due ? `Assistant: ${due} check-in ready` : 'Open assistant'}

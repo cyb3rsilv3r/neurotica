@@ -770,3 +770,6 @@ function help() {
 // Re-exported for tests.
 export const _test = { apply, doable, handleText };
 export type { HHMM };
+
+/** First run: skip the usual greeting and go straight into the chat setup. */
+export async function beginSetup() { const { startSetup } = await import('./flows'); messages = []; emit(); await startSetup(); }

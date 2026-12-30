@@ -19,7 +19,7 @@ import { LEVELS, AREAS, levelOf, setLevel, pauseFor, isQuiet, markShown, assistO
 import { suggestions, maxShown, type Suggestion } from './proactive';
 import { findTemplate, startGuidedSession } from '../features/guided/session';
 import { freeWindows } from '../features/freeTime';
-import { setModulePref, setSimplicity, TRACKER_MODULE } from '../personal';
+import { setModulePref, setSimplicity, setPrefs, TRACKER_MODULE } from '../personal';
 import { reflect, reflectable, interviewMedia } from './reflect';
 import { GOAL_RE, looksLikeGoal, goalChat } from './goalChat';
 import { saveTrophy } from '../features/goals/model';
@@ -357,9 +357,14 @@ async function reviewSetup(ans: Record<string, string | string[]>) {
   for (const r of list('responsibilities')) if (map[r]) enableTracker(map[r]);
   if (list('remember').includes('Drink water')) enableTracker('water');
   setLevel(lvl);
+  // The intern sets the dials for you, from your answer.
+  setPrefs({ defaultDetailLevel: lvl as never, accountabilityLevel: ([0, 0, 1, 2, 3] as const)[lvl - 1] });
+  if (lvl >= 3) { const { setCheckins } = await import('./checkins'); setCheckins({ enabled: true }); }
   io.receipt(lines);
   const next = list('responsibilities').find((r) => ['Bills', 'Plants', 'Meds', 'Skincare'].includes(r));
-  io.say(`All set ✨ You can start using Neurotica now. Everything else can wait.${next ? `\nWhen you’re ready, say “set up my ${next.toLowerCase()}” and I’ll walk you through it.` : ''}`);
+  io.say(`All set ✨ You can start using Neurotica now. Everything else can wait.${lvl >= 3 ? '\nI’ll check in on you during the day. Say “back off” if it’s too much.' : ''}${next ? `\nWhen you’re ready, say “set up my ${next.toLowerCase()}” and I’ll walk you through it.` : ''}`);
+  const tour = await io.ask('Want a quick tour of your room?', choice([opt('Show me around', 'yes'), opt('I’ll explore', 'no')]));
+  if (tour === 'yes') { const { startTour } = await import('../ui/Tour'); document.querySelector<HTMLButtonElement>('[aria-label="Close assistant"], [aria-label*="lose"]')?.click(); setTimeout(startTour, 400); }
   return 'yes';
 }
 

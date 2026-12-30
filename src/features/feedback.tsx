@@ -7,7 +7,10 @@ import { NotebookPen } from 'lucide-react';
 import type { AppState, FeedbackItem } from '../core/types';
 import { act, getState, toast, useApp } from '../store/store';
 import { uid } from '../core/ids';
-import { savePhoto, usePhoto } from '../services/photos';
+import { loadPhoto, savePhoto, usePhoto } from '../services/photos';
+import { supabase } from '../foundation/supabase';
+import { auth, useAuth } from '../foundation/auth';
+import { useEffect } from 'react';
 import { Button, Card, Section, Sheet, cx } from '../ui/kit';
 
 export const VERSION = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
@@ -21,7 +24,8 @@ function context(s: AppState): FeedbackItem['context'] {
 
 /** Floating button, only in test mode. */
 export function FeedbackButton() {
-  const s = useApp(); const [open, setOpen] = useState(false);
+  const s = useApp(); const [open, setOpen] = useState(false); const a = useAuth();
+  useEffect(() => { if (a.session) void sendPendingNotes(); }, [a.session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (s.settings.testMode === false) return null;
   return (<>
     <button type="button" aria-label="Notepad: jot down a flaw or edit" onClick={() => setOpen(true)} className={cx('fixed left-3 z-[60] h-11 w-11', s.route.view === 'home' ? 'bottom-[calc(env(safe-area-inset-bottom)+7.75rem)]' : 'bottom-[calc(env(safe-area-inset-bottom)+4.5rem)]') + '  grid place-items-center rounded-full bg-accent text-accentInk shadow-lg'}><NotebookPen size={19} /></button>
@@ -30,9 +34,28 @@ export function FeedbackButton() {
 }
 
 /** Save one note (used by the notepad and by the assistant: "note: …"). */
+// ── shared tester notes (signed in): everyone's notes reach the owner ──
+type Remote = { id: string; user_id: string; author: string | null; type: FeedbackItem['type']; text: string; has_solution: FeedbackItem['hasSolution'] | null; solution: string | null; priority: FeedbackItem['priority']; status: FeedbackItem['status']; context: FeedbackItem['context']; photo: string | null; created_at: string };
+let sending = false;
+/** Send any notes not sent yet. Quietly does nothing when signed out or offline. */
+export async function sendPendingNotes() {
+  if (sending || !supabase || !auth.userId()) return;
+  sending = true;
+  try {
+    const st = getState(); const email = auth.get().session?.user.email ?? '';
+    for (const f of (st.feedback ?? []).filter((x) => !x.remoteId)) {
+      const photo = f.photoId ? await loadPhoto(f.photoId) : null;
+      const { data, error } = await supabase.from('feedback_notes').insert({ author: (st.settings.name || email.split('@')[0] || 'Tester').slice(0, 60), type: f.type, text: f.text.slice(0, 4000), has_solution: f.hasSolution ?? null, solution: f.solution ?? null, priority: f.priority, context: { ...f.context, at: f.at }, photo: photo && photo.length < 600000 ? photo : null }).select('id').single();
+      if (error || !data) break;
+      act((s: AppState) => { const x = s.feedback?.find((y) => y.id === f.id); if (x) x.remoteId = data.id; });
+    }
+  } finally { sending = false; }
+}
+
 export function addFeedback(text: string, type: FeedbackItem['type'] = 'observation', priority: FeedbackItem['priority'] = 'medium', photoId?: string, fix?: { has: FeedbackItem['hasSolution']; text?: string }) {
   const item: FeedbackItem = { id: uid('fb'), at: Date.now(), type, text: text.trim(), priority, status: 'new', context: context(getState()), photoId, hasSolution: fix?.has, solution: fix?.has === 'yes' && fix.text?.trim() ? fix.text.trim() : undefined };
   act((s: AppState) => { (s.feedback ??= []).unshift(item); });
+  void sendPendingNotes();
   return item;
 }
 const DRAFT = 'neurotica.notepadDraft';
@@ -105,7 +128,8 @@ export function FeedbackTracker() {
         <Button size="sm" disabled={!items.length} onClick={() => download(`neurotica-notes-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(shown, null, 2), 'application/json')}>Export JSON</Button>
         <Button size="sm" className="col-span-2" disabled={!items.length} onClick={async () => { try { await navigator.clipboard.writeText(toMarkdown(shown)); toast('Copied. Paste it to Claude.', 'good'); } catch { toast('Couldn’t copy', 'bad'); } }}>Copy for Claude</Button>
       </div>
-      <Section title={`${shown.length} note${shown.length === 1 ? '' : 's'}`}>
+      <TeamNotes />
+      <Section title={`On this phone: ${shown.length} note${shown.length === 1 ? '' : 's'}`}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search notes" className="w-full mb-2" />
         <div className="grid grid-cols-2 gap-2 mb-2">
           <select aria-label="Type" value={fType} onChange={(e) => setFType(e.target.value)}><option value="">All types</option>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -132,5 +156,48 @@ function Note({ f, onSet, onDelete }: { f: FeedbackItem; onSet: (p: Partial<Feed
         <button type="button" onClick={() => { if (confirm('Delete this note?')) onDelete(); }} className="text-xs font-bold text-bad ml-auto min-h-8">Delete</button>
       </div>
     </Card>
+  );
+}
+
+const STATUS_LABEL = Object.fromEntries(STATUSES) as Record<FeedbackItem['status'], string>;
+
+/** Signed-in testers see what they've sent and its status; the owner sees everyone's notes and triages them. */
+function TeamNotes() {
+  const a = useAuth(); const [admin, setAdmin] = useState(false); const [rows, setRows] = useState<Remote[] | null>(null); const [who, setWho] = useState(''); const [open, setOpen] = useState<string>('open'); const [err, setErr] = useState('');
+  const load = async () => {
+    if (!supabase || !a.session) return;
+    await sendPendingNotes();
+    const [{ data: isAdmin }, { data, error }] = await Promise.all([supabase.rpc('is_app_admin'), supabase.from('feedback_notes').select('*').order('created_at', { ascending: false }).limit(500)]);
+    setAdmin(!!isAdmin); if (error) setErr('Couldn’t load notes. Check your connection.'); else { setErr(''); setRows(data as Remote[]); }
+  };
+  useEffect(() => { void load(); }, [a.session?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!supabase) return null;
+  if (!a.session) return <Card className="mt-3 !bg-surface2"><p className="text-sm">Testing with others? <b>Sign in</b> (Settings → Account) and your notes are sent to the app’s owner automatically, with your name on them.</p></Card>;
+  const people = [...new Set((rows ?? []).map((r) => r.author ?? 'Tester'))];
+  const list = (rows ?? []).filter((r) => (!who || (r.author ?? 'Tester') === who) && (open === 'all' || (open === 'open' ? !['fixed', 'resolved'].includes(r.status) : r.status === open)));
+  const setStatus = async (id: string, status: FeedbackItem['status']) => { setRows((rs) => rs?.map((r) => (r.id === id ? { ...r, status } : r)) ?? null); const { error } = await supabase!.from('feedback_notes').update({ status }).eq('id', id); if (error) toast('Couldn’t update', 'bad'); };
+  const md = () => `# Neurotica tester notes (${new Date().toLocaleDateString()})\n\n` + list.map((r) => `## [${r.type}] from ${r.author ?? 'Tester'}\n- Status: ${r.status} · Priority: ${r.priority} · ${new Date(r.created_at).toLocaleString()}\n- Where: ${r.context?.page ?? '?'} (${r.context?.viewport ?? ''})\n\n**Problem:** ${r.text}\n\n**Solution:** ${r.has_solution === 'yes' ? r.solution ?? '(yes)' : r.has_solution === 'no' ? 'None known' : 'Not sure'}\n`).join('\n');
+  return (
+    <Section title={admin ? `Everyone’s notes${rows ? ` (${rows.length})` : ''}` : 'Notes you’ve sent'}>
+      {err && <p className="text-sm text-bad">{err}</p>}
+      {admin && <div className="grid grid-cols-2 gap-2 mb-2">
+        <select aria-label="Person" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Everyone</option>{people.map((p) => <option key={p}>{p}</option>)}</select>
+        <select aria-label="Status" value={open} onChange={(e) => setOpen(e.target.value)}><option value="open">Still open</option><option value="all">All</option>{STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <Button size="sm" className="col-span-2" disabled={!list.length} onClick={async () => { try { await navigator.clipboard.writeText(md()); toast('Copied. Paste it to Claude.', 'good'); } catch { toast('Couldn’t copy', 'bad'); } }}>Copy these for Claude</Button>
+      </div>}
+      {rows && !list.length && <p className="text-sm text-muted">{admin ? 'No notes here.' : 'Nothing sent yet. Notes you write while signed in are sent automatically.'}</p>}
+      {list.map((r) => (
+        <Card key={r.id} className="mb-2 !p-3">
+          <div className="text-xs font-bold text-muted">{admin ? `${r.author ?? 'Tester'} · ` : ''}{TYPES.find((x) => x[0] === r.type)?.[1]} · {r.priority} · {new Date(r.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>
+          <p className="mt-1 whitespace-pre-line"><b>Problem:</b> {r.text}</p>
+          {r.has_solution && <p className="mt-1 text-sm whitespace-pre-line"><b>Solution:</b> {r.has_solution === 'yes' ? r.solution ?? 'Yes' : r.has_solution === 'no' ? 'None known' : 'Not sure'}</p>}
+          <div className="text-xs text-muted mt-1">{r.context?.page} · {r.context?.viewport}</div>
+          {r.photo && <img src={r.photo} alt="Screenshot" className="mt-2 rounded-xl max-h-48" />}
+          {admin ? <select aria-label="Status" value={r.status} onChange={(e) => void setStatus(r.id, e.target.value as FeedbackItem['status'])} className="!w-auto text-sm mt-2">{STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            : <div className="text-xs font-bold mt-2">Status: {STATUS_LABEL[r.status]}</div>}
+        </Card>
+      ))}
+      <button type="button" onClick={() => void load()} className="text-sm font-bold text-accent min-h-9">Refresh</button>
+    </Section>
   );
 }
