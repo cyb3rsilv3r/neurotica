@@ -135,3 +135,16 @@ describe('learning real durations', () => {
     expect(r.steps[0].minutes).toBe(20);
   });
 });
+
+import { itemsForDay, timelineFor } from '../src/planner/model';
+describe('routines on the day', () => {
+  it('routines show on the agenda and timeline automatically; untimed morning/evening ones use your morning/night time', () => {
+    const s = initialState(at(D, '06:00') - 86_400_000, false);
+    s.settings.morningTime = '07:30';
+    s.routines.push({ id: 'm1', name: 'Morning', icon: '☀️', color: '#fff', category: 'morning', schedule: { start: D, rec: { kind: 'daily', every: 1 } }, active: true, steps: [{ id: 'a', title: 'Water', minutes: 5 }] });
+    s.routines.push({ id: 'g1', name: 'Tidy', icon: '🧹', color: '#fff', category: 'general', schedule: { start: D, time: '18:00', rec: { kind: 'daily', every: 1 } }, active: true, steps: [{ id: 'b', title: 'Tidy', minutes: 15 }] });
+    const agenda = itemsForDay(s, D, D).filter((i) => i.kind === 'routine').map((i) => [i.title, i.start]);
+    expect(agenda).toEqual(expect.arrayContaining([['Morning', '07:30'], ['Tidy', '18:00']]));
+    expect(timelineFor(s, D, D).blocks.filter((b) => b.kind === 'routine').length).toBe(2);
+  });
+});

@@ -145,7 +145,7 @@ export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () =
   if (!item) return null;
 
   if (item.kind !== 'task' || !d) {
-    const go = () => { onClose(); if (item.kind === 'bill') act(A.go, { view: 'tracker', cat: 'wallet', tracker: 'bills', param: item.id }); else if (item.kind === 'routine') act(A.go, { view: 'tracker', cat: 'routines', tracker: 'routines' }); else if (item.kind === 'habit') { const h = getState().habits.find((x) => x.id === item.id); act(A.go, h?.area === 'hygiene' ? { view: 'tracker', cat: 'mirror', tracker: 'hygiene' } : h?.area === 'skin' ? { view: 'tracker', cat: 'mirror', tracker: 'skinphotos' } : { view: 'tracker', cat: 'routines', tracker: 'habits' }); } else act(A.go, { view: 'tracker', cat: 'planning', tracker: 'events', param: item.id }); };
+    const go = () => { onClose(); if (item.kind === 'bill') act(A.go, { view: 'tracker', cat: 'wallet', tracker: 'bills', param: item.id }); else if (item.kind === 'routine') act(A.go, { view: 'tracker', cat: 'routines', tracker: 'run', param: item.key }); else if (item.kind === 'habit') { const h = getState().habits.find((x) => x.id === item.id); act(A.go, h?.area === 'hygiene' ? { view: 'tracker', cat: 'mirror', tracker: 'hygiene' } : h?.area === 'skin' ? { view: 'tracker', cat: 'mirror', tracker: 'skinphotos' } : { view: 'tracker', cat: 'routines', tracker: 'habits' }); } else act(A.go, { view: 'tracker', cat: 'planning', tracker: 'events', param: item.id }); };
     return (
       <Sheet open onClose={onClose} title={item.title}>
         {item.kind === 'external' && <p className="text-sm">From your <b>{item.note || 'outside'}</b> calendar. It’s here so you can plan around it; change it in that calendar.</p>}
@@ -157,7 +157,7 @@ export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () =
             {item.recurring && <p className="text-sm text-muted">This repeats, so its time is changed from the Calendar.</p>}
           </div>
         )}
-        {item.kind !== 'external' && <Button block className="mt-4" onClick={go}>Open in {item.kind === 'bill' ? 'Bills' : item.kind === 'routine' ? 'Routines' : item.kind === 'habit' ? 'Habits' : 'Calendar'}</Button>}
+        {item.kind !== 'external' && <Button block className="mt-4" onClick={go}>Open in {item.kind === 'bill' ? 'Bills' : item.kind === 'routine' ? 'the routine (start it)' : item.kind === 'habit' ? 'Habits' : 'Calendar'}</Button>}
       </Sheet>
     );
   }

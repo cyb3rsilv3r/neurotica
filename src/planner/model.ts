@@ -105,6 +105,19 @@ export function itemsForDay(s: AppState, date: DateKey, today: DateKey): Item[] 
       out.push({ key: e.key, kind: 'bill', id: e.id, title: e.title, icon: e.icon, color: sec.color, sectionId: sec.id, date, start: undefined, done: e.done, recurring: true, locked: true, priority: 'high' });
     }
   }
+  // Routines are part of the day: on the Agenda and (with a time) on the Timeline.
+  for (const r of s.routines) {
+    if (r.category === 'prep' || !r.active || !occursOn(r.schedule, date)) continue;
+    if (!trackerOn(s, r.category.startsWith('skincare') ? 'skincare' : 'routines')) continue;
+    const dur = Math.max(10, r.steps.reduce((m, x) => m + (x.minutes ?? 0), 0) || 20);
+    const key = `routine:${r.id}@${date}`;
+    // Morning routine sits at the start time you committed to, when you've picked one.
+    const mp = r.category === 'morning' ? s.morning[date] : undefined;
+    // No time set? Morning and evening routines sit at your morning / wind-down time so they land on the timeline.
+    const fallback = r.category === 'morning' ? s.settings.morningTime : r.category === 'evening' ? s.settings.nightTime : r.category === 'skincare-am' ? s.settings.morningTime : r.category === 'skincare-pm' ? s.settings.nightTime : undefined;
+    const st0 = mp?.committedAt && mp.routineAt ? hhmm(mp.routineAt) : r.schedule.time ?? fallback;
+    out.push({ key, kind: 'routine', id: r.id, title: r.name, icon: r.icon, color: r.color, sectionId: 'routine', date, start: st0, end: st0 ? fromMin(Math.min(toMin(st0) + dur, 1439)) : undefined, done: !!s.completions[key], recurring: true, locked: true });
+  }
   return out.sort((a, b) => (a.start ?? a.dueTime ?? '99').localeCompare(b.start ?? b.dueTime ?? '99') || Number(a.done) - Number(b.done));
 }
 
@@ -112,17 +125,6 @@ export function itemsForDay(s: AppState, date: DateKey, today: DateKey): Item[] 
 export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
   const items = itemsForDay(s, date, today);
   const blocks: Item[] = items.filter((i) => i.start && !i.isDeadlineRow);
-  // Routines with a time show as (locked) blocks so free time is honest.
-  for (const r of s.routines) {
-    if (r.category === 'prep' || !r.active || !r.schedule.time || !occursOn(r.schedule, date)) continue;
-    if (!trackerOn(s, r.category.startsWith('skincare') ? 'skincare' : 'routines')) continue;
-    const dur = Math.max(10, r.steps.reduce((m, x) => m + (x.minutes ?? 0), 0) || 20);
-    const key = `routine:${r.id}@${date}`;
-    // Morning routine sits at the start time you committed to, when you've picked one.
-    const mp = r.category === 'morning' ? s.morning[date] : undefined;
-    const st0 = mp?.committedAt && mp.routineAt ? hhmm(mp.routineAt) : r.schedule.time;
-    blocks.push({ key, kind: 'routine', id: r.id, title: r.name, icon: r.icon, color: r.color, sectionId: 'routine', date, start: st0, end: fromMin(Math.min(toMin(st0) + dur, 1439)), done: !!s.completions[key], recurring: true, locked: true });
-  }
   // Habits with a time (hygiene, the weekly skin photo…) are short locked blocks too.
   for (const h of s.habits) {
     if (h.archived || !h.schedule.time || !occursOn(h.schedule, date)) continue;
@@ -152,7 +154,7 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
 
 /** Coloured dots + "!" for a calendar cell. */
 export function dayMarks(s: AppState, date: DateKey, today: DateKey, filter?: Set<string>) {
-  const items = itemsForDay(s, date, today).filter((i) => !filter || filter.size === 0 || filter.has(i.sectionId) || (filter.has('!high') && i.kind === 'task' && i.priority === 'high' && i.due === date));
+  const items = itemsForDay(s, date, today).filter((i) => i.kind !== 'routine').filter((i) => !filter || filter.size === 0 || filter.has(i.sectionId) || (filter.has('!high') && i.kind === 'task' && i.priority === 'high' && i.due === date));
   const colors = [...new Set(items.filter((i) => !i.done).map((i) => i.color))].slice(0, 4);
   const urgent = items.some((i) => i.kind === 'task' && !i.done && i.priority === 'high' && i.due === date);
   return { colors, urgent, count: items.filter((i) => !i.done).length };
