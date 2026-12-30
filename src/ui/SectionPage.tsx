@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, CalendarRange, Cherry, HeartHandshake, MessageCircleHeart, Bug, Target, Trophy, Plus, Heart, WashingMachine, Archive, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, CalendarRange, Cherry, HeartHandshake, MessageCircleHeart, Bug, Target, Trophy, Star, Plus, Heart, WashingMachine, Archive, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -36,8 +36,8 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
   mirror: [T('products', 'Products', Package, '#c98f63'), T('skincare', 'Skincare', Sparkles, '#d98aa6'), T('hygiene', 'Hygiene', ShowerHead, '#5aa2c2'), T('skinphotos', 'Skin diary', Camera, '#9d8bd1')],
   water: [T('water', 'Hydration', Droplets, '#5aa2c2'), T('food', 'Food log', Utensils, '#e9a23b')],
   laptop: [T('homework', 'Homework', GraduationCap, '#6c8ebf'), T('study', 'Study planner', BookOpen, '#9d8bd1'), T('focus', 'Focus timer', Timer, '#e8836b')],
-  bookshelf: [T('books', 'Books', BookMarked, '#9d8bd1'), T('movies', 'Films & shows', Clapperboard, '#e8836b')],
-  planning: [T('goals', 'Goals', Target, '#d05c70'), T('trophies', 'Trophy case', Trophy, '#d9a441'), T('actual', 'What I did', Timer, '#7fae6b'), T('weekly', 'Weekly reset', CalendarRange, '#d05c70'), T('calendar', 'Calendar', CalendarDays, '#e8836b'), T('social', 'Free-time', Link2, '#9d8bd1'), T('todos', 'To-dos', ListChecks, '#6f9e5b'), T('events', 'Appointments', Stethoscope, '#6c8ebf')],
+  bookshelf: [T('archive', 'Life archive', Archive, '#d05c70'), T('books', 'Books', BookMarked, '#9d8bd1'), T('movies', 'Media', Clapperboard, '#e8836b')],
+  planning: [T('goals', 'Goals', Target, '#d05c70'), T('trophies', 'Trophy case', Trophy, '#d9a441'), T('month', 'This month', CalendarHeart, '#d98aa6'), T('year', 'This year', Star, '#d9a441'), T('bingo', 'Bingo', Grid3x3, '#9d8bd1'), T('actual', 'What I did', Timer, '#7fae6b'), T('weekly', 'Weekly reset', CalendarRange, '#d05c70'), T('calendar', 'Calendar', CalendarDays, '#e8836b'), T('social', 'Free-time', Link2, '#9d8bd1'), T('todos', 'To-dos', ListChecks, '#6f9e5b'), T('events', 'Appointments', Stethoscope, '#6c8ebf')],
   phone: [T('availability', 'Social', Users, '#d98aa6'), T('inbox', 'Notifications', Inbox, '#6c8ebf'), T('settings', 'Settings', Settings, '#8a7f99')],
   pillbox: [T('meds', 'Medication', Pill, '#d98aa6')], fitness: [T('workouts', 'Workouts', Dumbbell, '#7fae6b')], wardrobe: [T('closet', 'Closet', Shirt, '#c98f63'), T('closetadd', 'Add', Plus, '#7fae6b'), T('dress', 'Dressing room', Sparkles, '#d98aa6'), T('outfits', 'Saved outfits', Heart, '#d05c70'), T('ootd', 'OOTD', Camera, '#9d8bd1'), T('laundry', 'Laundry', WashingMachine, '#5aa2c2'), T('storage', 'Storage', Archive, '#c9a24a')],
   pets: [T('pets', 'Pets', PawPrint, '#9d8bd1')], plant: [T('garden', 'Fruits', Cherry, '#e0445b'), T('plants', 'Plants', Leaf, '#6f9e5b')],

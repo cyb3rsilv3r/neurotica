@@ -37,6 +37,9 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'social', cat: 'planning', title: 'Free-time link', icon: '🔗', blurb: 'Let friends see when you’re free, nothing else', required: true },
   { id: 'goals', cat: 'planning', title: 'Goals', icon: '🎯', blurb: 'Things you’re working towards, with automatic progress', required: true },
   { id: 'trophies', cat: 'planning', title: 'Trophy case', icon: '🏆', blurb: 'Celebrate what you’ve done', required: true },
+  { id: 'month', cat: 'planning', title: 'This month', icon: '🗓️', blurb: 'Monthly reset and recap', required: true },
+  { id: 'year', cat: 'planning', title: 'This year', icon: '⭐', blurb: 'New year plan and year in review', required: true },
+  { id: 'bingo', cat: 'planning', title: 'Bingo', icon: '🎲', blurb: 'Bingo cards of things to do and try', required: true },
   { id: 'actual', cat: 'planning', title: 'What I did', icon: '⏱️', blurb: 'Planned vs actual: log what really happened', required: true },
   { id: 'weekly', cat: 'planning', title: 'Weekly reset', icon: '🗓️', blurb: 'Five minutes to plan the week', required: true },
   { id: 'todos', cat: 'planning', title: 'To-do list', icon: '✅', blurb: 'Priorities and deadlines', summary: (s) => `${s.tasks.filter((t) => t.kind === 'todo' && !s.completions[`task:${t.id}@once`]).length} open` },
@@ -87,6 +90,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'guided', cat: 'routines', title: 'Do it with me', icon: '🫶', blurb: 'Step-by-step help actually doing a task', required: true },
   { id: 'garden', cat: 'plant', title: 'Fruits of your labour', icon: '🍓', blurb: 'Habits grow into fruit plants in your window' },
   { id: 'plants', cat: 'plant', title: 'Plants', icon: '🪴', blurb: 'Profiles, watering, care log', summary: (s, n) => { const k = s.plants.filter((p) => plantDueDate(p) <= today(n)).length; return k ? `${k} need water` : 'Everyone’s happy'; } },
+  { id: 'archive', cat: 'bookshelf', title: 'Life archive', icon: '📖', blurb: 'Every day you documented, searchable', required: true },
   { id: 'books', cat: 'bookshelf', title: 'Books', icon: '📚', blurb: 'Lists, progress, ratings', summary: (s) => `${s.books.filter((b) => b.status === 'reading').length} reading` },
   { id: 'movies', cat: 'bookshelf', title: 'Movies & shows', icon: '🎬', blurb: 'Watchlists and ratings', summary: (s) => `${s.movies.filter((m) => m.status === 'watchlist').length} on the list` },
   // Phone

@@ -15,6 +15,7 @@ import { GuidedHost } from './features/guided';
 import { FeedbackButton } from './features/feedback';
 import { CheckinHost } from './assistant/checkins';
 import { GoalWatcher } from './features/goals';
+import { BingoWatcher } from './features/bingo';
 import type { CategoryId } from './core/types';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
 import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
@@ -101,6 +102,7 @@ export default function App() {
       <FeedbackButton />
       <CheckinHost />
       <GoalWatcher />
+      <BingoWatcher />
     </div>
   );
 }

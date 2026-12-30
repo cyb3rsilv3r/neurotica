@@ -23,6 +23,7 @@ import { setModulePref, setSimplicity, TRACKER_MODULE } from '../personal';
 import { reflect, reflectable, interviewMedia } from './reflect';
 import { GOAL_RE, looksLikeGoal, goalChat } from './goalChat';
 import { saveTrophy } from '../features/goals/model';
+import { RECAP_Q, setPeriod, monthKey } from '../features/periods';
 import { bestMatches } from './parse';
 
 const S = () => getState();
@@ -45,6 +46,12 @@ export async function routeCommand(body: string): Promise<boolean> {
   if ((m = b.match(/\b(?:i (?:have|'ve got|got)|i've|got|have)\s+(?:like\s+|about\s+)?(\d+|an?|half an?|one|two|three)\s*(?:-\s*)?(min(?:ute)?s?|hours?|hrs?|h)\b(?:\s+(?:free|spare|to kill|before))?/i)) && /free|spare|kill|got|have/i.test(b)) { await freeTime(toMinutes(m[1], m[2])); return true; }
   if ((m = b.match(/^(?:can you )?(?:help me )?plan (my day|today|tomorrow|the day|my week|the week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i))) { await planDay(m[1]); return true; }
   if (/^(?:i'?m |im |i feel |feeling )?(?:so |really |kinda )?(?:overwhelmed|stressed|drowning|frozen|paralysed|paralyzed)\b|^(?:too much|where do i (?:even )?start|i can'?t do this|everything is too much)/i.test(b)) { await overwhelmed(); return true; }
+  if (/^(?:monthly reset|plan (?:my|this|next|the) month|month plan)$/i.test(b)) { go('planning', 'month'); io.say('Here’s your monthly reset. I’ve pulled in what’s already planned.'); return true; }
+  if (/^(?:monthly (?:recap|reflection|review)|month in review|end of (?:the )?month)$/i.test(b)) { await recapChat('month'); return true; }
+  if (/^(?:year(?:ly)? (?:recap|reflection|review)|year in review|end of (?:the )?year)$/i.test(b)) { await recapChat('year'); return true; }
+  if (/^(?:new year(?:'s)? plan|plan (?:my|next|this|the) year|year plan|new year planning)$/i.test(b)) { go('planning', 'year'); io.say('Your year plan. Fill in what helps, skip the rest.'); return true; }
+  if (/^(?:bingo|my bingo(?: card)?|make a bingo card)$/i.test(b)) { go('planning', 'bingo'); return true; }
+  if (/^(?:archive|my archive|memories|life archive|scrapbook)$/i.test(b)) { go('bookshelf', 'archive'); return true; }
   if (/^(?:weekly reset|reset my week|let'?s do (?:the|my) weekly reset|sunday reset)$/i.test(b)) { await weeklyChat(); return true; }
   if (/^(?:set me up|set up neurotica|start (?:the )?setup|onboarding|get me started|help me set up (?:my life|everything|the app|neurotica))$/i.test(b)) { await startSetup(); return true; }
   if ((m = b.match(/^(?:(?:can you )?help me |i want to |i need to |let'?s |i'?d like to )?(?:set ?up|start(?: doing| tracking)?|get started (?:with|on)|organi[sz]e|track|make|build)\s+(?:a |an |my |some )?(budget|money|finances?|spending|bills?|skin ?care(?: routine)?|plants?|plant care|meds|medications?|pills|pets?|habits?|morning routine|night routine|evening routine|bedtime routine|routines?|water|hydration|laundry|closet|wardrobe)\b/i))) { await wizard(m[1]); return true; }
@@ -407,6 +414,7 @@ async function runSuggestion(x: Suggestion, v: string) {
   if (v.startsWith('setup:')) { await wizard(v.slice(6)); return; }
   if (v === 'rate-books') { const b = S().books.find((y) => y.status === 'finished' && !y.review && y.finishedOn?.startsWith(t.slice(0, 7))); if (b) { io.setMode('wizard'); await interviewMedia({ coll: 'books', id: b.id }, 'quick'); io.idle(); } return; }
   if (v.startsWith('color:')) { act(A.setColorOfDay, t, v.slice(6)); io.say('Colour saved 🎨'); return; }
+  if (v.startsWith('say:')) { await send(v.slice(4)); return; }
   if (v.startsWith('open:')) { const [, cat, tr] = v.split(':'); go(cat, tr); return; }
   if (v === 'celebrate' && x.ref) { const g = S().goals?.find((y) => y.id === x.ref); if (g) { io.setMode('wizard'); await reflect({ kind: 'goal', id: g.id, title: g.title }); const last = S().goals?.find((y) => y.id === g.id)?.reflections?.slice(-1)[0]; if (last) act((st: AppState) => { const tr = st.trophies?.find((y) => y.goalId === g.id); if (tr) tr.reflection = last; }); io.idle(); } return; }
   if (v === 'bill' && x.ref) {
@@ -475,5 +483,31 @@ async function weeklyChat() {
     const a = await io.ask('Last bit: give your to-dos a day?', choice([opt('Open the weekly planner', 'open'), opt('I’m done', 'no')]));
     if (a === 'open') go('planning', 'weekly');
     io.say('Week reset ✨');
+  } finally { io.idle(); }
+}
+
+/** A chat version of the monthly/yearly recap; answers are saved to the recap page. */
+async function recapChat(kind: 'month' | 'year') {
+  io.setMode('plan');
+  try {
+    const d = new Date(clock());
+    // Early in a month, recap the one that just ended.
+    const key = kind === 'month' ? (d.getDate() <= 7 ? monthKey(new Date(d.getFullYear(), d.getMonth() - 1, 1)) : monthKey(d)) : String(d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear());
+    const depth = assistOf().reflect?.depth ?? 'regular';
+    const qs = depth === 'quick' ? RECAP_Q.filter((_, i) => [0, 4, 9].includes(i)) : depth === 'regular' ? RECAP_Q.filter((_, i) => [0, 2, 3, 4, 7, 10, 11].includes(i)) : depth === 'random' ? [...RECAP_Q].sort(() => Math.random() - 0.5).slice(0, 5) : RECAP_Q;
+    io.say(`Let’s look back on ${kind === 'month' ? new Date(`${key}-01T12:00:00`).toLocaleDateString([], { month: 'long' }) : key}. Skip anything.`);
+    let trophy: string | undefined;
+    for (const q of qs) {
+      const a = await io.ask(q, { kind: 'text', placeholder: 'Type or talk…', skipLabel: 'Skip' });
+      if (a == null) { if (io.mode() === 'idle') return; continue; }
+      const v = String(a).trim(); if (!v) continue;
+      setPeriod(key, kind, (p) => { const r = [...(p.recap ?? [])]; const j = r.findIndex((x) => x.q === q); if (j >= 0) r[j] = { q, a: v }; else r.push({ q, a: v }); p.recap = r; });
+      if (/trophy/i.test(q)) trophy = v;
+    }
+    setPeriod(key, kind, (p) => { p.recapDoneAt = clock(); });
+    if (trophy) { const a = await io.ask(`Give yourself a trophy for “${trophy}”?`, choice([opt('Yes! 🏆', 'yes'), opt('No', 'no')])); if (a === 'yes') saveTrophy({ title: trophy[0].toUpperCase() + trophy.slice(1) }); }
+    io.say(`Saved to your ${kind === 'month' ? 'monthly' : 'yearly'} recap and your life archive 📔`);
+    const a = await io.ask('Want to see the numbers too?', choice([opt('Show me', 'go'), opt('That’s enough', 'no')]));
+    if (a === 'go') go('planning', kind);
   } finally { io.idle(); }
 }

@@ -220,3 +220,31 @@ describe('phase 2: goals, trophies, media reviews', () => {
     expect(m.review?.text).toContain('Perfect film honestly');
   });
 });
+
+describe('phase 3: periods, bingo, archive', () => {
+  it('bingo counts lines', async () => {
+    const BG = await import('../src/features/bingo');
+    const c = BG.newCard('Test', 3);
+    expect(c.squares[4].free).toBe(true);
+    expect(BG.lines(c)).toBe(0);
+    c.squares[3].done = true; c.squares[5].done = true;
+    expect(BG.lines(c)).toBe(1);
+  });
+  it('recap stats leave out things that were never logged', async () => {
+    const PR = await import('../src/features/periods');
+    const labels = PR.stats(S(), '2001-01-01', '2001-01-31').map(([l]) => l);
+    expect(labels).toEqual([]);
+  });
+  it('reflections show up in the life archive', async () => {
+    const AR = await import('../src/features/archive');
+    const list = AR.archiveEntries(S(), t(), t());
+    expect(list.some((e) => e.title === 'Dinner with Zara' && e.text?.includes('Birria'))).toBe(true);
+  });
+  it('monthly recap chat saves answers to the recap', async () => {
+    void E.send('monthly recap'); await flush();
+    void E.send('Finally sorted my planner'); await flush(); await flush();
+    for (let i = 0; i < 12 && pending(); i++) await reply(null as never);
+    const recaps = Object.values(S().periods ?? {}).flatMap((p) => p.recap ?? []);
+    expect(recaps.some((r) => r.a === 'Finally sorted my planner')).toBe(true);
+  });
+});
