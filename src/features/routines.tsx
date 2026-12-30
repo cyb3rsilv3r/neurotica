@@ -335,7 +335,12 @@ export function AlarmsTracker() {
       {pending.length > 0 && <Section title="Asking again soon"><ListCard>{pending.map((a) => <Row key={a.key} title={findEntry(s, a.key, today)?.title ?? 'Check-in'} sub={`Next ring in ${fmtDuration(a.nextRingAt - now)} · said “No” ${a.noCount}×`} />)}</ListCard></Section>}
       <Section title="Check-in alarms">
         <Card><Toggle checked={s.settings.checkInAlarms} onChange={(v) => act(A.updateSettings, { checkInAlarms: v })} label="Ring for morning and nightly check-ins" hint={`${fmtTime(s.settings.morningTime, s.settings.timeFormat)} and ${fmtTime(s.settings.nightTime, s.settings.timeFormat)}. The morning one stops once you’ve opened your check-in.`} />
-          <Toggle checked={s.settings.holdMorningRoutine !== false} onChange={(v) => act(A.updateSettings, { holdMorningRoutine: v })} label="Morning routine waits for my start time" hint="Its alarms and strikes begin only after you pick a start time in the morning check-in. Off: they ring at the routine’s set time." /></Card>
+          <Toggle checked={s.settings.holdMorningRoutine !== false} onChange={(v) => act(A.updateSettings, { holdMorningRoutine: v })} label="Morning routine waits for my start time" hint="Its alarms and strikes begin only after you pick a start time in the morning check-in. Off: they ring at the routine’s set time." />
+          {s.settings.holdMorningRoutine !== false && <div className="py-2">
+            <div className="font-semibold text-sm">Latest start</div>
+            <div className="text-xs text-muted mb-1.5">If you’re up but haven’t picked a time, your routine starts anyway this long after you open the check-in.</div>
+            <div className="flex gap-1.5 flex-wrap">{[0, 1, 2, 3, 4].map((h) => { const cur = s.settings.latestStartHours ?? (s.settings.strictMode ? 3 : 0); return <button key={h} type="button" onClick={() => act(A.updateSettings, { latestStartHours: h })} className={`rounded-full border-2 px-3 min-h-9 text-sm font-semibold ${cur === h ? 'border-accent bg-accent/10' : 'border-line bg-surface'}`}>{h ? `${h}h` : 'Never'}</button>; })}</div>
+          </div>}</Card>
       </Section>
       <Section title="Alarms this week">
         {withAlarms.length ? <ListCard>{withAlarms.map((e) => <Row key={e.key} onClick={() => act(A.go, e.route)} leading={<span className="text-xl">{e.icon}</span>} title={e.title} sub={`${fmtDate(e.date)} · rings ${fmtTime(e.alarm!.time ?? e.time ?? '09:00', s.settings.timeFormat)} · retry every ${e.alarm!.retryMin} min`} />)}</ListCard>

@@ -306,4 +306,25 @@ describe('start of day: briefing → plan → get moving', () => {
     expect(S().morning[d]?.committedAt).toBeUndefined();
     expect(S().morning[d]?.nudgeAt).toBeGreaterThan(store.now());
   });
+
+  it('later gets firmer, pushes are counted, and the latest start caps the time', async () => {
+    const d = t(); const now = store.now();
+    store.act((s: any) => { s.settings.strictMode = true; s.settings.latestStartHours = 2; s.morning[d] = { date: d, priorities: [], order: [], deferred: [], awakeAt: now, briefedAt: now, plannedAt: now, completedAt: now, phase: 'ready', laterCount: 2 }; });
+    void E.startMorning(); await flush();
+    expect(E.snapshot().messages.slice(-1)[0].text).toMatch(/put this off/);
+    await reply('later');
+    expect(S().morning[d]?.laterCount).toBe(3);
+    expect(E.snapshot().messages.slice(-1)[0].text).toMatch(/number 3/);
+    void E.startMorning(); await flush();
+    await reply('30');
+    const first = S().morning[d]!.routineAt!;
+    void E.startMorning(); await flush();
+    await reply('change'); await reply('time');
+    await reply(pending().options.slice(-1)[0].value); // the latest slot offered, past the cap
+    const m = S().morning[d]!;
+    expect(m.pushes).toBe(1);
+    expect(m.routineAt!).toBeGreaterThan(first);
+    expect(m.routineAt!).toBeLessThanOrEqual(now + 2 * 3_600_000);
+    store.act((s: any) => { s.settings.strictMode = false; delete s.settings.latestStartHours; });
+  });
 });

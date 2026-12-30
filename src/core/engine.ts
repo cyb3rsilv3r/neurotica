@@ -6,7 +6,7 @@
 // reminders are de-duplicated by key).
 // ─────────────────────────────────────────────────────────────
 import type { AppState, DateKey, Effect, InboxItem, Lock } from './types';
-import { morningInProgress, morningRingAt, morningRoutineDone } from './dayStart';
+import { lastDayStartActivity, latestHours, latestStartAt, morningInProgress, morningRingAt, morningRoutineDone, STILL_THERE_MIN } from './dayStart';
 import { agendaFor, findEntry, leaveBy, subSchedule, type Entry } from './agenda';
 import { at, addDays, dateKey, inWindow, MIN, fmtDate } from './time';
 import { billPaidFor, plantDueDate } from './derive';
@@ -208,6 +208,22 @@ export function reconcile(s: AppState, now: number, fx: Fx) {
 /** Start of day: the gentle “remind me later” nudge, and “time to start” at the committed time. Never strikes. */
 function startOfDayNudges(s: AppState, fx: Fx, now: number, today: string) {
   const p = s.morning[today]; if (!p) return;
+  const done = morningRoutineDone(s, today);
+  // Latest start: up for N hours without committing, so the routine starts anyway (accountability applies from here).
+  const latest = latestStartAt(s, today);
+  if (latest && !p.committedAt && !done && now >= latest) {
+    p.committedAt = now; p.routineAt = now; p.autoStarted = true; p.nudgeAt = undefined;
+    once(s, `daystart:go@${today}:${now}`, now);
+    pushInbox(s, fx, now, { kind: 'alarm', title: 'Time to get moving ☀️', body: `You’ve been up ${latestHours(s)}h, so your morning routine starts now.`, route: { view: 'tracker', cat: 'routines', tracker: 'routines' } });
+    fx.push({ type: 'vibrate', pattern: [80, 60, 80, 60, 80] });
+    return;
+  }
+  // Still with me? Opened the check-in, then nothing for a while: one soft nudge per quiet stretch.
+  if (p.awakeAt && !p.committedAt && !done && !(p.nudgeAt && p.nudgeAt > now)) {
+    const last = lastDayStartActivity(p);
+    if (now - last >= STILL_THERE_MIN * MIN && once(s, `daystart:still@${today}:${last}`, now))
+      pushInbox(s, fx, now, { kind: 'checkin', title: 'Still with me? 👀', body: p.briefedAt ? 'Let’s pick up your morning where we left off.' : 'Your morning check-in is waiting. No pressure, just checking you didn’t drift off.', route: { view: 'home' } });
+  }
   if (p.nudgeAt && !p.committedAt && now >= p.nudgeAt && once(s, `daystart:nudge@${today}:${p.nudgeAt}`, now))
     pushInbox(s, fx, now, { kind: 'checkin', title: 'Ready when you are', body: p.plannedAt || p.planSkipped ? 'Your day’s planned. Want to pick a start time for your morning routine?' : 'Want to finish planning your day?', route: { view: 'home' } });
   if (p.committedAt && p.routineAt && now >= p.routineAt && !morningRoutineDone(s, today) && once(s, `daystart:go@${today}:${p.routineAt}`, now)) {

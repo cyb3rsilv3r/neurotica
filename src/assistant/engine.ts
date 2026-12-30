@@ -25,7 +25,7 @@ import { pick } from './voice';
 import { routeCommand, greetExtras, offerMediaReview } from './flows';
 import { mute as muteType, assistOf } from './levels';
 import { reflect } from './reflect';
-import { dayState, morningInProgress, type DayState } from '../core/dayStart';
+import { dayState, latestStartAt, morningInProgress, type DayState } from '../core/dayStart';
 import { freeMinutes } from '../features/briefing';
 import { outsideEventsOn } from '../features/calendars';
 import { timelineFor } from '../planner/model';
@@ -801,17 +801,25 @@ function finishPlan(): 'done' {
   return 'done';
 }
 
-function remindLater(text: string, min = 30) {
-  patchDay({ nudgeAt: clock() + min * 60_000 });
-  say(`${text} I’ll check back in ${min} min. No strikes, promise.`);
+function remindLater(text: string) {
+  const n = (S().morning[today()]?.laterCount ?? 0) + 1;
+  const min = n >= 3 ? 15 : 30;
+  patchDay({ nudgeAt: clock() + min * 60_000, laterCount: n });
+  const latest = latestStartAt(S(), today());
+  const cap = latest ? ` Heads up: at ${hm(latest)} your routine starts either way.` : '';
+  if (n <= 1) say(`${text} I’ll check back in ${min} min. No strikes, promise.${cap}`);
+  else if (n === 2) say(`Okay, one more. I’ll check back in ${min} min.${cap}`);
+  else say(`That’s “later” number ${n}. Still no strikes, but I’m checking back in ${min} minutes, and then let’s actually pick a time. 💪${cap}`);
 }
 
 /** Phase 3: commit to a start time. Only now does morning accountability switch on. */
 async function getMoving() {
   const t = today(); const st = S();
   const routine = st.routines.find((r) => r.category === 'morning' && r.active);
-  const a = await ask(routine ? 'Alright, we’ve got a plan! Ready to get moving?' : 'Alright, we’ve got a plan! When do you want to get going?', { kind: 'choice', options: [
-    { label: 'Start now', value: '0' }, { label: 'Give me 5 min', value: '5' }, { label: 'Give me 15 min', value: '15' }, { label: 'Give me 30 min', value: '30' }, { label: 'Pick a time', value: 'time' }, { label: 'Remind me later', value: 'later' }] });
+  const later = st.morning[t]?.laterCount ?? 0;
+  const q = later >= 2 ? 'Okay, we’ve put this off a couple of times. Let’s pick a time?' : routine ? 'Alright, we’ve got a plan! Ready to get moving?' : 'Alright, we’ve got a plan! When do you want to get going?';
+  const a = await ask(q, { kind: 'choice', options: [
+    { label: 'Start now', value: '0' }, { label: 'Give me 5 min', value: '5' }, { label: 'Give me 15 min', value: '15' }, { label: 'Give me 30 min', value: '30' }, { label: 'Pick a time', value: 'time' }, { label: later ? 'Later (again)' : 'Remind me later', value: 'later' }] });
   if (!still()) return;
   if (a === 'later' || a == null) return remindLater('Okay.');
   let at = clock();
@@ -828,8 +836,15 @@ async function getMoving() {
 }
 
 function commitStart(at: number, routineName?: string) {
-  const st = S();
-  patchDay({ committedAt: clock(), routineAt: at, nudgeAt: undefined });
+  const st = S(); const t = today(); const prev = st.morning[t];
+  // Latest start caps how far it can be pushed.
+  const latest = latestStartAt(st, t);
+  if (latest && at > latest && !prev?.autoStarted) { at = Math.max(clock(), latest); say(`Your latest start is ${hm(latest)}, so let’s say ${hm(at)}.`); }
+  // Moving an existing start time later is tracked.
+  const pushed = !!(prev?.committedAt && prev.routineAt != null && at > prev.routineAt + 60_000);
+  const pushes = (prev?.pushes ?? 0) + (pushed ? 1 : 0);
+  patchDay({ committedAt: prev?.committedAt ?? clock(), routineAt: at, nudgeAt: undefined, pushes });
+  if (pushed && pushes >= 2) say(`Noted: that’s the ${pushes === 2 ? 'second' : pushes === 3 ? 'third' : `${pushes}th`} time moving it today.`);
   const strict = st.settings.strictMode;
   if (at - clock() < 60_000) {
     say(pick(['Let’s go! ☀️', 'Love it. Let’s go! ☀️']));
@@ -853,7 +868,7 @@ async function committedCheck(ds: DayState) {
     // A snooze after the start time: tracked like any alarm snooze (no strike for asking).
     const r = S().routines.find((x) => x.category === 'morning' && x.active);
     if (r) act((s: AppState) => { const rt = s.alarms[`routine:${r.id}@${t}`]; if (rt) { rt.nextRingAt = clock() + 5 * 60_000; rt.noCount++; } });
-    patchDay({ routineAt: clock() + 5 * 60_000 });
+    patchDay({ routineAt: clock() + 5 * 60_000, pushes: (S().morning[t]?.pushes ?? 0) + 1 });
     say('Okay, 5 minutes. Then let’s go.');
   }
 }

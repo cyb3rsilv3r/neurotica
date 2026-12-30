@@ -4,7 +4,7 @@
 // and whenever the app opens, so taking a task off your list cancels its ring.
 import type { AppState } from './types';
 import { agendaFor, leaveBy } from './agenda';
-import { morningRingAt, morningRoutineDone } from './dayStart';
+import { lastDayStartActivity, latestStartAt, morningRingAt, morningRoutineDone, STILL_THERE_MIN } from './dayStart';
 import { addDays, at, dateKey, inWindow, MIN } from './time';
 
 export interface PlannedNote { key: string; at: number; title: string; body: string; alarm: boolean }
@@ -59,6 +59,11 @@ export function upcomingNotes(s: AppState, now: number, days = 2): PlannedNote[]
   const p = s.morning[today];
   if (p?.nudgeAt && !p.committedAt) add({ key: `daystart:nudge@${today}`, at: p.nudgeAt, title: 'Ready when you are', body: 'Want to pick up your morning where you left off?', alarm: false });
   if (p?.committedAt && p.routineAt && !morningRoutineDone(s, today)) add({ key: `daystart:go@${today}`, at: p.routineAt, title: 'Time to get moving ☀️', body: 'Your morning routine starts now.', alarm: true });
+  if (p?.awakeAt && !p.committedAt && !morningRoutineDone(s, today)) {
+    const latest = latestStartAt(s, today);
+    if (latest) add({ key: `daystart:go@${today}`, at: latest, title: 'Time to get moving ☀️', body: 'Your morning routine starts now.', alarm: true });
+    if (!(p.nudgeAt && p.nudgeAt > now)) add({ key: `daystart:still@${today}`, at: lastDayStartActivity(p) + STILL_THERE_MIN * MIN, title: 'Still with me? 👀', body: 'Your morning check-in is waiting.', alarm: false });
+  }
   // Snoozed alarms that ring today but aren't on the agenda list above (check-ins).
   for (const rt of Object.values(s.alarms)) if (rt.key.startsWith('checkin') && !out.some((n) => n.key === rt.key) && rt.nextRingAt > now)
     add({ key: rt.key, at: rt.nextRingAt, title: rt.key.includes('morning') ? 'Morning check-in' : 'Nightly check-in', body: 'Ready when you are.', alarm: true });

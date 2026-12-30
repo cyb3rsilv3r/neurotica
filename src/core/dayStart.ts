@@ -45,3 +45,18 @@ export function morningInProgress(s: AppState, date: DateKey, now: number) {
   if (!p?.awakeAt || morningRoutineDone(s, date)) return false;
   return now - p.awakeAt < 4 * 3_600_000;
 }
+
+export const STILL_THERE_MIN = 45;
+export const latestHours = (s: AppState) => s.settings.latestStartHours ?? (s.settings.strictMode ? 3 : 0);
+
+/** The latest the morning routine can start today (null = no cap). */
+export function latestStartAt(s: AppState, date: DateKey): number | null {
+  const p = s.morning[date]; const h = latestHours(s);
+  if (!holdOn(s) || !p?.awakeAt || h <= 0) return null;
+  return p.awakeAt + h * 3_600_000;
+}
+
+/** Last time anything happened in the start-of-day flow (for “still with me?”). */
+export function lastDayStartActivity(p: MorningPlan) {
+  return Math.max(p.awakeAt ?? 0, p.briefedAt ?? 0, p.plannedAt ?? 0, p.nudgeAt ?? 0);
+}

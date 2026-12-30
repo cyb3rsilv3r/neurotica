@@ -150,6 +150,12 @@ export interface MorningPlan {
   routineAt?: number;
   /** “Remind me later”: one gentle nudge, never a strike. */
   nudgeAt?: number;
+  /** How many times “later” was chosen today (Neura gets firmer). */
+  laterCount?: number;
+  /** How many times the committed start time was moved later. */
+  pushes?: number;
+  /** Started automatically at the latest start time. */
+  autoStarted?: boolean;
 }
 export interface NightReview { date: DateKey; completedAt?: number; mood?: string }
 
@@ -369,6 +375,8 @@ export interface Settings {
   checkInAlarms: boolean;
   /** Morning-routine alarms wait until you pick a start time in the morning check-in (default on). */
   holdMorningRoutine?: boolean;
+  /** Hours after you're up before the morning routine starts anyway. 0 = never. Default: 3 in strict mode, otherwise off. */
+  latestStartHours?: number;
   defaultRetryMin: number;
   alarmSound: boolean;
   vibration: boolean;
