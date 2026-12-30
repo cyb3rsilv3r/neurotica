@@ -112,6 +112,9 @@ describe('phase 1: check-ins, reflections, actual, feedback', () => {
   it('check-ins come due for the scheduled activity, then wait the interval', async () => {
     const CK = await import('../src/assistant/checkins');
     const { toMin, hhmm, fromMin } = await import('../src/core/time');
+    // Pin to midday so the test doesn't depend on the wall clock (it failed just after midnight).
+    const noon = new Date(store.now()); noon.setHours(12, 0, 0, 0);
+    store.act((st: { clockOffsetMs?: number }) => { st.clockOffsetMs = (st.clockOffsetMs || 0) + noon.getTime() - store.now(); });
     const now = store.now(); const m = toMin(hhmm(now));
     const start = fromMin(Math.max(0, m - 20)); const end = fromMin(Math.min(1439, m + 40));
     C.createTask({ title: 'Do laundry' });

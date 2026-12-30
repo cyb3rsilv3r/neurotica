@@ -130,6 +130,30 @@ export function checkInDue(): 'morning' | 'night' | null {
   return null;
 }
 
+const YES = /^(y|ya|yah|yeah|yes|yep|yup|ok|okay|sure|sounds good|looks good|perfect|do it|go|good|correct|right)\b/i;
+const NO = /^(n|no|nah|nope|not now|later|no thanks)\b/i;
+const norm = (x: string) => x.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9: ]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Read a typed answer against the chips: exact, number ("3"), time ("8", "8:30am"), yes/no, or a close word match. */
+export function matchOption(options: Option[], typed: string): Option | undefined {
+  const t = norm(typed); if (!t) return;
+  const exact = options.find((o) => norm(o.label) === t || o.value.toLowerCase() === typed.trim().toLowerCase());
+  if (exact) return exact;
+  const num = t.match(/^(\d)\b/)?.[1];
+  if (num) { const byNum = options.find((o) => norm(o.label).startsWith(num + ' ') || o.value === num); if (byNum && !/[:apm]/.test(t.slice(1))) return byNum; }
+  if (options.some((o) => /^\d\d:\d\d$/.test(o.value))) {
+    const tm = takeTime(/^\d{1,2}(:\d\d)?$/.test(t) ? `at ${t}${Number(t.split(':')[0]) < 12 && Number(t.split(':')[0]) >= 5 && !/pm/.test(t) ? 'am' : ''}` : typed).time;
+    if (tm) { const hit = options.find((o) => o.value === tm); return hit ?? { label: typed, value: tm }; }
+  }
+  if (YES.test(t)) { const y = options.find((o) => /^(yes|y)$/.test(o.value) || /^(yes|yep|sure|do it|show me)/i.test(o.label)); if (y) return y; }
+  if (NO.test(t)) { const n = options.find((o) => /^(no|later|skip|leave)$/.test(o.value) || /^(no|not now|later|i.?ll)/i.test(o.label)); if (n) return n; }
+  const starts = options.filter((o) => norm(o.label).startsWith(t) || norm(o.label).replace(/^\d+ /, '').startsWith(t));
+  if (starts.length === 1) return starts[0];
+  const words = t.split(' ').filter((w) => w.length > 2);
+  const scored = options.map((o) => ({ o, n: words.filter((w) => norm(o.label).includes(w)).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
+  if (scored.length && (scored.length === 1 || scored[0].n > scored[1].n)) return scored[0].o;
+  return undefined;
+}
+
 /** The user typed or dictated something. */
 export async function send(text: string) {
   const body = text.trim(); if (!body) return;
@@ -138,10 +162,18 @@ export async function send(text: string) {
     const p = pending; const a = p.ask;
     if (a.kind === 'text') { pending = null; emit(); p.resolve(body); return; }
     if (a.kind === 'number') { const n = Number(body.replace(/[^0-9.]/g, '')); if (body && !Number.isNaN(n) && /\d/.test(body)) { pending = null; emit(); p.resolve(String(n)); return; } }
-    if (a.kind === 'choice') { const o = a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()); if (o) { pending = null; emit(); p.resolve(o.value); return; } if (a.free && !/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; } }
+    if (a.kind === 'choice') { const o = a.free ? a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()) : matchOption(a.options, body); if (o) { pending = null; emit(); p.resolve(o.value); return; } if (a.free && !/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; } }
+    if (a.kind === 'multi' && !/^(skip|never ?mind|cancel|stop)$/i.test(body)) {
+      const parts = body.split(/,|\band\b|&|\+|\n/i).map((x) => x.trim()).filter(Boolean);
+      const picked = parts.map((x) => matchOption(a.options, x)?.value ?? null);
+      if (/^(none|nothing|no|nope)$/i.test(body)) { pending = null; emit(); p.resolve([]); return; }
+      if (/^(all|all of (them|it|these)|everything)$/i.test(body)) { pending = null; emit(); p.resolve(a.options.map((x) => x.value)); return; }
+      if (picked.some(Boolean)) { pending = null; emit(); p.resolve([...new Set(picked.map((v, i) => v ?? parts[i]))]); return; }
+    }
     if (a.kind === 'dial') { const n = Number(body.match(/[1-5]/)?.[0]); if (n) { pending = null; emit(); p.resolve(String(n)); return; } }
     if (a.kind === 'edit' && !/^(skip|cancel)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; }
     if (/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(null); return; }
+    if (mode === 'setup') { say(`I didn’t catch that one. Tap an answer above, type one of them, or say “skip”.`); return; }
     // Not an answer: hold it and file it once this question is settled.
     queue.push(body);
     say('Noted, I’ll file that next. First, the question above 👆');
