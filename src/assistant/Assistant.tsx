@@ -2,7 +2,7 @@
 // the same store as the trackers; this file is only presentation.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MessageCircleHeart, Send, X, Undo2, Mic, Check, ArrowRight, ListTree, BookOpen, ChevronDown } from 'lucide-react';
-import { act } from '../store/store';
+import { act, useApp } from '../store/store';
 import * as A from '../core/actions';
 import { MANUAL, SECTIONS, type Topic } from './manual';
 import { cx } from '../ui/kit';
@@ -16,10 +16,11 @@ export function AssistantButton() {
   const [open, setOpen] = useState(false);
   useNow(60_000);
   const due = E.checkInDue();
+  const home = useApp().route.view === 'home'; // lift above the room's area tabs
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={due ? `Assistant: ${due} check-in ready` : 'Open assistant'}
-        className="asst-btn fixed z-40 right-3 bottom-3 mb-[env(safe-area-inset-bottom)] h-12 w-12 rounded-full bg-accent text-accentInk shadow-cozy grid place-items-center active:scale-95 transition">
+        className={cx('asst-btn fixed z-40 right-3 mb-[env(safe-area-inset-bottom)]', home ? 'bottom-[4.25rem]' : 'bottom-3') + ' h-12 w-12 rounded-full bg-accent text-accentInk shadow-cozy grid place-items-center active:scale-95 transition'}>
         <MessageCircleHeart size={24} />
         {due && <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-bad border-2 border-bg" aria-hidden />}
       </button>

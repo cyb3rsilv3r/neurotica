@@ -86,9 +86,10 @@ export function initialState(now = Date.now(), withSamples = false): AppState {
   // A little history so the window garden shows plants at different stages.
   {
     const [read, stretch, walk] = s.habits.slice(-3);
-    const past = (h: { id: string }, n: number) => { for (let i = 1; i <= n; i++) s.completions[`habit:${h.id}@${addDays(today, -i)}`] = { at: now - i * 86_400_000 }; };
+    const past = (h: { id: string; schedule: { start: string } }, n: number) => { h.schedule.start = addDays(today, -30); for (let i = 1; i <= n; i++) s.completions[`habit:${h.id}@${addDays(today, -i)}`] = { at: now - i * 86_400_000 }; };
     past(read, 19); past(stretch, 7); past(walk, 11);
-    s.garden = { fruit: { [read.id]: 'strawberry', [stretch.id]: 'lemon', [walk.id]: 'tomato' }, picked: {} };
+    const cfg = (produce: string) => ({ produce, perBranch: 7, period: 'forever' as const, start: addDays(today, -30), pauses: [] });
+    s.garden = { plants: { [read.id]: cfg('strawberry'), [stretch.id]: cfg('sunflower'), [walk.id]: cfg('tomato') }, harvests: [] };
   }
   s.tasks.push(
     { id: uid('tk'), title: 'Reply to landlord', kind: 'todo', priority: 'high', due: today, dueTime: '12:00', subtasks: [], createdAt: now, sample: true, sectionId: 'home', estMin: 20, plan: { date: today, start: '10:30', dur: 30 } },

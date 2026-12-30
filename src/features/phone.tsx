@@ -1,4 +1,5 @@
 // Phone — settings & notifications.
+import { local } from '../foundation';
 import { loadExamples, startFresh } from '../store/fresh';
 import { useRef, useState } from 'react';
 import { Download, Upload, RotateCcw, Trash2, Bell } from 'lucide-react';
@@ -130,10 +131,15 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const exportData = async () => {
     const state = getState();
-    const ids = new Set<string>([...state.photos.map((p) => p.photoId), ...state.food.map((f) => f.photoId), ...state.plants.map((p) => p.photoId)].filter(Boolean) as string[]);
+    // Every photo anywhere in your data (diary, closet, trophies, goals, notes…).
+    const ids = new Set<string>();
+    const walk = (v: unknown, k = ''): void => { if (typeof v === 'string') { if (/photo/i.test(k) && v) ids.add(v); } else if (Array.isArray(v)) v.forEach((x) => walk(x, k)); else if (v && typeof v === 'object') for (const [kk, x] of Object.entries(v)) walk(x, kk); };
+    walk(state);
     const photos: Record<string, string> = {};
     for (const id of ids) { const d = await loadPhoto(id); if (d) photos[id] = d; }
-    const blob = new Blob([JSON.stringify({ app: 'neurotica', state, photos })], { type: 'application/json' });
+    const prefs = { user_preferences: local.all('user_preferences', true), module_preferences: local.all('module_preferences', true), field_preferences: local.all('field_preferences', true) };
+    const blob = new Blob([JSON.stringify({ app: 'neurotica', exportedAt: new Date().toISOString(), state, photos, prefs })], { type: 'application/json' });
+    try { localStorage.setItem('neurotica.lastBackup', String(Date.now())); } catch { /* */ }
     const url = URL.createObjectURL(blob); const a = document.createElement('a');
     a.href = url; a.download = `neurotica-backup-${dateKey(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
     toast('Backup downloaded.', 'good');
@@ -145,6 +151,7 @@ export function GeneralTracker({ openDev }: { openDev?: () => void }) {
       if (!state || state.version !== 2 || !Array.isArray(state.tasks)) throw new Error('Not a Neurotica backup');
       askConfirm('Replace everything on this device with this backup?', async () => {
         for (const [id, d] of Object.entries((data.photos ?? {}) as Record<string, string>)) await services.storage.save(`photo:${id}`, d);
+        for (const [table, rows] of Object.entries((data.prefs ?? {}) as Record<string, Record<string, unknown>[]>)) for (const r of rows) if (r && r.id) local.upsert(table, r as never);
         replaceState(state, 'Backup restored.');
       });
     } catch (e) { toast(`Import failed: ${(e as Error).message}`, 'bad'); }

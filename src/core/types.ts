@@ -416,7 +416,7 @@ export interface AppState {
   /** Assistant memory: onboarding progress, dismissed suggestions, cooldowns, assistance levels. */
   assist?: AssistState;
   /** Fruits of your labour: which fruit each habit grows, and how many have been picked. */
-  garden?: { fruit: Record<string, string>; picked: Record<string, number> };
+  garden?: GardenState;
   closet: ClothingItem[];
   closetSpots: StorageSpot[];
   outfits: Outfit[];
@@ -569,4 +569,21 @@ export interface CheckinConfig {
   weekendEvery?: number;
   wording?: string;
   last?: number; lastKey?: string;
+}
+
+// ── Habit garden & harvest fridge ───────────────────────────
+export interface PlantCfg {
+  produce: string;            // key into the produce catalogue
+  perBranch: number;          // healthy leaves that finish a branch (default 7)
+  period: 'month' | '3m' | '6m' | 'year' | 'forever';
+  start: DateKey;             // when this plant was sown
+  pauses: { from: DateKey; to?: DateKey }[];
+}
+/** One harvested item. Never removed (except an accidental tick undone the same day). */
+export interface Harvest { id: ID; habitId: ID; produce: string; date: DateKey; cycle: DateKey }
+export interface GardenState {
+  plants: Record<ID, PlantCfg>;
+  harvests: Harvest[];
+  /** @deprecated v1 fields, migrated into `plants`. */
+  fruit?: Record<string, string>; picked?: Record<string, number>;
 }

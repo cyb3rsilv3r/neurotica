@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { act, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
-import { BEDROOM } from '../scene/bedroom';
+import { ZONES, BEDROOM } from '../scene/bedroom';
 import { catMeta, TRACKERS } from '../features/catalog';
 import { usePersonal, TRACKER_MODULE } from '../personal';
 import { agendaFor } from '../core/agenda';
@@ -37,6 +37,10 @@ export function Bedroom() {
     pets: agendaFor(s, today, today).filter((e) => e.src === 'petcare' && !e.done && (!e.time || e.time <= fmtHHMM(now))).length,
   };
   const P = usePersonal();
+  const zoneAt = (el: HTMLElement) => { const art = (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth * BEDROOM.width; return (ZONES.find((z) => art >= z.x0 && art < z.x1) ?? ZONES[ZONES.length - 1]).id; };
+  const [zone, setZone] = useState('desk');
+  useEffect(() => { const el = scroller.current; if (el) setZone(zoneAt(el)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const goZone = (z: (typeof ZONES)[number]) => { const el = scroller.current; if (!el) return; const mid = ((z.x0 + z.x1) / 2 / BEDROOM.width) * el.scrollWidth; el.scrollTo({ left: Math.max(0, mid - el.clientWidth / 2), behavior: 'smooth' }); setZone(z.id); };
   const [hideDemo, setHideDemo] = useState(() => sessionStorageGet('neurotica.hideDemo') === '1');
   const hour = new Date(now).getHours();
   const sky = hour >= 5 && hour < 8 ? 'linear-gradient(#6f7fbf, #e9a98f)'
@@ -65,7 +69,7 @@ export function Bedroom() {
           <button type="button" aria-label="Hide for now" onClick={() => { setHideDemo(true); sessionStorageSet('neurotica.hideDemo', '1'); }} className="h-8 w-8 grid place-items-center rounded-full text-muted">✕</button>
         </div>
       )}
-      <div ref={scroller} onScroll={(e) => sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft))} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Bedroom. Scroll sideways to see the whole room.">
+      <div ref={scroller} onScroll={(e) => { sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft)); setZone(zoneAt(e.currentTarget)); }} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Bedroom. Scroll sideways to see the whole room.">
         <div className="relative h-full mx-auto" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
           <img src={BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
           {/* The window follows your real time of day (the painted sky is dusk). */}
@@ -87,7 +91,14 @@ export function Bedroom() {
         </div>
       </div>
       <button type="button" data-tour="settings" onClick={() => act(A.go, { view: 'tracker', cat: 'phone', tracker: 'settings' })} aria-label="Settings"
-        className="fixed z-40 left-3 bottom-3 mb-[env(safe-area-inset-bottom)] h-12 w-12 rounded-full bg-surface border-2 border-line text-muted shadow-cozy grid place-items-center active:scale-95 transition"><Settings size={22} /></button>
+        className="fixed z-40 left-3 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] h-12 w-12 rounded-full bg-surface border-2 border-line text-muted shadow-cozy grid place-items-center active:scale-95 transition"><Settings size={22} /></button>
+      {/* Jump to an area of the apartment; scrolling updates the selected tab. */}
+      <nav aria-label="Areas of the room" className="shrink-0 flex justify-around border-t-2 border-line bg-surface/95 pb-[env(safe-area-inset-bottom)]">
+        {ZONES.map((z) => (
+          <button key={z.id} type="button" aria-current={zone === z.id ? 'true' : undefined} onClick={() => goZone(z)} className={cx('flex-1 min-h-14 flex flex-col items-center justify-center text-[11px] font-bold', zone === z.id ? 'text-accent' : 'text-muted')}>
+            <span className={cx('text-lg leading-none', zone !== z.id && 'opacity-70')}>{z.icon}</span>{z.label}
+          </button>))}
+      </nav>
     </div>
   );
 }

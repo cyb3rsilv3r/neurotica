@@ -24,7 +24,7 @@ export function FeedbackButton() {
   const s = useApp(); const [open, setOpen] = useState(false);
   if (s.settings.testMode === false) return null;
   return (<>
-    <button type="button" aria-label="Notepad: jot down a flaw or edit" onClick={() => setOpen(true)} className="fixed left-3 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-[60] h-11 w-11 grid place-items-center rounded-full bg-accent text-accentInk shadow-lg"><NotebookPen size={19} /></button>
+    <button type="button" aria-label="Notepad: jot down a flaw or edit" onClick={() => setOpen(true)} className={cx('fixed left-3 z-[60] h-11 w-11', s.route.view === 'home' ? 'bottom-[calc(env(safe-area-inset-bottom)+7.75rem)]' : 'bottom-[calc(env(safe-area-inset-bottom)+4.5rem)]') + '  grid place-items-center rounded-full bg-accent text-accentInk shadow-lg'}><NotebookPen size={19} /></button>
     <FeedbackSheet open={open} onClose={() => setOpen(false)} />
   </>);
 }

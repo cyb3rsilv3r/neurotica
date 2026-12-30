@@ -88,6 +88,7 @@ export const TRACKERS: TrackerMeta[] = [
   // Plant
   { id: 'pets', cat: 'pets', title: 'Pet care', icon: '🐾', blurb: 'Feeding, walks, vet visits, supplies', summary: (s, n) => { const t = today(n); const jobs = agendaFor(s, t, t).filter((e) => e.src === 'petcare' && !e.done).length; return !(s.pets ?? []).length ? 'Add your pet' : jobs ? `${jobs} job${jobs > 1 ? 's' : ''} left today` : 'All cared for today'; } },
   { id: 'guided', cat: 'routines', title: 'Do it with me', icon: '🫶', blurb: 'Step-by-step help actually doing a task', required: true },
+  { id: 'fridge', cat: 'plant', title: 'Harvest fridge', icon: '🧊', blurb: 'Everything your habits have grown, by month' },
   { id: 'garden', cat: 'plant', title: 'Fruits of your labour', icon: '🍓', blurb: 'Habits grow into fruit plants in your window' },
   { id: 'plants', cat: 'plant', title: 'Plants', icon: '🪴', blurb: 'Profiles, watering, care log', summary: (s, n) => { const k = s.plants.filter((p) => plantDueDate(p) <= today(n)).length; return k ? `${k} need water` : 'Everyone’s happy'; } },
   { id: 'archive', cat: 'bookshelf', title: 'Life archive', icon: '📖', blurb: 'Every day you documented, searchable', required: true },

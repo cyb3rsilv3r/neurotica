@@ -24,3 +24,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && location.protocol.st
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { /* sandboxed or unsupported */ }));
 }
 installSparkles();
+// Ask the browser not to clear our data when space is low (it may still say no).
+try { void navigator.storage?.persist?.(); } catch { /* not supported */ }

@@ -36,3 +36,13 @@ export const BEDROOM = {
     { cat: 'mirror', label: 'Mirror', x: 2900, y: 395, w: 380, h: 640 },
   ] as Hotspot[],
 };
+
+/** Areas of the apartment for the bottom tabs (x ranges in art units). Art-independent: swap the image, keep these. */
+export interface Zone { id: string; label: string; icon: string; x0: number; x1: number }
+export const ZONES: Zone[] = [
+  { id: 'desk', label: 'Desk', icon: '🗓️', x0: 0, x1: 660 },
+  { id: 'window', label: 'Window', icon: '🪟', x0: 640, x1: 1060 },
+  { id: 'care', label: 'Care', icon: '💊', x0: 1050, x1: 1720 },
+  { id: 'lounge', label: 'Lounge', icon: '🛋️', x0: 1700, x1: 2260 },
+  { id: 'dressing', label: 'Dressing', icon: '👗', x0: 2250, x1: 3300 },
+];

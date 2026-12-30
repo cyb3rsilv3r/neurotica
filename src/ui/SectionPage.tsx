@@ -6,7 +6,7 @@ import { useState, type ComponentType } from 'react';
 import {
   AlarmClock, BookMarked, BookOpen, Bell, CalendarClock, CalendarDays, CalendarHeart, Camera, ChartPie, ChevronLeft, Cloud, Coins, Droplets,
   Dumbbell, Ellipsis, Gift, GraduationCap, Grid3x3, Home, Inbox, Leaf, ListChecks, Moon, NotebookPen, Package, Palette, PawPrint, Pill, PiggyBank,
-  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, CalendarRange, Cherry, HeartHandshake, MessageCircleHeart, Bug, Target, Trophy, Star, Plus, Heart, WashingMachine, Archive, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
+  Puzzle, Receipt, ShowerHead, Wallet, Link2, Compass, LayoutGrid, CalendarRange, Cherry, HeartHandshake, MessageCircleHeart, Bug, Target, Trophy, Star, Refrigerator, Plus, Heart, WashingMachine, Archive, Sunrise, Repeat, Settings, ShieldCheck, Shirt, ShoppingCart, SlidersHorizontal, Sparkles, Sprout, Stethoscope, Sun, Timer, Users, Utensils, Clapperboard,
   type LucideProps,
 } from 'lucide-react';
 import type { CategoryId } from '../core/types';
@@ -40,7 +40,7 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
   planning: [T('goals', 'Goals', Target, '#d05c70'), T('trophies', 'Trophy case', Trophy, '#d9a441'), T('month', 'This month', CalendarHeart, '#d98aa6'), T('year', 'This year', Star, '#d9a441'), T('bingo', 'Bingo', Grid3x3, '#9d8bd1'), T('actual', 'What I did', Timer, '#7fae6b'), T('weekly', 'Weekly reset', CalendarRange, '#d05c70'), T('calendar', 'Calendar', CalendarDays, '#e8836b'), T('social', 'Free-time', Link2, '#9d8bd1'), T('todos', 'To-dos', ListChecks, '#6f9e5b'), T('events', 'Appointments', Stethoscope, '#6c8ebf')],
   phone: [T('availability', 'Social', Users, '#d98aa6'), T('inbox', 'Notifications', Inbox, '#6c8ebf'), T('settings', 'Settings', Settings, '#8a7f99')],
   pillbox: [T('meds', 'Medication', Pill, '#d98aa6')], fitness: [T('workouts', 'Workouts', Dumbbell, '#7fae6b')], wardrobe: [T('closet', 'Closet', Shirt, '#c98f63'), T('closetadd', 'Add', Plus, '#7fae6b'), T('dress', 'Dressing room', Sparkles, '#d98aa6'), T('outfits', 'Saved outfits', Heart, '#d05c70'), T('ootd', 'OOTD', Camera, '#9d8bd1'), T('laundry', 'Laundry', WashingMachine, '#5aa2c2'), T('storage', 'Storage', Archive, '#c9a24a')],
-  pets: [T('pets', 'Pets', PawPrint, '#9d8bd1')], plant: [T('garden', 'Fruits', Cherry, '#e0445b'), T('plants', 'Plants', Leaf, '#6f9e5b')],
+  pets: [T('pets', 'Pets', PawPrint, '#9d8bd1')], plant: [T('garden', 'Fruits', Cherry, '#e0445b'), T('fridge', 'Harvest fridge', Refrigerator, '#6c8ebf'), T('plants', 'Plants', Leaf, '#6f9e5b')],
 };
 /** Phone settings live behind one "Settings" icon so the phone isn't a wall of switches. */
 const SETTINGS: Tab[] = [
