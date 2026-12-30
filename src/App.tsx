@@ -23,7 +23,7 @@ import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
 import { useLocal } from './foundation';
 import { useIsDeveloper } from './foundation/auth';
 import { readPrefs } from './personal';
-import { Onboarding } from './personal/Onboarding';
+import { FirstRun } from './personal/Welcome';
 import { SimplicityBanner } from './personal/Settings';
 import { AssistantButton } from './assistant/Assistant';
 import { StrucDoist } from './planner/StrucDoist';
@@ -92,7 +92,7 @@ export default function App() {
       {r.view === 'category' && (r.cat === 'planning' ? <StrucDoist /> : <SectionPage cat={r.cat} openDev={() => setDev(true)} />)}
       {r.view === 'tracker' && (r.tracker === 'run' ? <TrackerPage cat={r.cat} tracker={r.tracker} param={r.param} openDev={() => setDev(true)} /> : <SectionPage cat={sectionFor(r.tracker, r.cat)} tracker={r.tracker} param={r.param} openDev={() => setDev(true)} />)}
       {developer && s.settings.devPanel && r.view === 'home' && <button onClick={() => setDev(true)} aria-label="Open test panel" className="fixed z-40 right-3 bottom-[calc(env(safe-area-inset-bottom)+7.75rem)] h-11 w-11 rounded-full bg-surface border-2 border-line grid place-items-center text-muted shadow-cozy"><Wrench size={18} /></button>}
-      {store.ready && !prefs.onboardingCompleted && <Onboarding />}
+      {store.ready && !prefs.onboardingCompleted && <FirstRun />}
       <SimplicityBanner />
       {store.ready && prefs.onboardingCompleted && <AssistantButton />}
       <LockBanner />

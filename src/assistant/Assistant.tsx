@@ -1,6 +1,8 @@
 // The assistant button + chat panel. Everything it saves goes through
 // the same store as the trackers; this file is only presentation.
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Dial, Preview } from '../personal/ui';
+import type { Level } from '../personal';
 import { MessageCircleHeart, Send, X, Undo2, Mic, Check, ArrowRight, ListTree, BookOpen, ChevronDown } from 'lucide-react';
 import { act, useApp } from '../store/store';
 import * as A from '../core/actions';
@@ -54,7 +56,7 @@ function Panel({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col bg-bg h-full sm:h-[min(720px,90vh)] w-full sm:max-w-md sm:rounded-3xl sm:border-2 sm:border-line shadow-cozy overflow-hidden">
         <header className="flex items-center gap-2 px-4 py-3 border-b-2 border-line safe-top">
           <MessageCircleHeart size={22} className="text-accent" />
-          <div className="flex-1"><div className="font-display font-semibold leading-tight">Assistant</div><div className="text-xs text-muted">Works offline · nothing leaves your device</div></div>
+          <div className="flex-1"><div className="font-display font-semibold leading-tight">Neura</div><div className="text-xs text-muted">Works offline · nothing leaves your device</div></div>
           <button type="button" onClick={onClose} aria-label="Close assistant" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><X size={20} /></button>
         </header>
 
@@ -246,6 +248,19 @@ function EditAsk({ ask }: { ask: Extract<E.Ask, { kind: 'edit' }> }) {
   );
 }
 
+function DialAsk({ start }: { start: number }) {
+  const [v, setV] = useState(start as Level);
+  const [prev, setPrev] = useState('tasks');
+  return (
+    <div className="pl-1 pr-1 space-y-2">
+      <div className="rounded-3xl border-2 border-line bg-surface p-3"><Dial value={v} onChange={setV} /></div>
+      <div className="flex gap-1.5 flex-wrap">{[['tasks', '✅ Tasks'], ['skincare', '🧴 Skincare'], ['wardrobe', '👚 Wardrobe']].map(([id, l]) => <button key={id} type="button" onClick={() => setPrev(id)} className={cx('rounded-full border-2 px-3 min-h-9 text-xs font-semibold', prev === id ? 'border-accent bg-accent/10' : 'border-line bg-surface')}>{l}</button>)}</div>
+      <Preview moduleId={prev} level={v} />
+      <button type="button" onClick={() => E.answer(String(v), `Level ${v}`)} className="rounded-full bg-accent text-accentInk px-4 min-h-10 text-sm font-bold">That’s me ♡</button>
+    </div>
+  );
+}
+
 function AskBox({ ask }: { ask: E.Ask }) {
   const [sel, setSel] = useState<string[]>([]);
   useEffect(() => setSel([]), [ask]);
@@ -276,6 +291,7 @@ function AskBox({ ask }: { ask: E.Ask }) {
   );
   if (ask.kind === 'photo') return <PhotoAsk skip={ask.skipLabel} />;
   if (ask.kind === 'edit') return <EditAsk ask={ask} />;
+  if (ask.kind === 'dial') return <DialAsk start={ask.value} />;
   return (
     <div className="pl-1"><button type="button" onClick={() => E.answer(null, ask.skipLabel ?? 'Skip')} className={cx(chip, 'border-line text-muted')}>{ask.skipLabel ?? 'Skip'}</button></div>
   );

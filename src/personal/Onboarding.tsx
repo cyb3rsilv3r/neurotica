@@ -64,6 +64,12 @@ export const GAME_OPTS: { value: Gamification; label: string; hint: string }[] =
   { value: 'full', label: 'Full', hint: 'Everything, with sparkle.' },
 ];
 
+/** The default path: everything built is switched on and Neura does the setup by chatting. */
+export function startNeuraSetup() {
+  try { localStorage.removeItem('neurotica.manualSetup'); localStorage.setItem('neurotica.startSetup', '1'); localStorage.setItem('neurotica.tourDone', '1'); } catch { /* */ }
+  completeOnboarding({ modules: modulesFor(setupObjects().map((o) => o.cat)), level: 2, accountability: 1, planning: 'flexible', gamification: 'balanced' });
+}
+
 export function Onboarding() {
   const [step, setStep] = useState(0);
   const [objs, setObjs] = useState<string[]>(setupObjects().map((o) => o.cat));
@@ -73,11 +79,7 @@ export function Onboarding() {
   const [game, setGame] = useState<Gamification>('balanced');
   const [previewId, setPreviewId] = useState('skincare');
   const [demo, setDemo] = useState(false);
-  /** The default path: everything built is switched on and the assistant does the setup by chatting. */
-  const meetAssistant = () => {
-    completeOnboarding({ modules: modulesFor(setupObjects().map((o) => o.cat)), level: 2, accountability: 1, planning: 'flexible', gamification: 'balanced' });
-    try { localStorage.setItem('neurotica.startSetup', '1'); localStorage.setItem('neurotica.tourDone', '1'); } catch { /* */ }
-  };
+  const meetAssistant = startNeuraSetup;
   const finish = () => { if (demo) loadExamples(); completeOnboarding({ modules: modulesFor(objs), level, accountability: acc, planning: plan, gamification: game }); };
 
   return (
@@ -93,7 +95,7 @@ export function Onboarding() {
             <h1 className="text-3xl font-semibold mt-4">Welcome to Neurotica</h1>
             <p className="serif-italic text-xl text-accent mt-2">for people who find planning sexy</p>
             <p className="text-muted mt-1 text-sm">As simple as you need. As neurotic as you want.</p>
-            <p className="text-sm text-muted mt-4">Your assistant will set everything up with you, one question at a time. No settings to figure out. Prefer to click through options yourself? That works too.</p>
+            <p className="text-sm text-muted mt-4">Neura, your assistant, will set everything up with you, one question at a time. No settings to figure out. Prefer to click through options yourself? That works too.</p>
           </div>
         )}
 
@@ -155,7 +157,7 @@ export function Onboarding() {
       <div className="fixed bottom-0 inset-x-0 bg-bg/95 border-t-2 border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-xl flex gap-2">
           {step === 0 ? <Button onClick={() => setStep(1)} className="flex-1">Set it up myself</Button> : <Button onClick={() => setStep(step - 1)} className="flex-1">Back</Button>}
-          {step === 0 ? <Button variant="primary" onClick={meetAssistant} className="flex-1">Meet your assistant</Button> : step < 4 ? <Button variant="primary" onClick={() => setStep(step + 1)} className="flex-1">Next</Button> : <Button variant="primary" onClick={finish} className="flex-1">Move in</Button>}
+          {step === 0 ? <Button variant="primary" onClick={meetAssistant} className="flex-1">Meet Neura</Button> : step < 4 ? <Button variant="primary" onClick={() => setStep(step + 1)} className="flex-1">Next</Button> : <Button variant="primary" onClick={finish} className="flex-1">Move in</Button>}
         </div>
         {step > 0 && step < 4 && <button type="button" onClick={() => setStep(4)} className="block mx-auto mt-1 text-xs text-muted underline">Skip the rest</button>}
         {step === 0 && <button type="button" onClick={skipOnboarding} className="block mx-auto mt-1 text-xs text-muted underline">Skip, keep it minimal</button>}

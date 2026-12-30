@@ -34,7 +34,9 @@ export type Ask =
   | { kind: 'edit'; value: string; saveLabel?: string }
   | { kind: 'multi'; options: Option[]; doneLabel?: string }
   | { kind: 'text'; placeholder?: string; skipLabel?: string }
-  | { kind: 'number'; placeholder?: string; skipLabel?: string };
+  | { kind: 'number'; placeholder?: string; skipLabel?: string }
+  /** The neurometer: “How neurotic are we?” 1–5 with a live preview. */
+  | { kind: 'dial'; value: number };
 
 export interface ReceiptLine { id: string; text: string; undo?: () => void; undone?: boolean }
 export type Card =
@@ -137,6 +139,7 @@ export async function send(text: string) {
     if (a.kind === 'text') { pending = null; emit(); p.resolve(body); return; }
     if (a.kind === 'number') { const n = Number(body.replace(/[^0-9.]/g, '')); if (body && !Number.isNaN(n) && /\d/.test(body)) { pending = null; emit(); p.resolve(String(n)); return; } }
     if (a.kind === 'choice') { const o = a.options.find((x) => x.label.toLowerCase() === body.toLowerCase() || x.value === body.toLowerCase()); if (o) { pending = null; emit(); p.resolve(o.value); return; } if (a.free && !/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; } }
+    if (a.kind === 'dial') { const n = Number(body.match(/[1-5]/)?.[0]); if (n) { pending = null; emit(); p.resolve(String(n)); return; } }
     if (a.kind === 'edit' && !/^(skip|cancel)$/i.test(body)) { pending = null; emit(); p.resolve(body); return; }
     if (/^(skip|never ?mind|cancel|stop)$/i.test(body)) { pending = null; emit(); p.resolve(null); return; }
     // Not an answer: hold it and file it once this question is settled.

@@ -19,7 +19,7 @@ export function AssistantSettingsTracker() {
   const quiet = isQuiet(s);
   return (
     <div>
-      <h2 className="text-3xl"><span className="serif-italic">Your assistant</span></h2>
+      <h2 className="text-3xl"><span className="serif-italic">Neura, your assistant</span></h2>
       <p className="text-muted text-sm mt-1">Works offline. No AI, nothing leaves your phone. Everything it does uses the same buttons you’d use yourself, and you can undo it.</p>
 
       <Section title="How involved should I be?">

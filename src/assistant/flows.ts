@@ -26,6 +26,7 @@ import { saveTrophy } from '../features/goals/model';
 import { addFeedback } from '../features/feedback';
 import { RECAP_Q, setPeriod, monthKey } from '../features/periods';
 import { bestMatches } from './parse';
+import { ACCOUNTABILITY, PLANNING_OPTS, GAME_OPTS } from '../personal/Onboarding';
 
 const S = () => getState();
 const today = () => dateKey(clock());
@@ -282,7 +283,7 @@ async function routineWizard(kind?: 'morning' | 'evening') {
 }
 
 // ── conversational setup ("set me up") ──────────────────────
-const SETUP_STEPS = ['name', 'struggles', 'wake', 'wantWake', 'bed', 'work', 'responsibilities', 'remember', 'level', 'review'] as const;
+const SETUP_STEPS = ['name', 'meter', 'struggles', 'wake', 'wantWake', 'bed', 'work', 'responsibilities', 'remember', 'firm', 'plan', 'games', 'level', 'review'] as const;
 const saveAnswer = (key: string, v: string | string[], step: number) => act((s: AppState) => { const a = (s.assist ??= { level: 2, byArea: {}, muted: [], shown: {} }); a.onboarding ??= { step: 0, answers: {} }; a.onboarding.answers[key] = v; a.onboarding.step = step; });
 
 export async function startSetup() {
@@ -291,11 +292,12 @@ export async function startSetup() {
   const ans: Record<string, string | string[]> = { ...(prev?.answers ?? {}) };
   let i = prev && !prev.done ? prev.step : 0;
   if (i > 0) io.say(`Welcome back! Picking up where we left off (${i} of ${SETUP_STEPS.length - 1} done). Say “skip” to skip a question.`);
-  else io.say(`Hi! I’m your assistant. I’ll set Neurotica up with you, one question at a time, so you don’t have to touch any settings. Skip anything. Stop any time and I’ll remember where we were.`);
+  else io.say(`Hi! I’m Neura, your assistant ✨ I’ll set Neurotica up with you, one question at a time, so you never have to dig through settings. Skip anything. Stop any time and I’ll remember where we were.`);
   const st = S();
   while (i < SETUP_STEPS.length) {
     const k = SETUP_STEPS[i]; let a: string | string[] | null = null;
     if (k === 'name') { if (st.settings.name) { ans.name = st.settings.name; i++; continue; } a = await io.ask('What should I call you?', { kind: 'text', placeholder: 'Your name or nickname', skipLabel: 'Skip' }); if (typeof a === 'string') C.updateUserPreferences({ name: a.trim() }); }
+    if (k === 'meter') { a = await io.ask(`First, the big one. How neurotic are we? ♡ This is how much detail you see everywhere. Tap a number to preview it.`, { kind: 'dial', value: 2 }); if (typeof a === 'string') setPrefs({ defaultDetailLevel: Number(a) as never }); }
     if (k === 'struggles') a = await io.ask(`Nice to meet you${typeof ans.name === 'string' && ans.name ? `, ${ans.name}` : ''}! What are you struggling with most? Pick any.`, { kind: 'multi', options: ['Remembering things', 'Getting started', 'Mornings', 'Keeping my space clean', 'Money', 'Hygiene', 'Deadlines', 'Sleep', 'Taking meds', 'Eating regularly'].map((x) => opt(x)), doneLabel: 'That’s me' });
     if (k === 'wake') a = await io.ask('What time do you usually wake up?', choice(['06:00', '07:00', '08:00', '09:00', '10:00', '11:00'].map((x) => opt(fmt(x), x))));
     if (k === 'wantWake') a = await io.ask('And what time would you LIKE to wake up?', choice([opt('Same, that’s fine', String(ans.wake ?? '08:00')), ...['06:00', '06:30', '07:00', '07:30', '08:00', '09:00'].map((x) => opt(fmt(x), x))]));
@@ -311,6 +313,9 @@ export async function startSetup() {
     }
     if (k === 'responsibilities') a = await io.ask('What do you regularly look after? I’ll switch on just those parts.', { kind: 'multi', options: ['Pets', 'Plants', 'Meds', 'Bills', 'Cooking', 'Laundry', 'Groceries', 'Skincare', 'Workouts'].map((x) => opt(x)), doneLabel: 'That’s it' });
     if (k === 'remember') a = await io.ask('What would you like help remembering every day?', { kind: 'multi', options: ['Drink water', 'Take meds', 'Brush teeth', 'Eat meals', 'Skincare', 'Bills due', 'Tidy up'].map((x) => opt(x)), doneLabel: 'Those' });
+    if (k === 'firm') a = await io.ask('When you miss something, how firm should I be?', { kind: 'choice', options: ACCOUNTABILITY.map((o) => ({ label: o.label, value: String(o.value), hint: o.hint })) });
+    if (k === 'plan') a = await io.ask('How do you like to plan?', { kind: 'choice', options: PLANNING_OPTS.map((o) => ({ label: o.label, value: o.value, hint: o.hint })) });
+    if (k === 'games') a = await io.ask('Games and rewards: coins, the garden, little quests?', { kind: 'choice', options: GAME_OPTS.map((o) => ({ label: o.label, value: o.value, hint: o.hint })) });
     if (k === 'level') a = await io.ask('Last one: how involved should I be?', { kind: 'choice', options: LEVELS.map((l) => ({ label: `${l.n}. ${l.name}`, value: String(l.n), hint: l.short })) });
     if (k === 'review') { const ok = await reviewSetup(ans); if (ok === 'restart') { i = 1; continue; } if (ok === 'later') { io.idle(); return; } break; }
     if (a === null && io.mode() !== 'setup') return; // cancelled
@@ -335,6 +340,7 @@ async function reviewSetup(ans: Record<string, string | string[]>) {
     ans.workDays ? `💼 ${ans.work === 'school' ? 'School' : 'Work'} on your days${typeof ans.workHours === 'string' ? `, ${ans.workHours}` : ''}` : '',
     habits.length ? `🌱 Habits: ${habits.join(', ')}` : '',
     list('responsibilities').length ? `🔌 Switch on: ${list('responsibilities').join(', ')}` : '',
+    ans.meter ? `♡ Neurometer at ${ans.meter}` : '',
     `🤝 Me at level ${lvl}: ${LEVELS[lvl - 1].name}`,
   ].filter(Boolean);
   io.say(`Here’s what I’ll set up:\n${summary.join('\n')}`);
@@ -358,7 +364,12 @@ async function reviewSetup(ans: Record<string, string | string[]>) {
   if (list('remember').includes('Drink water')) enableTracker('water');
   setLevel(lvl);
   // The intern sets the dials for you, from your answer.
-  setPrefs({ defaultDetailLevel: lvl as never, accountabilityLevel: ([0, 0, 1, 2, 3] as const)[lvl - 1] });
+  setPrefs({
+    defaultDetailLevel: (ans.meter ? Number(ans.meter) : lvl) as never,
+    accountabilityLevel: (ans.firm !== undefined && ans.firm !== '' ? Number(ans.firm) : ([0, 0, 1, 2, 3] as const)[lvl - 1]) as never,
+    ...(typeof ans.plan === 'string' && ans.plan ? { planningLevel: ans.plan as never } : {}),
+    ...(typeof ans.games === 'string' && ans.games ? { gamificationLevel: ans.games as never } : {}),
+  });
   if (lvl >= 3) { const { setCheckins } = await import('./checkins'); setCheckins({ enabled: true }); }
   io.receipt(lines);
   const next = list('responsibilities').find((r) => ['Bills', 'Plants', 'Meds', 'Skincare'].includes(r));

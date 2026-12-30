@@ -44,7 +44,7 @@ export const SECTION_TABS: Partial<Record<CategoryId, Tab[]>> = {
 };
 /** Phone settings live behind one "Settings" icon so the phone isn't a wall of switches. */
 const SETTINGS: Tab[] = [
-  T('assistant', 'Your assistant', MessageCircleHeart, '#d05c70'), T('personalize', 'How neurotic are we? ♡', SlidersHorizontal, '#9d8bd1'), T('areasettings', 'Settings for each area', LayoutGrid, '#d9a441'), T('account', 'Account & sync', Cloud, '#6c8ebf'), T('calendars', 'Calendar links', Link2, '#7fae6b'), T('reminders', 'Reminders', Bell, '#e9a23b'),
+  T('assistant', 'Neura, your assistant', MessageCircleHeart, '#d05c70'), T('personalize', 'How neurotic are we? ♡', SlidersHorizontal, '#9d8bd1'), T('areasettings', 'Settings for each area', LayoutGrid, '#d9a441'), T('account', 'Account & sync', Cloud, '#6c8ebf'), T('calendars', 'Calendar links', Link2, '#7fae6b'), T('reminders', 'Reminders', Bell, '#e9a23b'),
   T('alarmsettings', 'Alarm settings', AlarmClock, '#e8836b'), T('appearance', 'Appearance', Palette, '#d98aa6'), T('trackers', 'Trackers', Puzzle, '#6f9e5b'), T('general', 'General', Settings, '#8a7f99'), T('feedback', 'Test notes 🐞', Bug, '#8a7f99'),
 ];
 const PRIMARY = 5;

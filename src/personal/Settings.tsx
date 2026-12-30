@@ -59,7 +59,8 @@ export function PersonalizeTracker() {
         <Card>
           <p className="text-sm text-muted">Resets levels, styles and field choices to the defaults. Your modules stay on, and every record stays.</p>
           <Button block className="mt-2" onClick={() => askConfirm('Reset all personalisation to the defaults? Your records are not affected.', () => { resetPreferences('all'); toast('Back to defaults.', 'good'); })}><RotateCcw size={16} /> Reset to defaults</Button>
-          <Button block variant="ghost" className="mt-1" onClick={() => setPrefs({ onboardingCompleted: false })}>Run setup again</Button>
+          <Button block variant="ghost" className="mt-1" onClick={() => setPrefs({ onboardingCompleted: false })}>Run setup again with Neura</Button>
+          <Button block variant="ghost" className="mt-1" onClick={() => { try { localStorage.setItem('neurotica.manualSetup', '1'); } catch { /* */ } setPrefs({ onboardingCompleted: false }); }}>Click through the setup screens instead</Button>
         </Card>
       </Section>
     </div>

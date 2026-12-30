@@ -9,23 +9,40 @@ import { FEATURES, type FeatureStatus } from '../foundation/features';
 import { toast } from '../store/store';
 import { Badge, Button, Card, Field, Section, Segmented, cx } from '../ui/kit';
 
-export function AccountTracker() {
-  const a = useAuth();
-  const s = useSync();
-  const local = useLocal();
+/** Sign in / create account / email link. Used in Account & sync and on the first-run welcome screen. */
+export function SignInForm() {
   const [mode, setMode] = useState<'in' | 'up' | 'link'>('in');
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
-  const stats = playerStats(local);
+  const [sent, setSent] = useState('');
   const go = async () => {
     setBusy(true);
     try {
-      if (mode === 'in') await auth.signIn(email, pw);
-      else if (mode === 'up') { await auth.signUp(email, pw); toast('Check your email to confirm your account.', 'good'); }
-      else { await auth.magicLink(email); toast('Sign-in link sent. Open it on this device.', 'good'); }
+      if (mode === 'in') await auth.signIn(email.trim(), pw);
+      else if (mode === 'up') { await auth.signUp(email.trim(), pw); if (!auth.get().session) setSent('Check your email and tap the link to confirm your account, then come back and sign in.'); }
+      else { await auth.magicLink(email.trim()); setSent('Sign-in link sent. Open it on this phone.'); }
     } catch (e) { toast((e as Error).message, 'bad'); } finally { setBusy(false); }
   };
+  return (
+    <>
+      <Segmented value={mode} onChange={(m) => { setMode(m); setSent(''); }} options={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Create account' }, { value: 'link', label: 'Email link' }]} />
+      <form className="mt-2" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+        <Field label="Email"><input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        {mode !== 'link' && <Field label="Password" hint={mode === 'up' ? 'At least 8 characters.' : undefined}><PasswordInput value={pw} onChange={setPw} isNew={mode === 'up'} /></Field>}
+        <Button type="submit" block variant="primary" className="mt-3" disabled={busy}>{busy ? 'One moment…' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send link'}</Button>
+      </form>
+      {sent && <p className="text-sm mt-3 font-semibold">{sent}</p>}
+      <p className="text-xs text-muted mt-3">Your data is private to your account. Photos are stored in private buckets.</p>
+    </>
+  );
+}
+
+export function AccountTracker() {
+  const a = useAuth();
+  const s = useSync();
+  const local = useLocal();
+  const stats = playerStats(local);
 
   if (!backendConfigured) return (
     <div>
@@ -67,15 +84,7 @@ export function AccountTracker() {
           </div>
         </Card>
       ) : (
-        <Card>
-          <Segmented value={mode} onChange={setMode} options={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Create account' }, { value: 'link', label: 'Email link' }]} />
-          <form className="mt-2" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-            <Field label="Email"><input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-            {mode !== 'link' && <Field label="Password" hint={mode === 'up' ? 'At least 8 characters.' : undefined}><PasswordInput value={pw} onChange={setPw} isNew={mode === 'up'} /></Field>}
-            <Button type="submit" block variant="primary" className="mt-3" disabled={busy}>{busy ? 'One moment…' : mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send link'}</Button>
-          </form>
-          <p className="text-xs text-muted mt-3">Your data is private to your account (row-level security). Photos are stored in private buckets.</p>
-        </Card>
+        <Card><SignInForm /></Card>
       )}
       <BuildStatus />
     </div>
