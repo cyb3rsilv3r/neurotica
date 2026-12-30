@@ -248,3 +248,12 @@ describe('phase 3: periods, bingo, archive', () => {
     expect(recaps.some((r) => r.a === 'Finally sorted my planner')).toBe(true);
   });
 });
+
+describe('notepad', () => {
+  it('"bug: …" saves a test note with the page attached', async () => {
+    await E.send('bug: the save button is hidden behind the keyboard');
+    const f = S().feedback![0];
+    expect(f).toMatchObject({ type: 'bug', text: 'the save button is hidden behind the keyboard', status: 'new' });
+    expect(f.context.page).toBeTruthy();
+  });
+});

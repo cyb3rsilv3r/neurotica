@@ -23,6 +23,7 @@ import { setModulePref, setSimplicity, TRACKER_MODULE } from '../personal';
 import { reflect, reflectable, interviewMedia } from './reflect';
 import { GOAL_RE, looksLikeGoal, goalChat } from './goalChat';
 import { saveTrophy } from '../features/goals/model';
+import { addFeedback } from '../features/feedback';
 import { RECAP_Q, setPeriod, monthKey } from '../features/periods';
 import { bestMatches } from './parse';
 
@@ -46,6 +47,12 @@ export async function routeCommand(body: string): Promise<boolean> {
   if ((m = b.match(/\b(?:i (?:have|'ve got|got)|i've|got|have)\s+(?:like\s+|about\s+)?(\d+|an?|half an?|one|two|three)\s*(?:-\s*)?(min(?:ute)?s?|hours?|hrs?|h)\b(?:\s+(?:free|spare|to kill|before))?/i)) && /free|spare|kill|got|have/i.test(b)) { await freeTime(toMinutes(m[1], m[2])); return true; }
   if ((m = b.match(/^(?:can you )?(?:help me )?plan (my day|today|tomorrow|the day|my week|the week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i))) { await planDay(m[1]); return true; }
   if (/^(?:i'?m |im |i feel |feeling )?(?:so |really |kinda )?(?:overwhelmed|stressed|drowning|frozen|paralysed|paralyzed)\b|^(?:too much|where do i (?:even )?start|i can'?t do this|everything is too much)/i.test(b)) { await overwhelmed(); return true; }
+  if ((m = b.match(/^(bug|note|test note|idea|feedback|flaw|edit|fix)\s*[:\-–]\s*(.{2,})$/i))) {
+    const kind = /bug|flaw|fix/i.test(m[1]) ? 'bug' : /idea|edit/i.test(m[1]) ? 'idea' : 'observation';
+    const f = addFeedback(m[2], kind as never);
+    io.receipt([io.line(`📝 Saved to your test notes${kind !== 'observation' ? ` (${kind})` : ''}`, () => act((s: AppState) => { s.feedback = s.feedback?.filter((x) => x.id !== f.id); }))]);
+    return true;
+  }
   if (/^(?:monthly reset|plan (?:my|this|next|the) month|month plan)$/i.test(b)) { go('planning', 'month'); io.say('Here’s your monthly reset. I’ve pulled in what’s already planned.'); return true; }
   if (/^(?:monthly (?:recap|reflection|review)|month in review|end of (?:the )?month)$/i.test(b)) { await recapChat('month'); return true; }
   if (/^(?:year(?:ly)? (?:recap|reflection|review)|year in review|end of (?:the )?year)$/i.test(b)) { await recapChat('year'); return true; }
