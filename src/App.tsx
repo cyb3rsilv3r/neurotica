@@ -14,6 +14,7 @@ import { TourHost, startTour, tourSeen } from './ui/Tour';
 import { GuidedHost } from './features/guided';
 import { FeedbackButton } from './features/feedback';
 import { CheckinHost } from './assistant/checkins';
+import { GoalWatcher } from './features/goals';
 import type { CategoryId } from './core/types';
 import { AlarmRinger, DevPanel, LockBanner } from './ui/Overlays';
 import { ConfirmHost, Toasts, setPhotoErrorHandler } from './ui/kit';
@@ -99,6 +100,7 @@ export default function App() {
       <GuidedHost />
       <FeedbackButton />
       <CheckinHost />
+      <GoalWatcher />
     </div>
   );
 }

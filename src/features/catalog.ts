@@ -35,6 +35,8 @@ export const TRACKERS: TrackerMeta[] = [
   // Planning
   { id: 'calendar', cat: 'planning', title: 'Calendar', icon: '🗓️', blurb: 'Day, week and month', summary: (s, n) => `${agendaFor(s, today(n), today(n)).filter((e) => !e.done).length} things left today` },
   { id: 'social', cat: 'planning', title: 'Free-time link', icon: '🔗', blurb: 'Let friends see when you’re free, nothing else', required: true },
+  { id: 'goals', cat: 'planning', title: 'Goals', icon: '🎯', blurb: 'Things you’re working towards, with automatic progress', required: true },
+  { id: 'trophies', cat: 'planning', title: 'Trophy case', icon: '🏆', blurb: 'Celebrate what you’ve done', required: true },
   { id: 'actual', cat: 'planning', title: 'What I did', icon: '⏱️', blurb: 'Planned vs actual: log what really happened', required: true },
   { id: 'weekly', cat: 'planning', title: 'Weekly reset', icon: '🗓️', blurb: 'Five minutes to plan the week', required: true },
   { id: 'todos', cat: 'planning', title: 'To-do list', icon: '✅', blurb: 'Priorities and deadlines', summary: (s) => `${s.tasks.filter((t) => t.kind === 'todo' && !s.completions[`task:${t.id}@once`]).length} open` },

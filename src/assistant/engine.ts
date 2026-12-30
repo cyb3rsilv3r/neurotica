@@ -590,8 +590,23 @@ export async function startMorning() {
     if (energy && energy <= 2) say('Low-energy day noted. Focus on the must-dos; routines can use their low-energy versions.');
   }
 
+  // Optional extras, depending on how curious/involved you've asked me to be.
+  let note: string | undefined;
+  const cur = assistOf().dials?.curiosity ?? 3;
+  if (cur >= 3) {
+    const a = await ask('Anything you’re looking forward to today?', { kind: 'text', placeholder: 'Big or tiny…', skipLabel: 'Skip' });
+    if (typeof a === 'string' && a.trim()) note = `Looking forward to: ${a.trim()}`;
+  }
+  if (L >= 3 && trackerEnabled('food') && !S().food.some((f) => f.date === t)) {
+    const a = await ask('Any idea what you’ll eat today? (Helps you not skip meals.)', { kind: 'text', placeholder: 'e.g. eggs, leftovers, takeout', skipLabel: 'Skip' });
+    if (typeof a === 'string' && a.trim()) note = `${note ? `${note}\n` : ''}Meals: ${a.trim()}`;
+  }
+  if (L >= 3 && trackerEnabled('outfits') && !(S().outfits ?? []).some((o) => o.scheduled === t) && (S().outfits ?? []).length) {
+    const a = await ask('Wearing one of your saved outfits today?', { kind: 'choice', options: [...(S().outfits ?? []).slice(0, 5).map((o) => ({ label: o.name, value: o.id })), { label: 'Not today', value: 'no' }] });
+    if (typeof a === 'string' && a !== 'no') act((s: AppState) => { const o = s.outfits?.find((x) => x.id === a); if (o) o.scheduled = t; });
+  }
   const prev = S().morning[t];
-  const plan: MorningPlan = { date: t, priorities, order: prev?.order ?? [], deferred: [...(prev?.deferred ?? []), ...deferred], energy, note: prev?.note, completedAt: clock() };
+  const plan: MorningPlan = { date: t, priorities, order: prev?.order ?? [], deferred: [...(prev?.deferred ?? []), ...deferred], energy, note: note ?? prev?.note, completedAt: clock() };
   act(A.saveMorning, plan);
   const top = priorities.map((k) => todayList.find((e) => e.key === k)?.title).filter(Boolean);
   say(top.length ? `Plan saved ✨ Today's focus: ${top.join(', ')}. You've got this.` : 'Plan saved ✨ Have a good one.');

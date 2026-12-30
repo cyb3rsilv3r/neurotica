@@ -157,3 +157,65 @@ describe('phase 1: check-ins, reflections, actual, feedback', () => {
     expect(list.every((x) => x.end)).toBe(true);
   });
 });
+
+describe('phase 2: goals, trophies, media reviews', () => {
+  it('"I want to read more" makes a reading goal that counts finished books', async () => {
+    void E.send('I want to read more'); await flush();
+    expect(pending()?.kind).toBe('choice');
+    await reply('12');
+    for (let i = 0; i < 4 && pending(); i++) await reply(null as never); // skip extras
+    const g = S().goals!.find((x) => x.source === 'books')!;
+    expect(g).toMatchObject({ target: 12, type: 'number' });
+    const GM = await import('../src/features/goals/model');
+    const before = GM.progressOf(g).value;
+    store.act((s: any) => { s.books.push({ id: 'b1', title: 'Piranesi', status: 'finished', finishedOn: t() }); });
+    expect(GM.progressOf(S().goals!.find((x) => x.id === g.id)!).value).toBe(before + 1);
+    store.act((s: any) => { s.books = s.books.filter((b: any) => b.id !== 'b1'); });
+    expect(GM.progressOf(S().goals!.find((x) => x.id === g.id)!).value).toBe(before);   // deleting recalculates
+  });
+
+  it('"I need to buy milk" is a chore, not a goal', async () => {
+    const n = S().goals?.length ?? 0;
+    await E.send('I need to buy milk'); await flush();
+    expect(S().goals?.length ?? 0).toBe(n);
+  });
+
+  it('driver’s licence goal starts from where you are and marks earlier steps done', async () => {
+    void E.send("I want to get my driver's license this year"); await flush();
+    await reply('2');            // have my permit
+    await reply('year');
+    for (let i = 0; i < 4 && pending()?.kind !== 'choice'; i++) await reply(null as never);
+    if (pending()) await reply('none');
+    const g = S().goals!.find((x) => /licen/i.test(x.title))!;
+    expect(g.milestones.filter((m) => m.done).length).toBe(2);
+    expect(g.milestones[0].title).toMatch(/check the requirements/i);
+  });
+
+  it('accomplishing a goal puts a trophy in the case', async () => {
+    const GM = await import('../src/features/goals/model');
+    const g = GM.saveGoal({ title: 'Run a 5k', type: 'once', difficulty: 4, futureMessage: 'You did it!' });
+    const tr = GM.accomplish(g.id);
+    expect(tr).toMatchObject({ title: 'Run a 5k', icon: '🏆', pastSelfMessage: 'You did it!' });
+    expect(S().trophies!.some((x) => x.goalId === g.id)).toBe(true);
+  });
+
+  it('give myself a trophy', async () => {
+    void E.send('give me a trophy for advocating for myself'); await flush();
+    await reply('trophy');
+    if (pending()) await reply(null as never);
+    expect(S().trophies!.some((x) => /advocating for myself/i.test(x.title))).toBe(true);
+  });
+
+  it('media interview builds a review from my answers', async () => {
+    store.act((s: any) => { s.movies.push({ id: 'm1', title: 'Paddington 2', status: 'watched', kind: 'movie' }); });
+    const R = await import('../src/assistant/reflect');
+    const done = R.interviewMedia({ coll: 'movies', id: 'm1' }, 'quick'); await flush();
+    await reply('5');
+    void E.send('Perfect film honestly'); await flush(); await flush();
+    expect(pending()?.kind).toBe('edit');
+    await reply(pending().value); await done;
+    const m = S().movies.find((x) => x.id === 'm1')!;
+    expect(m.rating).toBe(5);
+    expect(m.review?.text).toContain('Perfect film honestly');
+  });
+});

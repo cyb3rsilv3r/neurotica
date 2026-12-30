@@ -1,4 +1,5 @@
 // Plant — lifestyle: plants, books, movies.
+import { talkAbout } from '../assistant/open';
 import { relLower } from '../core/time';
 import { useState } from 'react';
 import { Droplets } from 'lucide-react';
@@ -95,7 +96,7 @@ export function BooksTracker() {
               <span>{b.author}{b.pages ? ` · ${b.pages} pages` : ''}</span>
               {b.status === 'reading' && b.pages ? <span className="flex items-center gap-2"><span className="flex-1"><Bar value={(b.page ?? 0) / b.pages} /></span><span>{Math.round((b.page ?? 0) / b.pages * 100)}%</span></span> : null}
               {b.rating ? <Stars value={b.rating} size={14} /> : null}
-            </span>} right={b.status === 'reading' ? <Button size="sm" onClick={() => setPage(b)}>Page</Button> : undefined} />
+            </span>} right={b.status === 'reading' ? <Button size="sm" onClick={() => setPage(b)}>Page</Button> : b.status === 'finished' ? <Button size="sm" onClick={() => talkAbout('books', b.id)}>{b.review ? 'Update review' : 'Review'}</Button> : undefined} />
           ))}</ListCard>
         </Section>
       ))}
@@ -141,17 +142,20 @@ export function MoviesTracker() {
         <Section key={l} title={l}>
           <ListCard>{list.filter((m) => (m.list || (tab === 'watchlist' ? 'Watchlist' : 'Watched')) === l).map((m) => (
             <Row key={m.id} onClick={() => setEdit(m)} title={`${m.title}${m.year ? ` (${m.year})` : ''}`} sub={<span className="flex gap-2 items-center">{m.watchedOn && <span>{fmtDate(m.watchedOn)}</span>}{m.rating ? <Stars value={m.rating} size={14} /> : null}{m.notes && <span className="truncate">{m.notes}</span>}</span>}
-              right={m.status === 'watchlist' ? <Button size="sm" onClick={() => setEdit({ ...m, status: 'watched', watchedOn: today })}>Watched</Button> : undefined} />
+              right={m.status === 'watchlist' ? <Button size="sm" onClick={() => setEdit({ ...m, status: 'watched', watchedOn: today })}>Watched</Button> : <Button size="sm" onClick={() => talkAbout('movies', m.id)}>{m.review ? 'Update review' : 'Review'}</Button>} />
           ))}</ListCard>
         </Section>
       ))}
       {!list.length && <div className="mt-4"><Empty icon="🎬" title={tab === 'watchlist' ? 'Watchlist is empty' : 'Nothing watched yet'} /></div>}
-      <AddButton onClick={() => setEdit({ id: uid('mv'), title: '', status: tab })}>Add movie or show</AddButton>
+      <AddButton onClick={() => setEdit({ id: uid('mv'), title: '', status: tab, kind: 'movie' })}>Add movie, show, podcast…</AddButton>
       {edit && <FormSheet title="Movie" value={edit} fields={[
-        { key: 'title', label: 'Title', type: 'text', required: true }, { key: 'year', label: 'Year', type: 'number', min: 1880, max: 2100 },
+        { key: 'title', label: 'Title', type: 'text', required: true },
+        { key: 'kind', label: 'Type', type: 'chips', options: [{ value: 'movie', label: 'Movie' }, { value: 'show', label: 'TV show' }, { value: 'episode', label: 'Episode' }, { value: 'documentary', label: 'Documentary' }, { value: 'youtube', label: 'YouTube' }, { value: 'podcast', label: 'Podcast' }, { value: 'music', label: 'Music' }, { value: 'album', label: 'Album' }, { value: 'game', label: 'Game' }, { value: 'other', label: 'Other' }] },
+        { key: 'year', label: 'Year', type: 'number', min: 1880, max: 2100 },
         { key: 'status', label: 'Status', type: 'chips', options: [{ value: 'watchlist', label: 'Want to watch' }, { value: 'watched', label: 'Watched' }] },
         { key: 'list', label: 'List', type: 'text', placeholder: 'Date night, comfort movies…' }, { key: 'watchedOn', label: 'Watched on', type: 'date', show: (m) => m.status === 'watched' },
         { key: 'rating', label: 'Rating', type: 'rating', show: (m) => m.status === 'watched' }, { key: 'notes', label: 'Notes', type: 'textarea' },
+        { key: 'review', label: 'Your review', type: 'custom', show: (m) => !!m.review, render: (m) => <p className="whitespace-pre-line text-sm">{m.review?.text}</p> },
       ]} onClose={() => setEdit(null)} onSave={(m) => act(A.upsert, 'movies', m)} onDelete={s.movies.some((m) => m.id === edit.id) ? () => act(A.remove, 'movies', edit.id) : undefined} />}
     </div>
   );

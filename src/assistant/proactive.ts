@@ -52,7 +52,18 @@ export function suggestions(s: AppState = getState(), now = clock()): Suggestion
   const recurring = [...notes.entries()].find(([k, months]) => months.size >= 2 && !s.bills.some((b) => norm(b.name) === k));
   if (recurring && ok(`bill:${recurring[0]}`, 'money', 2, 24 * 30)) out.push({ type: `bill:${recurring[0]}`, area: 'money', ref: recurring[0], text: `You’ve paid for “${recurring[0]}” in ${recurring[1].size} different months. Make it a recurring bill so I can remind you?`, options: [{ label: 'Make it a bill', value: 'bill' }] });
 
-  // Durations that keep running over (needs focus-session data).
+  // ── engagement: gentle nudges to use the planner, and pure encouragement ──
+  const pro = s.assist?.dials?.proactivity ?? 3; const enc = s.assist?.dials?.encouragement ?? 3;
+  const month = t.slice(0, 7);
+  const booksThisMonth = s.books.filter((b) => b.status === 'finished' && b.finishedOn?.startsWith(month));
+  if (pro >= 3 && booksThisMonth.length >= 3 && booksThisMonth.some((b) => !b.review) && canSuggest(`engage:books@${month}`, 24 * 10, s, now)) out.push({ type: `engage:books@${month}`, area: 'habits', text: `You’ve finished ${booksThisMonth.length} books this month 📚 Want to rate the ones you haven’t yet?`, options: [{ label: 'Rate them', value: 'rate-books' }] });
+  if (pro >= 3 && m >= toMin(s.settings.nightTime) - 90 && s.dayColors.length && !s.colorOfDay[t] && canSuggest(`engage:color@${t}`, 20, s, now)) out.push({ type: `engage:color@${t}`, area: 'habits', text: 'You haven’t picked a colour for today yet 🎨', options: s.dayColors.slice(0, 4).map((c) => ({ label: c.meaning, value: `color:${c.id}` })) });
+  if (pro >= 4 && s.wishlist.length && canSuggest('engage:wishlist', 24 * 21, s, now)) out.push({ type: 'engage:wishlist', area: 'money', text: 'We haven’t looked at your wishlist in a while. Anything you’ve stopped wanting, or that should become a savings goal?', options: [{ label: 'Review it', value: 'open:wallet:wishlist' }] });
+  const mornings = [1, 2, 3, 4, 5].filter((i) => s.morning[addDays(t, -i)]?.completedAt).length;
+  if (enc >= 3 && mornings >= 4 && canSuggest('cheer:mornings', 24 * 5, s, now)) out.push({ type: 'cheer:mornings', area: 'hygiene', text: `You’ve done your morning check-in ${mornings} of the last 5 days. That’s really good 🌅`, options: [{ label: '🥹 Thanks', value: '__later' }] });
+  const recentTrophy = (s.trophies ?? []).find((x) => x.goalId && !x.reflection && x.date >= addDays(t, -3));
+  if (recentTrophy && canSuggest(`celebrate:${recentTrophy.id}`, 24 * 7, s, now)) out.push({ type: `celebrate:${recentTrophy.id}`, area: 'habits', ref: recentTrophy.goalId, text: `🏆 You reached “${recentTrophy.title}”! Want to celebrate with a quick reflection?`, options: [{ label: 'Yes!', value: 'celebrate' }] });
+  if (pro >= 4 && (s.goals ?? []).some((g) => g.status === 'active') && new Date(now).getDay() === 0 && canSuggest('engage:goals', 24 * 6, s, now)) out.push({ type: 'engage:goals', area: 'planning', text: 'Sunday check: want to look over your goals for a minute?', options: [{ label: 'Open goals', value: 'open:planning:goals' }] });
   return out;
 }
 

@@ -21,6 +21,8 @@ import { findTemplate, startGuidedSession } from '../features/guided/session';
 import { freeWindows } from '../features/freeTime';
 import { setModulePref, setSimplicity, TRACKER_MODULE } from '../personal';
 import { reflect, reflectable, interviewMedia } from './reflect';
+import { GOAL_RE, looksLikeGoal, goalChat } from './goalChat';
+import { saveTrophy } from '../features/goals/model';
 import { bestMatches } from './parse';
 
 const S = () => getState();
@@ -43,6 +45,7 @@ export async function routeCommand(body: string): Promise<boolean> {
   if ((m = b.match(/\b(?:i (?:have|'ve got|got)|i've|got|have)\s+(?:like\s+|about\s+)?(\d+|an?|half an?|one|two|three)\s*(?:-\s*)?(min(?:ute)?s?|hours?|hrs?|h)\b(?:\s+(?:free|spare|to kill|before))?/i)) && /free|spare|kill|got|have/i.test(b)) { await freeTime(toMinutes(m[1], m[2])); return true; }
   if ((m = b.match(/^(?:can you )?(?:help me )?plan (my day|today|tomorrow|the day|my week|the week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i))) { await planDay(m[1]); return true; }
   if (/^(?:i'?m |im |i feel |feeling )?(?:so |really |kinda )?(?:overwhelmed|stressed|drowning|frozen|paralysed|paralyzed)\b|^(?:too much|where do i (?:even )?start|i can'?t do this|everything is too much)/i.test(b)) { await overwhelmed(); return true; }
+  if (/^(?:weekly reset|reset my week|let'?s do (?:the|my) weekly reset|sunday reset)$/i.test(b)) { await weeklyChat(); return true; }
   if (/^(?:set me up|set up neurotica|start (?:the )?setup|onboarding|get me started|help me set up (?:my life|everything|the app|neurotica))$/i.test(b)) { await startSetup(); return true; }
   if ((m = b.match(/^(?:(?:can you )?help me |i want to |i need to |let'?s |i'?d like to )?(?:set ?up|start(?: doing| tracking)?|get started (?:with|on)|organi[sz]e|track|make|build)\s+(?:a |an |my |some )?(budget|money|finances?|spending|bills?|skin ?care(?: routine)?|plants?|plant care|meds|medications?|pills|pets?|habits?|morning routine|night routine|evening routine|bedtime routine|routines?|water|hydration|laundry|closet|wardrobe)\b/i))) { await wizard(m[1]); return true; }
   if ((m = b.match(/^(?:can you )?(?:help me|walk me through|guide me through|do it with me|body ?double(?: me)?(?: for| with| while i)?|let'?s do|keep me company while i|stay with me while i)\s*:?\s*(?:do |with |through |get |)?(?:the |my )?(.{3,})$/i)) && !/^(?:plan|set ?up|prioriti|decide|remember|think|understand|figure out)/i.test(m[1])) { await guided(m[1]); return true; }
@@ -57,6 +60,8 @@ export async function routeCommand(body: string): Promise<boolean> {
     if (ev) { io.setMode('wizard'); await reflect({ kind: 'event', id: ev.id, date: ev.schedule.start, title: ev.title }); io.idle(); return true; }
     if (/today|my day/i.test(q)) { io.setMode('wizard'); await reflect({ kind: 'day', id: today(), date: today(), title: 'Today' }); io.idle(); return true; }
   }
+  if ((m = b.match(GOAL_RE)) && looksLikeGoal(m[1], b)) { io.setMode('wizard'); try { await goalChat(m[1]); } finally { io.idle(); } return true; }
+  if (/^(?:give me |i (?:deserve|earned) )?(?:a )?trophy(?: for)?\b|^i did (?:a )?(?:hard|brave|big) thing/i.test(b)) { await trophyChat(b); return true; }
   if (/\bmicromanage me\b/i.test(b)) { setLevel(5); io.say(`Level 5: Micromanage me. ${LEVELS[4].desc} Say “back off” any time.`); return true; }
   if ((m = b.match(/^(?:leave me alone|stop (?:bugging|nagging|reminding) me|be quiet|shh+|quiet|pause(?: the assistant)?|do not disturb|dnd)(?: for (\d+|an?|half an?) ?(min(?:ute)?s?|hours?|h))?(?: please)?$/i))) { const mins = m[1] ? toMinutes(m[1], m[2]) : 120; pauseFor(mins); io.say(`Okay, I’ll stay quiet for ${mins >= 60 ? `${Math.round(mins / 60 * 10) / 10} hour${mins > 60 ? 's' : ''}` : `${mins} minutes`}. I’ll still answer if you talk to me. Say “I’m back” to undo.`); return true; }
   if (/^(?:i'?m back|unpause|resume|you can talk again)$/i.test(b)) { pauseFor(null); io.say(pick(['Welcome back! 👋', 'Hi again! I’m here.'])); return true; }
@@ -114,7 +119,7 @@ async function guided(what: string) {
 async function planDay(word: string) {
   const t = today();
   const date: DateKey = /tomorrow/i.test(word) ? addDays(t, 1) : /today|my day|the day/i.test(word) ? t : takeDate(word, t).date ?? t;
-  if (/week/i.test(word)) { go('planning', 'weekly'); io.say('Opened your weekly reset. Five minutes and your week has a shape.'); return; }
+  if (/week/i.test(word)) { await weeklyChat(); return; }
   io.setMode('plan');
   const s = S(); const label = date === t ? 'today' : date === addDays(t, 1) ? 'tomorrow' : date;
   const fixed = agendaFor(s, date, t).filter((e) => e.time && (e.src === 'event' || e.src === 'routine' || e.src === 'bill'));
@@ -400,6 +405,10 @@ async function runSuggestion(x: Suggestion, v: string) {
   if (v === 'ready') { const tpl = findTemplate('get ready'); if (tpl) startGuidedSession({ template: tpl }); return; }
   if (v === 'morning') { await startMorning(); return; }
   if (v.startsWith('setup:')) { await wizard(v.slice(6)); return; }
+  if (v === 'rate-books') { const b = S().books.find((y) => y.status === 'finished' && !y.review && y.finishedOn?.startsWith(t.slice(0, 7))); if (b) { io.setMode('wizard'); await interviewMedia({ coll: 'books', id: b.id }, 'quick'); io.idle(); } return; }
+  if (v.startsWith('color:')) { act(A.setColorOfDay, t, v.slice(6)); io.say('Colour saved 🎨'); return; }
+  if (v.startsWith('open:')) { const [, cat, tr] = v.split(':'); go(cat, tr); return; }
+  if (v === 'celebrate' && x.ref) { const g = S().goals?.find((y) => y.id === x.ref); if (g) { io.setMode('wizard'); await reflect({ kind: 'goal', id: g.id, title: g.title }); const last = S().goals?.find((y) => y.id === g.id)?.reflections?.slice(-1)[0]; if (last) act((st: AppState) => { const tr = st.trophies?.find((y) => y.goalId === g.id); if (tr) tr.reflection = last; }); io.idle(); } return; }
   if (v === 'bill' && x.ref) {
     const tx = s.transactions.filter((y) => y.note && y.note.toLowerCase().replace(/[^a-z ]/g, '').trim() === x.ref).slice(-1)[0];
     const id = uid('bl'); const day = Number(tx?.date.slice(8, 10) ?? 1);
@@ -421,4 +430,50 @@ export function offerMediaReview(coll: 'books' | 'movies', id: string) {
     else if (v === 'later') { C.createTask({ title: `Review “${item.title}”`, due: addDays(today(), 1) }); io.say('I’ll remind you tomorrow.'); }
     io.idle();
   } });
+}
+
+/** "Give me a trophy for finally calling the dentist." */
+async function trophyChat(b: string) {
+  io.setMode('wizard');
+  try {
+    let what = b.replace(/^(?:give me |i (?:deserve|earned) )?(?:a )?trophy(?: for)?\s*/i, '').trim();
+    if (!what) { const a = await io.ask('Ooh, what for? 🏆', { kind: 'text', placeholder: 'e.g. advocated for myself' }); if (typeof a !== 'string' || !a.trim()) return; what = a.trim(); }
+    const kind = await io.ask('Trophy, medal or badge?', { kind: 'choice', options: [opt('🏆 Trophy', 'trophy'), opt('🥇 Medal', 'medal'), opt('🎖️ Badge', 'badge'), opt('⭐ Just a star', 'custom')] });
+    const icon = kind === 'medal' ? '🥇' : kind === 'badge' ? '🎖️' : kind === 'custom' ? '⭐' : '🏆';
+    const how = (assistOf().dials?.curiosity ?? 3) >= 3 ? await io.ask('How does it feel? (Skip if you like.)', { kind: 'text', skipLabel: 'Skip' }) : null;
+    const t = saveTrophy({ title: what[0].toUpperCase() + what.slice(1), kind: (kind as never) ?? 'trophy', icon, reflection: typeof how === 'string' ? how : undefined });
+    io.receipt([io.line(`${icon} Added “${t.title}” to your trophy case`, () => act((s: AppState) => { s.trophies = s.trophies?.filter((x) => x.id !== t.id); }))]);
+    io.say(voice('finished'));
+  } finally { io.idle(); }
+}
+
+/** A conversational weekly reset: look back, look ahead, then plan. */
+async function weeklyChat() {
+  io.setMode('plan');
+  try {
+    const s = S(); const t = today(); const from = addDays(t, -7);
+    const ts = (k: string) => dateKey(s.completions[k].at);
+    const keys = Object.keys(s.completions);
+    const tasksDone = keys.filter((k) => k.startsWith('task:') && ts(k) >= from).length;
+    const habitDone = keys.filter((k) => k.startsWith('habit:') && (k.split('@')[1] ?? '') >= from).length;
+    const habitPossible = s.habits.filter((h) => !h.archived).length * 7;
+    const spent = s.transactions.filter((x) => x.type === 'expense' && x.date >= from && x.date <= t).reduce((a, x) => a + x.amount, 0);
+    const trophies = (s.trophies ?? []).filter((x) => x.date >= from).length;
+    const lines = [tasksDone ? `✅ ${tasksDone} task${tasksDone > 1 ? 's' : ''} done` : '', habitPossible ? `🌱 Habits: ${Math.round((habitDone / habitPossible) * 100)}% of check-ins` : '', s.transactions.some((x) => x.date >= from) ? `💸 Spent $${Math.round(spent).toLocaleString()}` : '', trophies ? `🏆 ${trophies} new troph${trophies > 1 ? 'ies' : 'y'}` : ''].filter(Boolean);
+    io.say(lines.length ? `Last 7 days:\n${lines.join('\n')}` : 'Let’s look at the week ahead.');
+    const overdue = agendaFor(s, t, t).filter((e) => e.overdue && !e.done && e.src === 'task');
+    if (overdue.length) {
+      const a = await io.ask(`${overdue.length} thing${overdue.length > 1 ? 's are' : ' is'} overdue. Spread them over this week?`, choice([opt('Yes, spread them', 'yes'), opt('Leave them', 'no')]));
+      if (a === 'yes') { const r = overdue.map((e, i) => C.rescheduleTask(e.id, addDays(t, Math.floor(i / 2)))).filter((x): x is C.Result => x.ok); io.receipt(r.map((x) => io.line(x.summary, x.undo))); }
+    }
+    const ahead = Array.from({ length: 7 }, (_, i) => addDays(t, i)).flatMap((d) => agendaFor(S(), d, t).filter((e) => e.src === 'event' || e.src === 'bill').map((e) => `• ${d === t ? 'Today' : new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short' })}${e.time ? ` ${fmt(e.time)}` : ''}: ${e.title}`));
+    if (ahead.length) io.say(`Coming up:\n${ahead.slice(0, 10).join('\n')}${ahead.length > 10 ? `\n…and ${ahead.length - 10} more` : ''}`);
+    const goals = (S().goals ?? []).filter((g) => g.status === 'active').slice(0, 4);
+    if (goals.length) { const { progressOf } = await import('../features/goals/model'); io.say(`Your goals:\n${goals.map((g) => `${g.icon} ${g.title}: ${progressOf(g).label}`).join('\n')}`); }
+    const fun = await io.ask('Anything fun you want to make time for this week?', { kind: 'text', placeholder: 'e.g. movie night Friday 8pm', skipLabel: 'Not this week' });
+    if (typeof fun === 'string' && fun.trim()) await send(fun);
+    const a = await io.ask('Last bit: give your to-dos a day?', choice([opt('Open the weekly planner', 'open'), opt('I’m done', 'no')]));
+    if (a === 'open') go('planning', 'weekly');
+    io.say('Week reset ✨');
+  } finally { io.idle(); }
 }
