@@ -122,10 +122,13 @@ export function Chips<T extends string | number>({ value, options, onChange, mul
   );
 }
 
-export function CheckCircle({ done, onClick, label, color, size = 30 }: { done: boolean; onClick: () => void; label: string; color?: string; size?: number }) {
+export function CheckCircle({ done, onClick, label, color, size = 30, hit }: { done: boolean; onClick: () => void; label: string; color?: string; size?: number; /** Bigger invisible touch area around a small circle. */ hit?: number }) {
+  const pad = hit && hit > size ? (hit - size) / 2 : 0;
   return (
-    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onClick} className={cx('shrink-0 rounded-full border-[2.5px] grid place-items-center transition active:scale-90', done ? 'text-white' : 'bg-surface')} style={{ width: size, height: size, borderColor: color ?? 'rgb(var(--accent))', background: done ? color ?? 'rgb(var(--accent))' : undefined }}>
-      {done && <Check size={size * 0.55} strokeWidth={3.5} />}
+    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onClick} className="shrink-0 grid place-items-center" style={pad ? { padding: pad, margin: -pad } : undefined}>
+      <span className={cx('rounded-full grid place-items-center transition active:scale-90', size < 22 ? 'border-2' : 'border-[2.5px]', done ? 'text-white' : 'bg-surface')} style={{ width: size, height: size, borderColor: color ?? 'rgb(var(--accent))', background: done ? color ?? 'rgb(var(--accent))' : undefined }}>
+        {done && <Check size={size * 0.6} strokeWidth={3.5} />}
+      </span>
     </button>
   );
 }

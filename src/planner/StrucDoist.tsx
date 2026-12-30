@@ -69,15 +69,15 @@ export function StrucDoist() {
 
   return (
     <div className="fixed inset-0 flex flex-col bg-bg sd-paper" style={{ ['--sd' as string]: panel.color }}>
-      <header className="shrink-0 flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 border-b-2" style={{ borderColor: panel.color + '55', background: panel.soft }}>
-        <button type="button" onClick={() => act(A.home)} aria-label="Back to bedroom" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><ArrowLeft size={22} /></button>
+      <header className="shrink-0 flex items-center gap-0.5 px-1 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 border-b-2" style={{ borderColor: panel.color + '55', background: panel.soft }}>
+        <button type="button" onClick={() => act(A.home)} aria-label="Back to bedroom" className="h-10 w-10 shrink-0 grid place-items-center rounded-full hover:bg-surface2"><ArrowLeft size={22} /></button>
         <div className="flex-1 min-w-0">
-          <div className="font-display text-xl font-semibold leading-tight" style={{ color: panel.color }}>{panel.label}</div>
-          <div className="text-[11px] text-muted -mt-0.5">StrucDoist · swipe to switch</div>
+          <div className="font-display text-lg font-semibold leading-tight truncate" style={{ color: panel.color }}>{panel.label}</div>
+          <div className="text-[10.5px] text-muted -mt-0.5 truncate">StrucDoist · swipe to switch</div>
         </div>
-        <SyncBadge />
-        <button type="button" onClick={() => setTools(true)} aria-label="More planning tools" className="h-11 w-11 grid place-items-center rounded-full hover:bg-surface2"><MoreHorizontal size={22} /></button>
-        <button type="button" onClick={() => act(A.home)} aria-label="Home: bedroom" className="h-11 w-11 grid place-items-center rounded-full text-muted hover:bg-surface2"><Home size={21} /></button>
+        <SyncBadge compact />
+        <button type="button" onClick={() => setTools(true)} aria-label="More planning tools" className="h-10 w-10 shrink-0 grid place-items-center rounded-full hover:bg-surface2"><MoreHorizontal size={22} /></button>
+        <button type="button" onClick={() => act(A.home)} aria-label="Home: bedroom" className="h-10 w-10 shrink-0 grid place-items-center rounded-full text-muted hover:bg-surface2"><Home size={21} /></button>
       </header>
 
       <main className="relative flex-1 min-h-0 overflow-hidden touch-pan-y" onPointerDown={onPointerDown}>

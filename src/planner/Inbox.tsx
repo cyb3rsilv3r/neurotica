@@ -23,7 +23,7 @@ export function InboxPanel({ accent, onOpen, compact, from = 'inbox' }: { accent
   const list = sections(s).filter((x) => !x.hidden);
 
   return (
-    <div className={cx('space-y-3', compact ? 'p-2' : 'px-3 pt-3 pb-28')}>
+    <div className={cx(compact ? 'space-y-1.5 p-1' : 'space-y-3 px-3 pt-3 pb-28')}>
       {!compact && <QuickAdd sectionId={quickSection} onSection={setQuickSection} accent={accent} />}
       {list.map((sec) => {
         if (sec.builtin === 'shopping') return <ShoppingSection key={sec.id} sec={sec} open={!collapsed[sec.id]} onToggle={() => toggle(sec.id)} compact={compact} />;
@@ -51,14 +51,14 @@ function SectionBlock({ sec, count, open, onToggle, dropId, droppable, compact, 
     drop: (p) => { setHot(false); const undo = moveToSection(p.item, sec.id); return { undo, label: `Moved “${p.item.title}” to ${sec.name}` }; },
   });
   return (
-    <section data-drop={dropId} className={cx('rounded-3xl border-2 transition-colors', hot && drag.payload ? 'ring-4' : '')} style={{ borderColor: sec.color + '55', background: hot && drag.payload ? sec.color + '22' : sec.color + '0d', ['--tw-ring-color' as string]: sec.color + '66' }}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className={cx('w-full flex items-center gap-2 text-left', compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2.5')}>
-        <span className="h-3 w-3 rounded-full shrink-0" style={{ background: sec.color }} aria-hidden />
-        <span className="font-display font-semibold flex-1">{sec.icon} {sec.name}</span>
+    <section data-drop={dropId} className={cx('transition-colors', compact ? 'rounded-xl border' : 'rounded-3xl border-2', hot && drag.payload ? 'ring-4' : '')} style={{ borderColor: sec.color + '55', background: hot && drag.payload ? sec.color + '22' : sec.color + '0d', ['--tw-ring-color' as string]: sec.color + '66' }}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className={cx('w-full flex items-center text-left', compact ? 'gap-1.5 px-1.5 py-1 min-h-8' : 'gap-2 px-3.5 py-2.5')}>
+        {!compact && <span className="h-3 w-3 rounded-full shrink-0" style={{ background: sec.color }} aria-hidden />}
+        <span className={cx('font-display font-semibold flex-1 min-w-0 break-words', compact && 'text-[12.5px]')}>{sec.icon} {sec.name}</span>
         {count > 0 && <span className="text-xs font-bold rounded-full px-2 py-0.5 text-white" style={{ background: sec.color }}>{count}</span>}
         <ChevronDown size={18} className={cx('text-muted transition', !open && '-rotate-90')} />
       </button>
-      {open && <div className={cx('space-y-1.5', compact ? 'px-1.5 pb-1.5' : 'px-2 pb-2')}>{children}</div>}
+      {open && <div className={cx(compact ? 'space-y-1 px-0.5 pb-0.5' : 'space-y-1.5 px-2 pb-2')}>{children}</div>}
     </section>
   );
 }

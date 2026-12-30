@@ -1,8 +1,9 @@
-// Timeline: one thin line for the whole 24h day with glossy bubbles on it.
-// Bubble height = duration (same scale all day). Labels alternate left and
-// right; when the Inbox drawer leaves little room they all move to the right.
-// Drag a bubble to move it, drag its ends to resize, drag from the drawer to
-// schedule. Completed bubbles keep their colour and gain a silver glow.
+// Timeline: a candle clock for the whole 24h day. Scheduled blocks are
+// coloured wax layers (height = duration, same scale all day); the candle
+// burns down by the real clock. Labels sit to the right, each confined to its
+// own block's height, so neighbours never overlap. Drag a wax layer or its
+// label to move it, drag the layer's ends to resize, drag from the drawer to
+// schedule.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronDown, PanelLeftOpen, PanelLeftClose, Lock, GripVertical, ZoomIn, ZoomOut } from 'lucide-react';
 import { now as clock, useApp, useNow } from '../store/store';
@@ -13,6 +14,7 @@ import { dayMarks, timelineFor, scheduleAt, unschedule, snap, type Item } from '
 import { dragSource, useAutoScroll, useDrag, useDropTarget } from './dnd';
 import { InboxPanel } from './Inbox';
 import { FirstTip } from '../ui/Tip';
+import { Candle, CandleFoot, type WaxBlock } from './candle/Candle';
 import { useCalendarsVersion } from '../features/calendars';
 import { freeMinutes } from '../features/briefing';
 const fmtH = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`);
@@ -23,8 +25,9 @@ import { toggleDone, undoToast } from './parts';
 const PPM_DAY = 1.6, PPM_ZOOM = 4;
 let PPM = PPM_DAY;
 const DAY_MIN = 24 * 60;
-const BW = 30;                  // bubble width
-const NARROW = 330;             // below this the line moves left and labels go right
+const CW = 14;                  // candle width
+const CANDLE_X = 46;            // candle centre (hour labels sit to its left)
+const LABEL_X = CANDLE_X + CW / 2 + 8;
 
 export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string; day: DateKey; setDay: (d: DateKey) => void; onOpen: (i: Item) => void }) {
   const s = useApp(); useNow(60_000);
@@ -61,8 +64,6 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
     ro.observe(el); setGridW(el.clientWidth || 360);
     return () => ro.disconnect();
   }, []);
-  const narrow = gridW < NARROW;
-  const lineX = narrow ? 58 : Math.round(gridW / 2);
 
   // Start the view near "now" (today) or 8am.
   useLayoutEffect(() => {
@@ -106,6 +107,7 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
 
   // ── layout: lanes for overlapping blocks, free gaps ───────
   const laid = useMemo(() => layout(tl.blocks), [tl.blocks]);
+  const wax: WaxBlock[] = useMemo(() => laid.map(({ item, lane, lanes }) => ({ key: item.key, start: toMin(item.start!), end: Math.max(toMin(item.start!) + 10, toMin(item.end!)), color: item.color, lane, lanes })), [laid]);
   const gaps = useMemo(() => freeGaps(tl.blocks), [tl.blocks]);
   const nowMin = toMin(hhmm(clock()));
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day, s.settings.weekStart), i));
@@ -165,7 +167,7 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
         {drawer && (
           <>
             <aside data-drop="drawer" aria-label="Inbox drawer" className={cx('shrink-0 overflow-y-auto overscroll-contain border-r-2 border-line transition-colors', drawerHot && drag.payload ? 'bg-[var(--sd-soft)]' : 'bg-surface2/40')} style={{ width, ['--sd-soft' as string]: accent + '26' }}>
-              <p className="text-[11px] text-muted px-3 pt-2">Long-press (or drag) a task onto a time. Drop a block here to unschedule it.</p>
+              <DrawerHint />
               <InboxPanel accent={accent} onOpen={onOpen} compact from="drawer" />
             </aside>
             <div role="separator" aria-orientation="vertical" aria-label="Resize Inbox drawer" tabIndex={0} onPointerDown={startResize} data-noswipe
@@ -184,49 +186,58 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
             </div>
           )}
           <div ref={grid} data-drop="timeline" className="relative" style={{ height: DAY_MIN * PPM }}>
-            {/* the day's line, with faint hour marks */}
-            <div className="absolute top-0 bottom-0 w-[2px] rounded-full pointer-events-none" style={{ left: lineX - 1, background: `linear-gradient(${accent}00, ${accent}55 4%, ${accent}55 96%, ${accent}00)` }} />
+            {/* hour lines stay visible even where the candle has burned away */}
             {Array.from({ length: 24 }, (_, h) => (
               <div key={h} className="absolute pointer-events-none" style={{ top: h * 60 * PPM, left: 0, right: 0 }}>
-                <span className="absolute -top-2 text-[10px] font-semibold text-muted/60 tabular-nums text-right w-12" style={{ left: lineX - 60 }}>{h === 0 ? '' : fmtTime(fromMin(h * 60), tf).replace(':00', '')}</span>
-                <span className="absolute h-[5px] w-[5px] -top-[2px] rounded-full" style={{ left: lineX - 2.5, background: accent + '66' }} />
+                <span className="absolute -top-[7px] text-[10px] font-semibold text-muted/70 tabular-nums text-right" style={{ left: 0, width: CANDLE_X - CW / 2 - 6 }}>{h === 0 ? '' : fmtTime(fromMin(h * 60), tf).replace(':00', '').replace(' ', '')}</span>
+                <span className="absolute h-px" style={{ left: CANDLE_X - CW / 2 - 4, right: 6, background: 'rgb(var(--line) / .55)' }} />
               </div>
             ))}
             {zoom && Array.from({ length: 96 }, (_, q) => q % 4 !== 0 && (
-              <div key={`q${q}`} className="absolute pointer-events-none" style={{ top: q * 15 * PPM, left: lineX - 14, width: 28 }}>
-                <span className="block h-px w-full" style={{ background: accent + '40' }} />
-                {q % 2 === 0 && <span className="absolute text-[9px] font-semibold text-muted/60 tabular-nums" style={{ right: 32, top: -6 }}>:30</span>}
+              <div key={`q${q}`} className="absolute pointer-events-none" style={{ top: q * 15 * PPM, left: LABEL_X - 4, right: 6 }}>
+                <span className="block h-px w-full" style={{ background: 'rgb(var(--line) / .3)' }} />
+                {q % 2 === 0 && <span className="absolute text-[9px] font-semibold text-muted/60 tabular-nums" style={{ left: -(LABEL_X - 4), width: CANDLE_X - CW / 2 - 6, textAlign: 'right', top: -6 }}>:30</span>}
               </div>
             ))}
+            <Candle blocks={wax} ppm={PPM} x={CANDLE_X} width={CW} state={day < today ? 'past' : day > today ? 'future' : 'today'} nowMin={nowMin + (clock() % 60_000) / 60_000} />
             {/* deadlines */}
             {tl.deadlines.map((d) => (
               <div key={d.key} className="absolute inset-x-0 z-10 pointer-events-none" style={{ top: toMin(d.dueTime!) * PPM }}>
-                <div className="border-t border-dashed border-bad/70" style={{ marginLeft: narrow ? lineX : 8, marginRight: 8 }} />
-                <span className="absolute right-2 -top-2.5 text-[10px] font-bold text-white bg-bad rounded-full px-1.5">⚑ {d.title} due</span>
+                <div className="border-t border-dashed border-bad/70" style={{ marginLeft: LABEL_X - 4, marginRight: 8 }} />
+                <span className="absolute right-2 -top-2.5 text-[10px] font-bold text-white bg-bad rounded-full px-1.5 truncate" style={{ maxWidth: `calc(100% - ${LABEL_X + 8}px)` }}>⚑ {d.title} due</span>
               </div>
             ))}
-            {/* now */}
+            {/* now: the flame marks it; a faint line carries it across */}
             {day === today && (
-              <div className="absolute inset-x-0 z-20 pointer-events-none" style={{ top: nowMin * PPM }}>
-                <div className="h-px" style={{ marginLeft: 8, marginRight: 8, background: 'linear-gradient(90deg, transparent, rgb(var(--bad) / .55) 20%, rgb(var(--bad) / .55) 80%, transparent)' }} />
-                <div className="absolute h-2.5 w-2.5 rounded-full bg-bad -top-[4.5px] ring-4 ring-bad/15" style={{ left: lineX - 5 }} />
-              </div>
+              <div className="absolute z-20 pointer-events-none h-px" style={{ top: nowMin * PPM, left: CANDLE_X + CW / 2 + 2, right: 8, background: 'linear-gradient(90deg, rgb(var(--bad) / .5), rgb(var(--bad) / .15))' }} />
             )}
             {/* bubbles */}
-            {laid.map(({ item, lane, lanes }, i) => <Bubble key={item.key} item={item} lane={lane} lanes={lanes} side={narrow ? 'right' : i % 2 === 0 ? 'right' : 'left'} lineX={lineX} width={gridW} day={day} step={step} tf={tf} onOpen={onOpen} dragging={drag.payload?.item.id === item.id} />)}
+            {laid.map(({ item, lane, lanes }) => <Activity key={item.key} item={item} lane={lane} lanes={lanes} width={gridW} day={day} step={step} tf={tf} onOpen={onOpen} dragging={drag.payload?.item.id === item.id} />)}
             {/* drop preview */}
             {preview && drag.payload && (
               <>
-                <div className="absolute z-30 rounded-full border-2 border-dashed pointer-events-none" style={{ top: preview.start * PPM, height: Math.max(BW * 0.8, preview.dur * PPM), left: lineX - BW / 2, width: BW, borderColor: preview.color, background: preview.color + '40' }} />
-                <div className="absolute z-30 pointer-events-none text-xs font-bold rounded-full px-2 py-0.5 bg-surface/90 border border-line" style={{ top: preview.start * PPM, left: lineX + BW / 2 + 10 }}>
+                <div className="absolute z-30 border-2 border-dashed pointer-events-none" style={{ top: preview.start * PPM, height: Math.max(10, preview.dur * PPM), left: CANDLE_X - CW / 2 - 2, width: CW + 4, borderColor: preview.color, background: preview.color + '55' }} />
+                <div className="absolute z-30 pointer-events-none text-[11px] font-bold rounded-md px-1.5 py-0.5 bg-surface/95 border border-line" style={{ top: preview.start * PPM, left: LABEL_X, right: 8 }}>
                   {fmtTime(fromMin(preview.start), tf)} – {fmtTime(fromMin(Math.min(preview.start + preview.dur, DAY_MIN - 1)), tf)} · {drag.payload.item.title}
                 </div>
               </>
             )}
           </div>
+          <CandleFoot x={CANDLE_X} width={CW} burnedOut={day < today} />
         </div>
       </div>
     </div>
+  );
+}
+
+function DrawerHint() {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem('sd.hint') !== '0'; } catch { return true; } });
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="block ml-auto mr-1.5 mt-1 h-6 w-6 rounded-full border border-line text-[11px] font-bold text-muted" aria-label="How the drawer works">?</button>;
+  return (
+    <p className="text-[10.5px] text-muted px-2 pt-1.5 flex gap-1 items-start">
+      <span className="flex-1">Drag a task onto a time. Drop a block here to unschedule it.</span>
+      <button type="button" aria-label="Hide tip" onClick={() => { setOpen(false); try { localStorage.setItem('sd.hint', '0'); } catch { /* */ } }} className="font-bold px-1">✕</button>
+    </p>
   );
 }
 
@@ -237,12 +248,12 @@ function Chip({ item, onOpen }: { item: Item; onOpen: (i: Item) => void }) {
   return <button type="button" {...src} className="shrink-0 rounded-full px-2.5 min-h-8 text-xs font-bold text-white touch-pan-x select-none" style={{ ...src.style, background: item.color }}>{item.title}</button>;
 }
 
-function Bubble({ item, lane, lanes, side, lineX, width, day, step, tf, onOpen, dragging }: { item: Item; lane: number; lanes: number; side: 'left' | 'right'; lineX: number; width: number; day: DateKey; step: number; tf: '12h' | '24h'; onOpen: (i: Item) => void; dragging: boolean }) {
+function Activity({ item, lane, lanes, width, day, step, tf, onOpen, dragging }: { item: Item; lane: number; lanes: number; width: number; day: DateKey; step: number; tf: '12h' | '24h'; onOpen: (i: Item) => void; dragging: boolean }) {
   const start = toMin(item.start!), end = Math.max(start + 10, toMin(item.end!));
   const [live, setLive] = useState<{ s: number; e: number } | null>(null);
   const grab = useRef(0);
   const el = useRef<HTMLDivElement>(null);
-  // Sparkle burst only when it's checked off now, not when the page opens on a done item.
+  const lab = useRef<HTMLDivElement>(null);
   const was = useRef(item.done);
   const [burst, setBurst] = useState(0);
   useEffect(() => { if (item.done && !was.current) setBurst(Date.now()); was.current = item.done; }, [item.done]);
@@ -265,48 +276,43 @@ function Bubble({ item, lane, lanes, side, lineX, width, day, step, tf, onOpen, 
     };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   };
-  const h = Math.max(BW * 0.8, (e0 - s0) * PPM - 2);
-  // Overlaps sit side by side on the line.
-  const offset = (lane - (lanes - 1) / 2) * (BW + 6);
-  const cx0 = lineX + offset;
-  // Labels start past the outermost bubble of an overlapping group, so they never cover a neighbour.
-  const reach = ((lanes - 1) / 2) * (BW + 6) + BW / 2;
-  const labelRoom = side === 'right' ? width - (lineX + reach) - 16 : lineX - reach - 16;
-  const labelTop = s0 * PPM + Math.min(h, 44) / 2;
-  const times = `${fmtTime(fromMin(s0), tf)} – ${fmtTime(fromMin(Math.min(e0, DAY_MIN - 1)), tf)}`;
+  const top = s0 * PPM, h = Math.max(14, (e0 - s0) * PPM - 1);
+  const times = `${fmtTime(fromMin(s0), tf)}–${fmtTime(fromMin(Math.min(e0, DAY_MIN - 1)), tf)}`;
+  // Labels share the space to the right of the candle; overlapping blocks get side-by-side columns.
+  const colW = (width - LABEL_X - 6) / lanes;
+  const roomy = h >= 38, mid = h >= 24;
+  const lines = Math.max(1, Math.floor((h - (roomy ? 15 : 4)) / 15));
+  const grabAt = (ref: React.RefObject<HTMLDivElement>) => (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); grab.current = (e.clientY - r.top) / PPM; src.onPointerDown(e); };
+  const w = CW / lanes;
   return (
     <>
-      <div ref={el} {...src}
-        onPointerDown={(e) => { const r = el.current!.getBoundingClientRect(); grab.current = (e.clientY - r.top) / PPM; src.onPointerDown(e); }}
+      {/* the wax layer itself: grab to move, ends to resize (the colour is drawn by the candle) */}
+      <div ref={el} {...src} onPointerDown={grabAt(el)}
         role="button" tabIndex={0} aria-label={`${item.title}, ${times}${item.locked ? ', fixed' : ''}${item.done ? ', done' : ''}`}
         onKeyDown={(e) => e.key === 'Enter' && onOpen(item)}
-        className={cx('tl-bubble absolute z-10 select-none touch-pan-y', item.done && 'tl-done', item.locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}
-        style={{ ...src.style, top: s0 * PPM + 1, height: h, left: cx0 - BW / 2, width: BW, ['--c' as string]: item.color, outline: live ? `2px solid ${item.color}` : undefined, outlineOffset: 3 }}>
-        {!item.locked && <div data-nodrag onPointerDown={resize('top')} className="absolute -top-1.5 -inset-x-2 h-4 cursor-ns-resize touch-none z-10" aria-hidden />}
-        {item.done && <Twinkles seed={item.key} />}
-        {burst > 0 && <Burst key={burst} />}
-        {!item.locked && <div data-nodrag onPointerDown={resize('bottom')} className="absolute -bottom-1.5 -inset-x-2 h-4 cursor-ns-resize touch-none z-10" aria-hidden />}
+        className={cx('absolute z-10 select-none touch-pan-y', item.locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}
+        style={{ ...src.style, top, height: h, left: CANDLE_X - CW / 2 + lane * w - 4, width: w + 8, outline: live ? `2px solid ${item.color}` : undefined, outlineOffset: 1 }}>
+        {!item.locked && <div data-nodrag onPointerDown={resize('top')} className="absolute -top-2 inset-x-0 h-4 cursor-ns-resize touch-none z-10" aria-hidden />}
+        {!item.locked && <div data-nodrag onPointerDown={resize('bottom')} className="absolute -bottom-2 inset-x-0 h-4 cursor-ns-resize touch-none z-10" aria-hidden />}
+        {live && <div className="absolute inset-x-1 inset-y-0" style={{ background: item.color + '66' }} />}
       </div>
-      {/* label, hanging off the bubble like a charm tag */}
-      <div className={cx('absolute z-20 flex items-center gap-1.5 -translate-y-1/2', side === 'left' && 'flex-row-reverse text-right')}
-        style={{ top: labelTop, ...(side === 'right' ? { left: lineX + reach + 4 } : { right: width - (lineX - reach) + 4 }), maxWidth: Math.max(90, labelRoom) }}>
-        <span className="h-px shrink-0" style={{ width: 12 + reach - BW / 2 - Math.abs(offset) * 0, background: item.color + '99' }} aria-hidden />
-        {item.kind !== 'external' && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} className="shrink-0"><CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={20} /></span>}
-        <button type="button" onClick={() => onOpen(item)} className={cx('min-w-0 leading-tight', side === 'left' && 'text-right')}>
-          <span className="block font-bold text-[13px] text-ink line-clamp-2">{item.icon} {item.title}</span>
-          <span className="block text-[11px] text-muted tabular-nums">{times}{(e0 - s0) >= 45 ? ` · ${fmtDur(e0 - s0)}` : ''}{item.locked && <Lock size={10} className="inline ml-1 -mt-0.5" />}</span>
+      {/* label: kept inside its own block's height so it can't run into the next one */}
+      <div ref={lab} {...src} onPointerDown={grabAt(lab)}
+        className={cx('absolute z-20 flex gap-1 overflow-hidden rounded-md select-none touch-pan-y', mid ? 'items-start pt-0.5' : 'items-center', dragging && 'opacity-40')}
+        style={{ ...src.style, top, height: h, left: LABEL_X + lane * colW, width: colW - 3, paddingLeft: 4, borderLeft: `2px solid ${item.color}`, background: item.done ? 'transparent' : item.color + '12' }}>
+        {item.kind !== 'external' && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} className="shrink-0 relative">
+          <CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={mid ? 15 : 12} hit={26} />
+          {burst > 0 && <Burst key={burst} />}
+        </span>}
+        <button type="button" onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left leading-tight">
+          <span className={cx('block font-semibold text-ink break-words [overflow-wrap:anywhere]', mid ? 'text-[12px]' : 'text-[11px] truncate', item.done && 'line-through opacity-70')} style={mid ? { display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : undefined}>{item.icon} {item.title}{!roomy && mid ? <span className="font-normal text-muted"> · {fmtTime(fromMin(s0), tf)}</span> : null}</span>
+          {roomy && <span className="block text-[10.5px] text-muted tabular-nums truncate">{times}{(e0 - s0) >= 45 ? ` · ${fmtDur(e0 - s0)}` : ''}{item.locked && <Lock size={9} className="inline ml-1 -mt-0.5" />}</span>}
         </button>
       </div>
     </>
   );
 }
 
-/** Tiny four-point stars that occasionally twinkle around a finished bubble. */
-function Twinkles({ seed }: { seed: string }) {
-  let n = 0; for (const ch of seed) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
-  const pts = [0, 1, 2].map((i) => ({ x: ((n >> (i * 5)) % 100) / 100, y: ((n >> (i * 7 + 3)) % 100) / 100, d: ((n >> (i * 3)) % 60) / 10 }));
-  return <>{pts.map((p, i) => <Star key={i} className="tl-twinkle" style={{ left: p.x > 0.5 ? 'calc(100% + 3px)' : -9, top: `${10 + p.y * 80}%`, animationDelay: `${p.d}s` }} />)}</>;
-}
 /** A short burst of silver sparkles around the bubble's edge. */
 function Burst() {
   return <>{Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2; return <Star key={i} className="tl-burst" style={{ left: '50%', top: '50%', ['--dx' as string]: `${Math.cos(a) * 30}px`, ['--dy' as string]: `${Math.sin(a) * 34}px`, animationDelay: `${(i % 3) * 40}ms` }} />; })}</>;

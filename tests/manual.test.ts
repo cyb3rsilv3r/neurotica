@@ -7,7 +7,7 @@ describe('manual', () => {
     expect(searchManual('where are my savings?')[0].id).toBe('savings');
     expect(searchManual('how do I turn on skincare, it says switched off')[0].id).toBe('modules');
     expect(searchManual('how do i get back home')[0].id).toBe('home');
-    expect(searchManual('how does the glow work')[0].id).toBe('timeline');
+    expect(searchManual('how does the candle work')[0].id).toBe('timeline');
   });
   it('does not mistake logging for a question', () => {
     for (const t of ['drank 2 glasses of water', 'fed Luna', 'dentist tuesday at 2', 'what’s left?']) expect(isHowQuestion(t)).toBe(false);

@@ -243,3 +243,19 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
 /* Fruit appears with a little pop */
 .fruit-pop { animation: fruit-pop .5s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: 50% 0; }
 @keyframes fruit-pop { from { transform: scale(0) } to { transform: scale(1) } }
+
+/* Candle clock */
+.cdl-layer { transition: top .25s ease, height .25s ease; }
+.cdl-flame { transform-origin: 50% 85%; animation: cdl-flicker 2.8s ease-in-out infinite; filter: drop-shadow(0 0 4px rgba(255, 190, 90, .7)); }
+@keyframes cdl-flicker {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  20% { transform: scale(.96, 1.04) rotate(-1.5deg); }
+  45% { transform: scale(1.03, .97) rotate(1deg); }
+  70% { transform: scale(.98, 1.03) rotate(-.6deg); }
+}
+.cdl-drip { transform-origin: top; animation: cdl-drip 6s ease-in-out infinite; }
+@keyframes cdl-drip { 0%, 100% { transform: scaleY(.7); } 50% { transform: scaleY(1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .cdl-flame, .cdl-drip { animation: none; }
+  .cdl-layer { transition: none; }
+}

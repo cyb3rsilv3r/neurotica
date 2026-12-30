@@ -31,13 +31,15 @@ export function ItemRow({ item, from, onOpen, dim, compact, showDate }: { item: 
   const late = item.overdue || (item.due && item.due < today && !item.done);
   return (
     <div {...src} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen?.(item)}
-      className={cx('group flex items-center gap-2.5 rounded-2xl bg-surface border-2 border-line pl-1.5 pr-2.5 touch-pan-y select-none cursor-grab active:cursor-grabbing transition-opacity', compact ? 'py-1 min-h-11' : 'py-1.5 min-h-12', dim && 'opacity-35', item.done && 'opacity-60')}
-      style={{ ...src.style, borderLeft: `6px solid ${item.color}` }}>
-      <span data-nodrag onPointerDown={(e) => e.stopPropagation()}>
-        <CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={compact ? 24 : 28} />
+      className={cx('group flex items-center touch-pan-y select-none cursor-grab active:cursor-grabbing transition-opacity bg-surface', compact ? 'gap-1.5 rounded-xl border border-line pl-1 pr-1.5 py-1 min-h-9' : 'gap-2.5 rounded-2xl border-2 border-line pl-1.5 pr-2.5 py-1.5 min-h-12', dim && 'opacity-35', item.done && 'opacity-60')}
+      style={{ ...src.style, borderLeft: `${compact ? 4 : 6}px solid ${item.color}` }}>
+      <span data-nodrag onPointerDown={(e) => e.stopPropagation()} className="shrink-0">
+        <CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={compact ? 18 : 24} hit={compact ? 34 : 40} />
       </span>
       <div className="flex-1 min-w-0">
-        <div className={cx('truncate font-semibold leading-tight', compact ? 'text-sm' : 'text-[15px]', item.done && 'line-through')}>{item.title}</div>
+        {/* Full names: wrap instead of cutting off */}
+        <div className={cx('font-semibold leading-snug break-words [overflow-wrap:anywhere]', compact ? 'text-[12.5px]' : 'text-[15px]', item.done && 'line-through')}>{item.title}</div>
+        {compact && (item.start || (item.due && item.kind === 'task')) && <div className="text-[10.5px] text-muted leading-tight">{item.start ? fmtTime(item.start, tf) : ''}{item.due && item.kind === 'task' && !item.start ? `due ${relDay(item.due, today).toLowerCase()}` : ''}</div>}
         {!compact && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted mt-0.5">
             {showDate && item.date && <span>{relDay(item.date, today)}</span>}
