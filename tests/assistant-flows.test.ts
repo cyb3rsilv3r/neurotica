@@ -168,7 +168,8 @@ describe('phase 2: goals, trophies, media reviews', () => {
     expect(g).toMatchObject({ target: 12, type: 'number' });
     const GM = await import('../src/features/goals/model');
     const before = GM.progressOf(g).value;
-    store.act((s: any) => { s.books.push({ id: 'b1', title: 'Piranesi', status: 'finished', finishedOn: t() }); });
+    const day = g.startDate > t() ? g.startDate : t();
+    store.act((s: any) => { s.books.push({ id: 'b1', title: 'Piranesi', status: 'finished', finishedOn: day }); });
     expect(GM.progressOf(S().goals!.find((x) => x.id === g.id)!).value).toBe(before + 1);
     store.act((s: any) => { s.books = s.books.filter((b: any) => b.id !== 'b1'); });
     expect(GM.progressOf(S().goals!.find((x) => x.id === g.id)!).value).toBe(before);   // deleting recalculates
