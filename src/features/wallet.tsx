@@ -101,9 +101,9 @@ const billFields: FieldSpec<Bill>[] = [
 
 export function BillsTracker({ param }: { param?: string }) {
   const s = useApp(); const today = useToday(); const m = useMoney();
-  const [edit, setEdit] = useState<Bill | null>(null);
+  const [edit, setEdit] = useState<Bill | null>(() => (param?.startsWith('new:') ? { id: uid('bl'), name: decodeURIComponent(param.slice(4)), amount: 0, category: 'Utilities', schedule: { start: today, rec: { kind: 'monthly', day: Number(today.slice(8)) } }, remindDaysBefore: s.settings.billRemindDays, autopay: false, payments: [], active: true } : null));
   const [payFor, setPayFor] = useState<{ bill: Bill; period: string } | null>(null);
-  const [open, setOpen] = useState<string | null>(param ?? null);
+  const [open, setOpen] = useState<string | null>(param && !param.startsWith('new:') ? param : null);
   return (
     <div>
       <div className="space-y-3">

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Flag, Lock, Repeat, Clock, Trash2, CalendarClock } from 'lucide-react';
 import { act, getState, now as clock, toast, useApp } from '../store/store';
 import * as A from '../core/actions';
+import * as C from '../core/commands';
 import { Button, CheckCircle, Field, Segmented, Sheet, askConfirm, cx, Toggle } from '../ui/kit';
 import { KtFields } from '../features/killtime';
 import { ColorPicker, RecurrenceEditor } from '../ui/forms';
@@ -75,6 +76,12 @@ export function parseQuick(text: string, today: DateKey, defaultSection: string)
   return { title: title ? title[0].toUpperCase() + title.slice(1) : '', due: d.date ?? (t.time ? today : undefined), dueTime: t.time, priority, estMin: est, sectionId };
 }
 
+const TYPES = [
+  { id: 'todo', label: '✅ To-do' }, { id: 'appointment', label: '🩺 Appointment' }, { id: 'event', label: '🎉 Event / plans' },
+  { id: 'homework', label: '📚 Homework' }, { id: 'bill', label: '🧾 Bill' }, { id: 'shopping', label: '🛒 Shopping' },
+  { id: 'killtime', label: '⏳ Whenever I’m free' }, { id: 'goal', label: '🎯 Goal' },
+];
+
 export function QuickAdd({ sectionId, onSection, accent }: { sectionId: string; onSection: (id: string) => void; accent: string }) {
   const s = useApp(); const [text, setText] = useState('');
   const today = dateKey(clock());
@@ -87,6 +94,20 @@ export function QuickAdd({ sectionId, onSection, accent }: { sectionId: string; 
     setText('');
     undoToast(`Added “${q.title}”${q.due ? ` · due ${relDay(q.due, today).toLowerCase()}` : ''}`, () => act(A.remove, 'tasks', id));
   };
+  // Typed something? Carry it over as the title.
+  const openType = (id: string) => {
+    const q = parseQuick(text, today, sectionId); const title = encodeURIComponent(q.title); const d = q.due ?? today;
+    const go = (cat: string, tracker: string, param?: string) => act(A.go, { view: 'tracker', cat: cat as never, tracker, param });
+    setText('');
+    if (id === 'todo') go('planning', 'todos', `new:${q.due ?? ''}|${title}`);
+    if (id === 'appointment') go('planning', 'events', `new:${d}|${title}|appointment|${q.dueTime ?? ''}`);
+    if (id === 'event') go('planning', 'events', `new:${d}|${title}|social|${q.dueTime ?? ''}`);
+    if (id === 'homework') go('laptop', 'homework', `new:${q.due ?? ''}|${title}`);
+    if (id === 'bill') go('wallet', 'bills', `new:${title}`);
+    if (id === 'killtime') go('planning', 'killtime', `add:${title}`);
+    if (id === 'shopping') { if (q.title) { const r = C.addShoppingItem(q.title.split(/,|\band\b/).map((x) => x.trim()).filter(Boolean)); if (r.ok) undoToast(r.summary, r.undo ?? (() => {})); setText(''); } else go('shopping', 'shopping'); }
+    if (id === 'goal') go('planning', 'goals');
+  };
   const opts = sections(s).filter((x) => !x.hidden && !['bills', 'shopping', 'wishlist', 'appointments', 'outings'].includes(x.builtin ?? ''));
   return (
     <form onSubmit={(e) => { e.preventDefault(); add(); }} className="rounded-3xl border-2 bg-surface p-2" style={{ borderColor: accent }} data-noswipe>
@@ -94,6 +115,12 @@ export function QuickAdd({ sectionId, onSection, accent }: { sectionId: string; 
         <label className="sr-only" htmlFor="sd-quick">Add a task</label>
         <input id="sd-quick" data-tour="quick-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a task… e.g. “call vet fri 3pm !! ~15m”" className="flex-1 rounded-2xl border-0 bg-transparent px-2 min-h-11 text-base outline-none" autoComplete="off" enterKeyHint="done" />
         <button type="submit" data-tour="quick-add" disabled={!text.trim()} className="rounded-2xl px-4 min-h-11 font-bold text-white disabled:opacity-40" style={{ background: accent }}>Add</button>
+      </div>
+      <div className="mt-1.5 px-1">
+        <div className="text-[11px] font-bold text-muted mb-1">Or add it with all the details:</div>
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {TYPES.map((x) => <button key={x.id} type="button" onClick={() => openType(x.id)} className="shrink-0 rounded-full px-2.5 min-h-9 text-xs font-bold border-2 bg-bg whitespace-nowrap" style={{ borderColor: accent + '66' }}>{x.label}</button>)}
+        </div>
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-1.5 px-1">
         {opts.map((x) => (

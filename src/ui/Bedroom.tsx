@@ -73,9 +73,9 @@ export function Bedroom() {
         <div className="relative h-full mx-auto" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
           <img src={BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
           {/* The window follows your real time of day (the painted sky is dusk). */}
-          {sky && <div aria-hidden className="absolute pointer-events-none transition-[background] duration-[2000ms]" style={{ left: `${(698 / BEDROOM.width) * 100}%`, top: `${(156 / BEDROOM.height) * 100}%`, width: `${(324 / BEDROOM.width) * 100}%`, height: `${(290 / BEDROOM.height) * 100}%`, background: sky, borderRadius: '0.4%' }} />}
+          {sky && <div aria-hidden className="absolute pointer-events-none transition-[background] duration-[2000ms]" style={{ left: `${((698 + 650) / BEDROOM.width) * 100}%`, top: `${(156 / BEDROOM.height) * 100}%`, width: `${(324 / BEDROOM.width) * 100}%`, height: `${(290 / BEDROOM.height) * 100}%`, background: sky, borderRadius: '0.4%' }} />}
           {/* Fruits of your labour: habit plants growing in the window box */}
-          <div aria-hidden className="absolute pointer-events-none" style={{ left: `${(706 / BEDROOM.width) * 100}%`, top: `${(300 / BEDROOM.height) * 100}%`, width: `${(308 / BEDROOM.width) * 100}%`, height: `${(248 / BEDROOM.height) * 100}%` }}><WindowGarden s={s} /></div>
+          <div aria-hidden className="absolute pointer-events-none" style={{ left: `${((706 + 650) / BEDROOM.width) * 100}%`, top: `${(300 / BEDROOM.height) * 100}%`, width: `${(308 / BEDROOM.width) * 100}%`, height: `${(248 / BEDROOM.height) * 100}%` }}><WindowGarden s={s} /></div>
           {BEDROOM.hotspots.map((h) => {
             const meta = catMeta(h.cat);
             const n = roomOn(h.cat) ? badges[h.cat] ?? 0 : 0;

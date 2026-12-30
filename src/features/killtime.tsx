@@ -34,7 +34,7 @@ export function KillTimeTracker({ param }: { param?: string }) {
   const [exclude, setExclude] = useState<string[]>([]);
   const [active, setActive] = useState<Task | null>(null);
   const [edit, setEdit] = useState<Task | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<string | false>(param?.startsWith('add:') ? decodeURIComponent(param.slice(4)) : false);
   const ctx = useMemo(() => filters.reduce((c, f) => FILTERS.find((x) => x.id === f)!.apply(c), { minutes: mins, exclude } as KtContext), [mins, filters, exclude]);
   const picks = useMemo(() => recommend(s, ctx, today, clock()), [s, ctx, today]);
   const all = ktTasks(s);
@@ -63,7 +63,7 @@ export function KillTimeTracker({ param }: { param?: string }) {
       </Section>
       {!setupFirst(s) && param !== 'setup' && <MakeItYours mins={mins} ctx={ctx} />}
       <Section title="Add ideas">
-        <Button block onClick={() => setAdding(true)}>Add my own</Button>
+        <Button block onClick={() => setAdding('')}>Add my own</Button>
         {KT_STARTERS.map((g) => (
           <details key={g.category} className="mt-2 rounded-2xl border-2 border-line bg-surface px-3 py-2">
             <summary className="font-bold cursor-pointer">{g.icon} {g.category}</summary>
@@ -78,7 +78,7 @@ export function KillTimeTracker({ param }: { param?: string }) {
       </Section>
       {active && <WorkSheet t={s.tasks.find((x) => x.id === active.id) ?? active} onClose={() => setActive(null)} />}
       {edit && <KtEditor t={edit} onClose={() => setEdit(null)} />}
-      {adding && <AddSheet onClose={() => setAdding(false)} />}
+      {adding !== false && <AddSheet initial={adding} onClose={() => setAdding(false)} />}
     </div>
   );
 }
@@ -182,8 +182,8 @@ function KtEditor({ t, onClose }: { t: Task; onClose: () => void }) {
   );
 }
 
-function AddSheet({ onClose }: { onClose: () => void }) {
-  const [title, setTitle] = useState('');
+function AddSheet({ onClose, initial = '' }: { onClose: () => void; initial?: string }) {
+  const [title, setTitle] = useState(initial);
   const [kt, setKt] = useState<KillTime>({ on: true, minutes: 10 });
   const existing = getState().tasks.filter((t) => !t.kt?.on && !getState().completions[`task:${t.id}@once`]).slice(0, 30);
   return (

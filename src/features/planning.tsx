@@ -168,7 +168,7 @@ export function HomeworkTracker({ param }: { param?: string }) { return <TaskTra
 function TaskTracker({ kind, param }: { kind: Task['kind']; param?: string }) {
   const s = useApp();
   const today = useToday();
-  const [edit, setEdit] = useState<Task | null>(() => (param?.startsWith('new:') ? newTask(kind, param.slice(4)) : (param && s.tasks.find((t) => t.id === param)) || null));
+  const [edit, setEdit] = useState<Task | null>(() => { if (param?.startsWith('new:')) { const [d, title] = param.slice(4).split('|'); return { ...newTask(kind, d || undefined), title: decodeURIComponent(title ?? '') }; } return (param && s.tasks.find((t) => t.id === param)) || null; });
   const [filter, setFilter] = useState<'open' | 'done'>('open');
   const [course, setCourse] = useState<string>('all');
   const [courses, setCourses] = useState(false);
@@ -241,7 +241,7 @@ export function StudyTracker({ param }: { param?: string }) { return <EventList 
 function EventList({ study, param }: { study: boolean; param?: string }) {
   const s = useApp();
   const today = useToday();
-  const [edit, setEdit] = useState<CalEvent | null>(() => (param?.startsWith('new:') ? newEvent(study ? 'study' : 'appointment', param.slice(4)) : (param && s.events.find((e) => e.id === param)) || null));
+  const [edit, setEdit] = useState<CalEvent | null>(() => { if (param?.startsWith('new:')) { const [d, title, kind, tm] = param.slice(4).split('|'); const ev = newEvent(study ? 'study' : ((kind as CalEvent['kind']) || 'appointment'), d || today); if (tm) ev.schedule = { ...ev.schedule, time: tm as never, endTime: fromMin(Math.min(toMin(tm) + 60, 1439)) as never }; return { ...ev, title: decodeURIComponent(title ?? '') }; } return (param && s.events.find((e) => e.id === param)) || null; });
   const mine = s.events.filter((e) => (e.kind === 'study') === study);
   const upcoming = useMemo(() => {
     const out: Entry[] = [];
