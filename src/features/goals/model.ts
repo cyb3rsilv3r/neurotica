@@ -74,14 +74,23 @@ export function changeTarget(id: string, p: { target?: number; targetDate?: Date
 }
 export function addProgress(id: string, amount: number, note?: string) { updateGoal(id, (g) => { g.log.push({ id: uid('gp'), at: clock(), amount, note }); }); }
 
+/** “3 weeks”, “2 months, 1 week”: how long from starting a goal to finishing it. */
+export function timeTaken(from: DateKey, to: DateKey): string {
+  const days = Math.max(1, Math.round((+new Date(to) - +new Date(from)) / 86_400_000));
+  const p = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (days < 14) return p(days, 'day');
+  if (days < 60) { const w = Math.floor(days / 7), d = days % 7; return d ? `${p(w, 'week')}, ${p(d, 'day')}` : p(w, 'week'); }
+  if (days < 365) { let m = Math.floor(days / 30.44), w = Math.round((days - m * 30.44) / 7); if (w >= 4) { m++; w = 0; } return w ? `${p(m, 'month')}, ${p(w, 'week')}` : p(m, 'month'); }
+  let y = Math.floor(days / 365.25), m = Math.round((days - y * 365.25) / 30.44); if (m >= 12) { y++; m = 0; } return m ? `${p(y, 'year')}, ${p(m, 'month')}` : p(y, 'year');
+}
+
 /** Mark a goal accomplished and (optionally) give a trophy. Returns the trophy. */
 export function accomplish(id: string, award = true): Trophy | undefined {
   const g = getState().goals?.find((x) => x.id === id); if (!g) return;
   const today = dateKey(clock());
   let trophy: Trophy | undefined;
   if (award) {
-    const days = Math.max(1, Math.round((+new Date(today) - +new Date(g.startDate)) / 86_400_000));
-    trophy = { id: uid('tr'), title: g.title, description: g.description, date: today, category: g.categories[0], kind: g.difficulty && g.difficulty >= 4 ? 'trophy' : g.type === 'frequency' ? 'medal' : 'badge', icon: g.difficulty && g.difficulty >= 4 ? '🏆' : g.type === 'frequency' ? '🥇' : '🎖️', goalId: g.id, timeTaken: days < 14 ? `${days} days` : days < 90 ? `${Math.round(days / 7)} weeks` : `${Math.round(days / 30)} months`, motivation: g.motivation, reward: g.reward, pastSelfMessage: g.futureMessage, photoIds: g.photoIds };
+    trophy = { startedOn: g.startDate, id: uid('tr'), title: g.title, description: g.description, date: today, category: g.categories[0], kind: g.difficulty && g.difficulty >= 4 ? 'trophy' : g.type === 'frequency' ? 'medal' : 'badge', icon: g.difficulty && g.difficulty >= 4 ? '🏆' : g.type === 'frequency' ? '🥇' : '🎖️', goalId: g.id, timeTaken: timeTaken(g.startDate, today), motivation: g.motivation, reward: g.reward, pastSelfMessage: g.futureMessage, photoIds: g.photoIds };
   }
   act((s: AppState) => { const x = s.goals?.find((y) => y.id === id); if (x) { x.status = 'done'; x.completedOn = today; } if (trophy) (s.trophies ??= []).unshift(trophy); });
   return trophy;

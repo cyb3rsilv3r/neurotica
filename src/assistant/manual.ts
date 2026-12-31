@@ -51,7 +51,7 @@ export const MANUAL: Topic[] = [
   { id: 'goals', section: 'Goals', title: 'Goals', words: 'goal goals target aim want to achieve milestone progress',
     body: 'Tell the assistant “I want to…” and it sets the goal up with you. Goals can count progress automatically from books, savings, workouts, water, journal and more, so you never log twice. Finished goals go to your trophy case.', go: { label: 'Open goals', route: T('tracker', 'planning', 'goals') } },
   { id: 'trophies', section: 'Goals', title: 'Trophy case', words: 'trophy trophies achievement medal badge proud celebrate',
-    body: 'Every finished goal earns a trophy. Give yourself one for anything else too: say “give me a trophy for…”.', go: { label: 'Open trophy case', route: T('tracker', 'planning', 'trophies') } },
+    body: 'Trophies are earned, not given: every finished goal earns one, with what you did, when you finished and how long it took. Tap “I did it! 🏆” on a goal, or tell me “I finished a goal”.', go: { label: 'Open trophy case', route: T('tracker', 'planning', 'trophies') } },
   { id: 'periods', section: 'Goals', title: 'Monthly & yearly planning, recaps', words: 'month monthly year yearly reset recap review new year resolutions check in check-in motto slogan start finish strive letter',
     body: 'Planner → This month / This year: intentions, priorities, a letter to future you, and a recap with your stats and a reflection. Say “monthly recap”, or “new year check-in” to set your motto and what to start, finish and strive for, by chatting.', go: { label: 'This month', route: T('tracker', 'planning', 'month') } },
   { id: 'bingo', section: 'Goals', title: 'Bingo cards', words: 'bingo card squares challenge',

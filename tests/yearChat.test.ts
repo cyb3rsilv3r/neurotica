@@ -53,3 +53,13 @@ describe('new year check-in', () => {
     expect((store.getState().goals ?? []).length).toBe(goalsBefore + 1);
   });
 });
+
+describe('trophy time taken', () => {
+  it('reads naturally', async () => {
+    const { timeTaken } = await import('../src/features/goals/model');
+    expect(timeTaken('2026-12-01', '2026-12-05')).toBe('4 days');
+    expect(timeTaken('2026-12-01', '2026-12-22')).toBe('3 weeks');
+    expect(timeTaken('2026-03-02', '2026-12-31')).toBe('10 months');
+    expect(timeTaken('2025-01-01', '2026-12-31')).toBe('2 years');
+  });
+});

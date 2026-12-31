@@ -23,7 +23,7 @@ import { freeWindows } from '../features/freeTime';
 import { setModulePref, setSimplicity, setPrefs, TRACKER_MODULE } from '../personal';
 import { reflect, reflectable, interviewMedia } from './reflect';
 import { GOAL_RE, looksLikeGoal, goalChat } from './goalChat';
-import { saveTrophy } from '../features/goals/model';
+import { accomplish, saveGoal } from '../features/goals/model';
 import { addFeedback } from '../features/feedback';
 import { RECAP_Q, setPeriod, monthKey } from '../features/periods';
 import { bestMatches } from './parse';
@@ -82,7 +82,7 @@ export async function routeCommand(body: string): Promise<boolean> {
     if (/today|my day/i.test(q)) { io.setMode('wizard'); await reflect({ kind: 'day', id: today(), date: today(), title: 'Today' }); io.idle(); return true; }
   }
   if ((m = b.match(GOAL_RE)) && looksLikeGoal(m[1], b)) { io.setMode('wizard'); try { await goalChat(m[1]); } finally { io.idle(); } return true; }
-  if (/^(?:give me |i (?:deserve|earned) )?(?:a )?trophy(?: for)?\b|^i did (?:a )?(?:hard|brave|big) thing/i.test(b)) { await trophyChat(b); return true; }
+  if (/^(?:give me |i (?:deserve|earned) )?(?:a )?trophy(?: for)?\b|^i (?:finished|completed|reached|hit|smashed) (?:a |my |one of my )?goals?\b/i.test(b)) { await trophyChat(b); return true; }
   if (/\bmicromanage me\b/i.test(b)) { setLevel(5); io.say(`Level 5: Micromanage me. ${LEVELS[4].desc} Say “back off” any time.`); return true; }
   if ((m = b.match(/^(?:leave me alone|stop (?:bugging|nagging|reminding) me|be quiet|shh+|quiet|pause(?: the assistant)?|do not disturb|dnd)(?: for (\d+|an?|half an?) ?(min(?:ute)?s?|hours?|h))?(?: please)?$/i))) { const mins = m[1] ? toMinutes(m[1], m[2]) : 120; pauseFor(mins); io.say(`Okay, I’ll stay quiet for ${mins >= 60 ? `${Math.round(mins / 60 * 10) / 10} hour${mins > 60 ? 's' : ''}` : `${mins} minutes`}. I’ll still answer if you talk to me. Say “I’m back” to undo.`); return true; }
   if (/^(?:i'?m back|unpause|resume|you can talk again)$/i.test(b)) { pauseFor(null); io.say(pick(['Welcome back! 👋', 'Hi again! I’m here.'])); return true; }
@@ -578,17 +578,27 @@ export function offerMediaReview(coll: 'books' | 'movies', id: string) {
   } });
 }
 
-/** "Give me a trophy for finally calling the dentist." */
+/** "Give me a trophy" / "I finished a goal": trophies are earned by finishing a goal, never handed out. */
 async function trophyChat(b: string) {
   io.setMode('wizard');
   try {
-    let what = b.replace(/^(?:give me |i (?:deserve|earned) )?(?:a )?trophy(?: for)?\s*/i, '').trim();
-    if (!what) { const a = await io.ask('Ooh, what for? 🏆', { kind: 'text', placeholder: 'e.g. advocated for myself' }); if (typeof a !== 'string' || !a.trim()) return; what = a.trim(); }
-    const kind = await io.ask('Trophy, medal or badge?', { kind: 'choice', options: [opt('🏆 Trophy', 'trophy'), opt('🥇 Medal', 'medal'), opt('🎖️ Badge', 'badge'), opt('⭐ Just a star', 'custom')] });
-    const icon = kind === 'medal' ? '🥇' : kind === 'badge' ? '🎖️' : kind === 'custom' ? '⭐' : '🏆';
-    const how = (assistOf().dials?.curiosity ?? 3) >= 3 ? await io.ask('How does it feel? (Skip if you like.)', { kind: 'text', skipLabel: 'Skip' }) : null;
-    const t = saveTrophy({ title: what[0].toUpperCase() + what.slice(1), kind: (kind as never) ?? 'trophy', icon, reflection: typeof how === 'string' ? how : undefined });
-    io.receipt([io.line(`${icon} Added “${t.title}” to your trophy case`, () => act((s: AppState) => { s.trophies = s.trophies?.filter((x) => x.id !== t.id); }))]);
+    const what = b.replace(/^(?:give me |i (?:deserve|earned) )?(?:a )?trophy(?: for)?\s*|^i (?:finished|completed|reached|hit|smashed) (?:a |my |one of my )?goals?\s*/i, '').trim();
+    const goals = (S().goals ?? []).filter((g) => g.status === 'active');
+    const low = what.toLowerCase();
+    const match = what ? goals.find((g) => g.title.toLowerCase().includes(low) || low.includes(g.title.toLowerCase())) : undefined;
+    let id = match?.id;
+    if (!id) {
+      if (!goals.length) {
+        io.say(`Trophies are earned by finishing a goal 🏆 You don’t have any goals on the go yet.${what ? ` Want “${what}” to be one?` : ''}`);
+        if (what) { const a = await io.ask('Make it a goal?', choice([opt('Yes, make it a goal', 'yes'), opt('No thanks', 'no')])); if (a === 'yes') { const g = saveGoal({ title: what[0].toUpperCase() + what.slice(1), type: 'open' }); io.receipt([io.line(`🎯 New goal: “${g.title}”. Finish it to earn the trophy.`, () => act((s: AppState) => { s.goals = s.goals?.filter((x) => x.id !== g.id); }))]); } }
+        return;
+      }
+      const a = await io.ask('Trophies come from finishing a goal 🏆 Which one did you finish?', { kind: 'choice', options: [...goals.slice(0, 8).map((g) => opt(g.title, g.id)), opt('None of these', 'none')] });
+      if (typeof a !== 'string' || a === 'none') { io.say('Okay! When you finish one, tell me “I finished a goal” or tap “I did it! 🏆” on it.'); return; }
+      id = a;
+    }
+    const t = accomplish(id, true); if (!t) return;
+    io.receipt([io.line(`${t.icon} Trophy earned: “${t.title}”${t.timeTaken ? `, took ${t.timeTaken}` : ''}`, () => act((s: AppState) => { s.trophies = s.trophies?.filter((x) => x.id !== t.id); const g = s.goals?.find((x) => x.id === id); if (g) { g.status = 'active'; g.completedOn = undefined; } }))]);
     io.say(voice('finished'));
   } finally { io.idle(); }
 }
@@ -634,16 +644,13 @@ async function recapChat(kind: 'month' | 'year') {
     const depth = assistOf().reflect?.depth ?? 'regular';
     const qs = depth === 'quick' ? RECAP_Q.filter((_, i) => [0, 4, 9].includes(i)) : depth === 'regular' ? RECAP_Q.filter((_, i) => [0, 2, 3, 4, 7, 10, 11].includes(i)) : depth === 'random' ? [...RECAP_Q].sort(() => Math.random() - 0.5).slice(0, 5) : RECAP_Q;
     io.say(`Let’s look back on ${kind === 'month' ? new Date(`${key}-01T12:00:00`).toLocaleDateString([], { month: 'long' }) : key}. Skip anything.`);
-    let trophy: string | undefined;
     for (const q of qs) {
       const a = await io.ask(q, { kind: 'text', placeholder: 'Type or talk…', skipLabel: 'Skip' });
       if (a == null) { if (io.mode() === 'idle') return; continue; }
       const v = String(a).trim(); if (!v) continue;
       setPeriod(key, kind, (p) => { const r = [...(p.recap ?? [])]; const j = r.findIndex((x) => x.q === q); if (j >= 0) r[j] = { q, a: v }; else r.push({ q, a: v }); p.recap = r; });
-      if (/trophy/i.test(q)) trophy = v;
     }
     setPeriod(key, kind, (p) => { p.recapDoneAt = clock(); });
-    if (trophy) { const a = await io.ask(`Give yourself a trophy for “${trophy}”?`, choice([opt('Yes! 🏆', 'yes'), opt('No', 'no')])); if (a === 'yes') saveTrophy({ title: trophy[0].toUpperCase() + trophy.slice(1) }); }
     io.say(`Saved to your ${kind === 'month' ? 'monthly' : 'yearly'} recap and your life archive 📔`);
     const a = await io.ask('Want to see the numbers too?', choice([opt('Show me', 'go'), opt('That’s enough', 'no')]));
     if (a === 'go') go('planning', kind);

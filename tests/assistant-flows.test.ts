@@ -203,11 +203,20 @@ describe('phase 2: goals, trophies, media reviews', () => {
     expect(S().trophies!.some((x) => x.goalId === g.id)).toBe(true);
   });
 
-  it('give myself a trophy', async () => {
-    void E.send('give me a trophy for advocating for myself'); await flush();
-    await reply('trophy');
-    if (pending()) await reply(null as never);
-    expect(S().trophies!.some((x) => /advocating for myself/i.test(x.title))).toBe(true);
+  it('trophies are earned by finishing a goal, not given', async () => {
+    const G = await import('../src/features/goals/model');
+    const before = S().trophies?.length ?? 0;
+    const g = G.saveGoal({ title: 'Run a 5k', type: 'open', startDate: addDays(t(), -21) });
+    void E.send('give me a trophy'); await flush(); await flush();
+    expect(pending().options.some((o: any) => o.value === g.id)).toBe(true);
+    await reply(g.id);
+    const tr = S().trophies!.find((x) => x.goalId === g.id)!;
+    expect(tr.title).toBe('Run a 5k');
+    expect(tr.date).toBe(t());
+    expect(tr.startedOn).toBe(addDays(t(), -21));
+    expect(tr.timeTaken).toBe('3 weeks');
+    expect(S().goals!.find((x) => x.id === g.id)!.status).toBe('done');
+    expect(S().trophies!.length).toBe(before + 1);
   });
 
   it('media interview builds a review from my answers', async () => {

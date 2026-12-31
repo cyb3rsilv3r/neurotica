@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import type { AppState, Goal, Trophy } from '../../core/types';
 import { act, toast, useApp } from '../../store/store';
-import { dateKey } from '../../core/time';
+import { dateKey, fmtDate } from '../../core/time';
+import * as A from '../../core/actions';
 import { uid } from '../../core/ids';
 import { savePhoto, usePhoto } from '../../services/photos';
 import { Button, Card, Section, Sheet, cx } from '../../ui/kit';
-import { CATEGORIES, SOURCES, STATUSES, TIMEFRAMES, accomplish, addProgress, changeTarget, childrenOf, progressOf, reachedGoals, saveGoal, saveTrophy, updateGoal } from './model';
+import { CATEGORIES, SOURCES, STATUSES, TIMEFRAMES, accomplish, addProgress, changeTarget, childrenOf, progressOf, reachedGoals, saveGoal, timeTaken, updateGoal } from './model';
 
 function Bar({ pct, over }: { pct: number; over?: boolean }) {
   return <div className="h-2.5 rounded-full bg-surface2 overflow-hidden" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}><div className={cx('h-full rounded-full', over ? 'bg-bad' : 'bg-accent')} style={{ width: `${Math.round(pct * 100)}%` }} /></div>;
@@ -122,7 +123,7 @@ function GoalSheet({ id, onClose, onOpen }: { id: string | null; onClose: () => 
       </Section> : null}
 
       <div className="grid grid-cols-2 gap-2 mt-4">
-        {g.status !== 'done' ? <Button variant="primary" onClick={() => { const t = accomplish(g.id, true); toast(t ? '🏆 Added to your trophy case!' : 'Marked done', 'good'); onClose(); }}>I did it! 🏆</Button> : <Button onClick={() => set((x) => { x.status = 'active'; x.completedOn = undefined; })}>Reopen</Button>}
+        {g.status !== 'done' ? <Button variant="primary" onClick={() => { const t = accomplish(g.id, true); toast(t ? '🏆 Added to your trophy case!' : 'Marked done', 'good'); onClose(); }}>I did it! 🏆</Button> : <Button onClick={() => { set((x) => { x.status = 'active'; x.completedOn = undefined; }); act((st: AppState) => { st.trophies = st.trophies?.filter((y) => y.goalId !== g.id); }); }}>Reopen</Button>}
         <Button onClick={() => { if (confirm('Delete this goal? (Use “Let go” to keep it in your history.)')) { act((st: AppState) => { st.goals = st.goals?.filter((x) => x.id !== g.id); }); onClose(); } }}>Delete</Button>
       </div>
     </Sheet>
@@ -137,24 +138,29 @@ export function TrophiesTracker() {
   const [year, setYear] = useState(''); const [kind, setKind] = useState(''); const [open, setOpen] = useState<string | null>(null);
   const years = [...new Set(list.map((t) => t.date.slice(0, 4)))].sort().reverse();
   const shown = list.filter((t) => (!year || t.date.startsWith(year)) && (!kind || t.kind === kind)).sort((a, b) => b.date.localeCompare(a.date));
+  const active = (s.goals ?? []).filter((g) => g.status === 'active').length;
+  const toGoals = () => act(A.go, { view: 'tracker', cat: 'planning' as never, tracker: 'goals' });
   return (
     <div>
       <h2 className="text-3xl"><span className="serif-italic">Trophy case</span></h2>
-      <p className="text-muted text-sm mt-1">Everything you’ve pulled off. Finished goals land here, and you can give yourself a trophy for anything, goal or not.</p>
-      <Button block variant="primary" className="mt-3" onClick={() => { const t = saveTrophy({ title: '', kind: 'trophy', icon: '🏆' }); setOpen(t.id); }}>+ Give myself a trophy</Button>
-      <div className="grid grid-cols-2 gap-2 mt-3">
+      <p className="text-muted text-sm mt-1">Trophies are earned, not given 🏆 Finish one of your goals and its trophy lands here, with what you did, when, and how long it took.</p>
+      {list.length > 0 && <div className="grid grid-cols-2 gap-2 mt-3">
         <select aria-label="Year" value={year} onChange={(e) => setYear(e.target.value)}><option value="">All years</option>{years.map((y) => <option key={y}>{y}</option>)}</select>
         <select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All kinds</option>{Object.keys(KIND_ICON).map((k) => <option key={k} value={k}>{KIND_ICON[k as Trophy['kind']]} {k}</option>)}</select>
-      </div>
-      <div className="grid grid-cols-3 gap-2 mt-3">
+      </div>}
+      <div className="grid grid-cols-2 gap-2 mt-3">
         {shown.map((t) => (
-          <button key={t.id} type="button" onClick={() => setOpen(t.id)} className="rounded-2xl border-2 border-line bg-surface p-2 text-center aspect-[3/4] flex flex-col items-center justify-center">
+          <button key={t.id} type="button" onClick={() => setOpen(t.id)} className="rounded-2xl border-2 border-line bg-surface p-2.5 text-center flex flex-col items-center justify-center min-h-36">
             <div className="text-4xl">{t.icon || KIND_ICON[t.kind]}</div>
-            <div className="text-xs font-bold mt-1 line-clamp-2">{t.title || 'Untitled'}</div>
-            <div className="text-[10px] text-muted">{t.date}</div>
+            <div className="text-sm font-bold mt-1 line-clamp-2 leading-snug">{t.title || 'Untitled'}</div>
+            <div className="text-[11px] text-muted mt-0.5">{fmtDate(t.date, { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+            {t.timeTaken && <div className="text-[11px] text-muted">took {t.timeTaken}</div>}
           </button>))}
       </div>
-      {!shown.length && <Card className="mt-2"><p className="text-sm text-muted">Empty shelf for now. Ideas: “advocated for myself”, “finished a hard semester”, “went somewhere alone for the first time”.</p></Card>}
+      {!shown.length && <Card className="mt-2">
+        <p className="text-sm text-muted">{list.length ? 'Nothing matches those filters.' : active ? `Empty shelf for now. You have ${active} goal${active > 1 ? 's' : ''} on the go. When you finish one, tap “I did it! 🏆” on it and the trophy appears here.` : 'Empty shelf for now. Set a goal first; finishing it earns your first trophy.'}</p>
+        {!list.length && <Button block className="mt-2" onClick={toGoals}>🎯 {active ? 'See my goals' : 'Set a goal'}</Button>}
+      </Card>}
       <TrophySheet id={open} onClose={() => setOpen(null)} />
     </div>
   );
@@ -166,27 +172,36 @@ function TrophySheet({ id, onClose }: { id: string | null; onClose: () => void }
   if (!t) return null;
   const set = (f: (x: Trophy) => void) => act((st: AppState) => { const x = st.trophies?.find((y) => y.id === t.id); if (x) f(x); });
   const goal = t.goalId ? s.goals?.find((g) => g.id === t.goalId) : undefined;
+  const started = t.startedOn ?? goal?.startDate;
+  // Changing the finish date keeps the goal and "how long it took" in step.
+  const setDate = (d: string) => { if (!d) return; set((x) => { x.date = d; if (started) x.timeTaken = timeTaken(started, d); }); if (goal) act((st: AppState) => { const g = st.goals?.find((y) => y.id === goal.id); if (g) g.completedOn = d; }); };
+  const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => <div className="rounded-xl bg-surface2/60 px-3 py-2"><div className="text-[11px] font-bold uppercase tracking-wide text-muted">{label}</div><div className="text-sm font-semibold mt-0.5">{children}</div></div>;
   return (
-    <Sheet open onClose={() => { if (!t.title.trim()) act((st: AppState) => { st.trophies = st.trophies?.filter((x) => x.id !== t.id); }); onClose(); }} title="Trophy" wide>
-      <div className="flex gap-1.5 mb-2">{(Object.keys(KIND_ICON) as Trophy['kind'][]).map((k) => <button key={k} type="button" aria-pressed={t.kind === k} aria-label={k} onClick={() => set((x) => { x.kind = k; x.icon = KIND_ICON[k]; })} className={cx('h-11 w-11 rounded-xl border-2 text-xl', t.kind === k ? 'border-accent bg-accent/10' : 'border-line')}>{KIND_ICON[k]}</button>)}</div>
-      <input value={t.title} autoFocus onChange={(e) => set((x) => { x.title = e.target.value; })} placeholder="What did you do?" aria-label="Title" className="font-bold w-full" />
-      <div className="grid grid-cols-2 gap-2 mt-2 text-sm">
-        <label className="font-bold">Date<input type="date" value={t.date} onChange={(e) => set((x) => { x.date = e.target.value; })} /></label>
-        <label className="font-bold">Area<select value={t.category ?? ''} onChange={(e) => set((x) => { x.category = e.target.value || undefined; })}><option value="">—</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label className="font-bold col-span-2">Collection<input value={t.collection ?? ''} onChange={(e) => set((x) => { x.collection = e.target.value || undefined; })} placeholder="e.g. Brave things, 2027" /></label>
+    <Sheet open onClose={onClose} title="Trophy" wide>
+      <div className="text-center">
+        <div className="text-6xl">{t.icon || KIND_ICON[t.kind]}</div>
+        {goal && <p className="text-xs text-muted">Goal reached 🎯</p>}
       </div>
-      {goal && <p className="text-xs text-muted mt-2">From your goal “{goal.title}”{t.timeTaken ? ` · took ${t.timeTaken}` : ''}</p>}
+      <div className="grid grid-cols-2 gap-2 mt-3">
+        <div className="col-span-2"><Fact label="What you did">{t.title}{t.description ? <span className="block font-normal text-muted text-xs mt-0.5">{t.description}</span> : null}</Fact></div>
+        {started && <Fact label="Started">{fmtDate(started, { month: 'short', day: 'numeric', year: 'numeric' })}</Fact>}
+        <Fact label="Finished"><input type="date" aria-label="Finished on" value={t.date} min={started} onChange={(e) => setDate(e.target.value)} className="!p-0 !border-0 !bg-transparent font-semibold w-full" /></Fact>
+        {t.timeTaken && <div className="col-span-2"><Fact label="How long it took">{t.timeTaken}</Fact></div>}
+      </div>
+      {t.motivation && <p className="text-xs text-muted mt-2">Why it mattered: {t.motivation}</p>}
       {t.pastSelfMessage && <Card className="mt-2 !bg-accent/10"><div className="text-xs font-bold uppercase text-muted">A message from past you</div><p className="mt-1 italic">{t.pastSelfMessage}</p></Card>}
-      <div className="grid gap-2 mt-2 text-sm">
-        <textarea rows={2} value={t.description ?? ''} onChange={(e) => set((x) => { x.description = e.target.value; })} placeholder="What it took / what happened" aria-label="Description" />
-        <textarea rows={2} value={t.reflection ?? ''} onChange={(e) => set((x) => { x.reflection = e.target.value; })} placeholder="How it feels" aria-label="Reflection" />
+      <div className="text-xs font-bold uppercase text-muted mt-3 mb-1">Style</div>
+      <div className="flex gap-1.5">{(Object.keys(KIND_ICON) as Trophy['kind'][]).map((k) => <button key={k} type="button" aria-pressed={t.kind === k} aria-label={k} onClick={() => set((x) => { x.kind = k; x.icon = KIND_ICON[k]; })} className={cx('h-11 w-11 rounded-xl border-2 text-xl', t.kind === k ? 'border-accent bg-accent/10' : 'border-line')}>{KIND_ICON[k]}</button>)}</div>
+      <div className="grid gap-2 mt-3 text-sm">
+        <textarea rows={2} value={t.reflection ?? ''} onChange={(e) => set((x) => { x.reflection = e.target.value; })} placeholder="How does it feel?" aria-label="Reflection" />
         <input value={t.reward ?? ''} onChange={(e) => set((x) => { x.reward = e.target.value; })} placeholder="My reward" aria-label="Reward" />
+        <input value={t.collection ?? ''} onChange={(e) => set((x) => { x.collection = e.target.value || undefined; })} placeholder="Collection (e.g. Brave things)" aria-label="Collection" />
       </div>
       {img && <img src={img} alt="" className="mt-2 rounded-xl max-h-56" />}
       <label className="block text-sm font-bold mt-2">Photo<input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const pid = await savePhoto(f); set((x) => { x.photoIds = [pid, ...(x.photoIds ?? [])]; }); } }} className="block mt-1 text-xs" /></label>
       <div className="grid grid-cols-2 gap-2 mt-4">
         <Button variant="primary" onClick={onClose}>Done</Button>
-        <Button onClick={() => { if (confirm('Remove this trophy?')) { act((st: AppState) => { st.trophies = st.trophies?.filter((x) => x.id !== t.id); }); onClose(); } }}>Remove</Button>
+        <Button onClick={() => { if (confirm(goal ? 'Remove this trophy? The goal goes back to active.' : 'Remove this trophy?')) { act((st: AppState) => { st.trophies = st.trophies?.filter((x) => x.id !== t.id); const g = st.goals?.find((y) => y.id === t.goalId); if (g) { g.status = 'active'; g.completedOn = undefined; } }); onClose(); } }}>Remove</Button>
       </div>
     </Sheet>
   );

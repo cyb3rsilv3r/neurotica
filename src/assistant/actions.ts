@@ -109,7 +109,7 @@ export const MENU: Group[] = [
   { id: 'goals', label: 'Goals', icon: '🎯', actions: [
     { id: 'goal', label: 'Create a goal', icon: '🎯', run: { prompt: 'What do you want to do?', placeholder: 'e.g. read 12 books this year', to: ensure(/^i want to\b/i, 'I want to ') } },
     { id: 'goals', label: 'Review or update goals', icon: '📈', run: { open: ['planning', 'goals'] } },
-    { id: 'trophy', label: 'Give me a trophy', icon: '🏆', run: { say: 'give me a trophy' } },
+    { id: 'trophy', label: 'I finished a goal 🏆', icon: '🏆', run: { say: 'i finished a goal' } },
     { id: 'bingo', label: 'Bingo card', icon: '🔢', run: { say: 'bingo' } },
   ] },
   { id: 'other', label: 'Everything else', icon: '🏠', actions: [

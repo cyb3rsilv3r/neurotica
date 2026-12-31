@@ -661,7 +661,7 @@ export interface Goal {
 export interface Trophy {
   id: ID; title: string; description?: string; date: DateKey; category?: string;
   kind: 'trophy' | 'medal' | 'plaque' | 'badge' | 'certificate' | 'custom'; icon: string;
-  goalId?: ID; timeTaken?: string; motivation?: string; notes?: string; reflection?: string;
+  goalId?: ID; /** When the goal was started. */ startedOn?: DateKey; timeTaken?: string; motivation?: string; notes?: string; reflection?: string;
   reward?: string; pastSelfMessage?: string; photoIds?: ID[]; collection?: string;
 }
 

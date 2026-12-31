@@ -25,7 +25,7 @@ const YEAR_SECTIONS: [string, string, string][] = [
   ['try', 'Things to try', ''], ['places', 'Places to visit', ''], ['skills', 'Skills to learn', ''], ['money', 'Money aspirations', ''], ['school', 'School / career aspirations', ''],
   ['growth', 'Personal growth', ''], ['experiences', 'Experiences to have', ''], ['leave', 'Things to leave behind', ''], ['bucket', 'Bucket list', 'One per line'],
 ];
-export const RECAP_Q = ['What are you proud of?', 'What surprised you?', 'What challenged you?', 'What did you learn?', 'Favourite memory?', 'Favourite purchase?', 'Favourite piece of media?', 'What brought you joy?', 'What drained you?', 'What would you change?', 'What deserves a trophy?', 'Which goals carry forward?', 'What should we adjust or let go of?'];
+export const RECAP_Q = ['What are you proud of?', 'What surprised you?', 'What challenged you?', 'What did you learn?', 'Favourite memory?', 'Favourite purchase?', 'Favourite piece of media?', 'What brought you joy?', 'What drained you?', 'What would you change?', 'What deserves a celebration?', 'Which goals carry forward?', 'What should we adjust or let go of?'];
 
 export function getPeriod(s: AppState, key: string, kind: PeriodPlan['kind']): PeriodPlan { return s.periods?.[key] ?? { key, kind, sections: {}, createdAt: Date.now() }; }
 export function setPeriod(key: string, kind: PeriodPlan['kind'], f: (p: PeriodPlan) => void) {
