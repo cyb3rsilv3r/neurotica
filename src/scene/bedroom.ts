@@ -1,52 +1,110 @@
 // ─────────────────────────────────────────────────────────────
-// Homepage scene config. To swap the artwork:
-//   1. Drop a new image in public/art/ (SVG, PNG or WebP).
-//   2. Set `image`, `width` and `height` to its pixel/viewBox size.
-//   3. Move each hotspot box (same units as width/height).
-// Hotspots are converted to percentages, so they stay glued to the
-// objects at every screen size. Turn on "Show hotspot outlines" in
+// Homepage scene config: the apartment you swipe through.
+//
+// Artwork and function are kept apart, so a new background (or furniture,
+// wall colours, decorations later) is a new SCENE with its own hotspot
+// boxes; what each object opens stays the same.
+//
+// To swap the artwork:
+//   1. Drop the image in public/art/ (PNG or WebP keeps pixel art crisp).
+//   2. Set `image`, `width` and `height` to its pixel size.
+//   3. Move each hotspot box and label anchor (same pixel units).
+// Boxes become percentages of the rendered image, so they stay glued to
+// the objects at every screen size. Turn on "Show hotspot outlines" in
 // Phone → Appearance to line them up.
 // ─────────────────────────────────────────────────────────────
 import type { CategoryId } from '../core/types';
 
-export interface Hotspot { cat: CategoryId; label: string; /** Open this page directly instead of the object's first page. */ tracker?: string; x: number; y: number; w: number; h: number; /** Where the name tag sits when labels are on. */ labelAt?: 'top' | 'bottom' | 'right' }
+/** Which room-wide count shows as a badge on an object. */
+export type BadgeKey = 'planning' | 'routines' | 'phone' | 'pillbox' | 'pets';
 
-export const BEDROOM = {
-  image: './art/bedroom.svg',
-  /** Same room with the wall left empty, drawn over a wallpaper photo. */
-  objectsImage: './art/bedroom-objects.svg',
-  /** The wallpapered part of the wall, in art units (below the crown, above the wainscot). */
-  wall: { y0: 34, y1: 740 },
-  width: 4780,
-  height: 1300,
-  /** Where the room starts scrolled to on a phone (0–1 of the scrollable width). */
-  initialScroll: 0,
-  // Left to right, roughly in the order you'd reach for them.
+export interface Hotspot {
+  /** Stable id for the object (art-independent). */
+  id: string;
+  label: string;
+  /** What it opens: the area (hub), and optionally one tool inside it. No tracker = the area's own front page. */
+  cat: CategoryId; tracker?: string;
+  /** Tap box, in art pixels. */
+  x: number; y: number; w: number; h: number;
+  /** Where the label's centre sits, in art pixels. Omit for an object that shares another's label. */
+  label_at?: { x: number; y: number };
+  badge?: BadgeKey;
+}
+
+export interface Zone { id: string; label: string; icon: string; x0: number; x1: number }
+
+export interface Scene {
+  image: string;
+  /** The same art with the wallpaper cut out, drawn over your own wallpaper photo. */
+  objectsImage?: string;
+  /** The wallpapered part of the wall (top to the rail), in art pixels. */
+  wall: { y0: number; y1: number };
+  width: number; height: number;
+  /** Render style: 'pixelated' keeps hard pixel edges when the art is scaled up. */
+  rendering: 'pixelated' | 'auto';
+  /** Area the room opens on. */
+  startZone: string;
+  hotspots: Hotspot[];
+  zones: Zone[];
+}
+
+/** The default starter apartment (2172×724). */
+export const APARTMENT: Scene = {
+  image: './art/apartment.webp',
+  objectsImage: './art/apartment-objects.webp',
+  wall: { y0: 0, y1: 436 },
+  width: 2172,
+  height: 724,
+  rendering: 'auto',
+  startZone: 'bedroom',
+  // Left to right. Where boxes overlap, the later (smaller) one sits on top.
   hotspots: [
-    { cat: 'planning', label: 'Calendar', x: 325, y: 190, w: 255, h: 370, labelAt: 'top' },
-    { cat: 'laptop', label: 'Laptop', x: 336, y: 570, w: 214, h: 140, labelAt: 'right' },
-    { cat: 'wallet', label: 'Safe', x: 802, y: 836, w: 172, h: 150 },
-    { cat: 'shopping', label: 'Shopping bag', x: 1112, y: 760, w: 160, h: 235 },
-    { cat: 'plant', label: 'Window garden', tracker: 'garden', x: 1326, y: 134, w: 368, h: 486, labelAt: 'top' },
-    { cat: 'bookshelf', label: 'Bookshelf', x: 1486, y: 640, w: 212, h: 340 },
-    { cat: 'plant', label: 'Plant', tracker: 'plants', x: 1906, y: 420, w: 350, h: 630 },
-    { cat: 'routines', label: 'Alarm clock', x: 2474, y: 670, w: 136, h: 145 },
-    { cat: 'water', label: 'Water bottle', x: 2612, y: 600, w: 92, h: 205, labelAt: 'top' },
-    { cat: 'pillbox', label: 'Pillbox', x: 2486, y: 900, w: 210, h: 120 },
-    { cat: 'phone', label: 'Phone', x: 3076, y: 812, w: 124, h: 112 },
-    { cat: 'pets', label: 'Pet bed', x: 2906, y: 1108, w: 300, h: 140 },
-    { cat: 'fitness', label: 'Dumbbell', x: 3570, y: 670, w: 290, h: 390 },
-    { cat: 'wardrobe', label: 'Wardrobe', x: 3960, y: 240, w: 300, h: 780 },
-    { cat: 'mirror', label: 'Mirror', x: 4350, y: 395, w: 380, h: 640 },
-  ] as Hotspot[],
+    // ── Desk ──
+    { id: 'calendar', label: 'Calendar', cat: 'planning', tracker: 'calendar', x: 62, y: 188, w: 126, h: 152, label_at: { x: 125, y: 172 } },
+    { id: 'corkboard', label: 'Corkboard', cat: 'shopping', tracker: 'wishlist', x: 202, y: 206, w: 210, h: 168, label_at: { x: 307, y: 190 } },
+    { id: 'lamp', label: 'Focus', cat: 'laptop', tracker: 'focus', x: 20, y: 340, w: 134, h: 116, label_at: { x: 92, y: 326 } },
+    { id: 'notebook', label: 'Planner', cat: 'planning', x: 104, y: 456, w: 146, h: 60, label_at: { x: 176, y: 528 }, badge: 'planning' },
+    { id: 'laptop', label: 'Academics', cat: 'laptop', tracker: 'homework', x: 276, y: 414, w: 138, h: 100, label_at: { x: 345, y: 528 } },
+    { id: 'drawers', label: 'Journal', cat: 'routines', tracker: 'journal', x: 316, y: 536, w: 104, h: 100, label_at: { x: 368, y: 584 } },
+    { id: 'drawers-left', label: 'Journal', cat: 'routines', tracker: 'journal', x: 12, y: 528, w: 100, h: 110 },
+    // ── Library ──
+    { id: 'shelves-top', label: 'Books', cat: 'bookshelf', tracker: 'books', x: 430, y: 250, w: 207, h: 112, label_at: { x: 533, y: 306 } },
+    { id: 'tv', label: 'Watchlist', cat: 'bookshelf', tracker: 'movies', x: 440, y: 366, w: 184, h: 134, label_at: { x: 531, y: 432 } },
+    { id: 'shelves-bottom', label: 'Media', cat: 'bookshelf', tracker: 'archive', x: 430, y: 516, w: 207, h: 122, label_at: { x: 533, y: 578 } },
+    { id: 'bookcase', label: 'Achievements', cat: 'planning', tracker: 'goals', x: 644, y: 266, w: 100, h: 252, label_at: { x: 694, y: 250 } },
+    { id: 'safe', label: 'Finances', cat: 'wallet', x: 652, y: 520, w: 82, h: 100, label_at: { x: 693, y: 640 } },
+    // ── Bedroom ──
+    { id: 'window', label: 'Weather', cat: 'routines', tracker: 'briefing', x: 768, y: 104, w: 482, h: 284, label_at: { x: 1000, y: 140 } },
+    { id: 'plant', label: 'Habits', cat: 'plant', tracker: 'garden', x: 960, y: 262, w: 104, h: 136, label_at: { x: 1012, y: 250 } },
+    { id: 'bed', label: 'Routines', cat: 'routines', tracker: 'routines', x: 862, y: 416, w: 342, h: 276, label_at: { x: 1022, y: 640 }, badge: 'routines' },
+    { id: 'cat', label: 'Pet', cat: 'pets', x: 958, y: 486, w: 118, h: 70, label_at: { x: 1016, y: 474 }, badge: 'pets' },
+    { id: 'water', label: 'Water', cat: 'water', tracker: 'water', x: 752, y: 400, w: 52, h: 112, label_at: { x: 770, y: 394 } },
+    { id: 'meds', label: 'Medication', cat: 'pillbox', x: 804, y: 420, w: 52, h: 92, label_at: { x: 826, y: 362 }, badge: 'pillbox' },
+    { id: 'nightstand-left', label: 'Check-in', cat: 'routines', tracker: 'night', x: 750, y: 518, w: 112, h: 120 },
+    { id: 'phone', label: 'Social', cat: 'phone', tracker: 'availability', x: 1210, y: 432, w: 66, h: 84, label_at: { x: 1243, y: 420 }, badge: 'phone' },
+    { id: 'nightstand', label: 'Check-in', cat: 'routines', tracker: 'night', x: 1183, y: 520, w: 118, h: 114, label_at: { x: 1242, y: 590 } },
+    // ── Lifestyle ──
+    { id: 'wardrobe', label: 'Closet', cat: 'wardrobe', x: 1306, y: 230, w: 272, h: 406, label_at: { x: 1442, y: 216 } },
+    { id: 'freezer', label: 'Harvest', cat: 'plant', tracker: 'fridge', x: 1584, y: 300, w: 150, h: 126, label_at: { x: 1659, y: 364 } },
+    { id: 'fridge', label: 'Food', cat: 'water', tracker: 'food', x: 1584, y: 428, w: 150, h: 206, label_at: { x: 1659, y: 530 } },
+    { id: 'mirror', label: 'Self-care', cat: 'mirror', x: 1746, y: 290, w: 134, h: 346, label_at: { x: 1813, y: 462 } },
+    // ── Fitness ──
+    { id: 'bands', label: 'Stretching', cat: 'fitness', tracker: 'workouts', x: 1920, y: 300, w: 194, h: 122, label_at: { x: 2017, y: 286 } },
+    { id: 'rack', label: 'Workouts', cat: 'fitness', tracker: 'workouts', x: 1898, y: 440, w: 254, h: 122, label_at: { x: 2025, y: 428 } },
+    { id: 'mat', label: 'Activity', cat: 'fitness', tracker: 'workouts', x: 1872, y: 634, w: 298, h: 40, label_at: { x: 1950, y: 660 } },
+    { id: 'kettlebell', label: 'Progress', cat: 'planning', tracker: 'goals', x: 2040, y: 560, w: 70, h: 76, label_at: { x: 2096, y: 550 } },
+  ],
+  zones: [
+    { id: 'desk', label: 'Desk', icon: '📚', x0: 0, x1: 425 },
+    { id: 'library', label: 'Library', icon: '📺', x0: 425, x1: 748 },
+    { id: 'bedroom', label: 'Bedroom', icon: '🛏️', x0: 748, x1: 1302 },
+    { id: 'lifestyle', label: 'Lifestyle', icon: '🪞', x0: 1302, x1: 1890 },
+    { id: 'fitness', label: 'Fitness', icon: '🏋️', x0: 1890, x1: 2172 },
+  ],
 };
 
-/** Areas of the apartment for the bottom tabs (x ranges in art units). Art-independent: swap the image, keep these. */
-export interface Zone { id: string; label: string; icon: string; x0: number; x1: number }
-export const ZONES: Zone[] = [
-  { id: 'desk', label: 'Desk', icon: '🗓️', x0: 0, x1: 1250 },
-  { id: 'window', label: 'Window', icon: '🪟', x0: 1250, x1: 1850 },
-  { id: 'care', label: 'Care', icon: '💊', x0: 1850, x1: 2800 },
-  { id: 'lounge', label: 'Lounge', icon: '🛋️', x0: 2800, x1: 3500 },
-  { id: 'dressing', label: 'Dressing', icon: '👗', x0: 3500, x1: 4780 },
-];
+/** The scene in use. Later this comes from the person's chosen apartment. */
+export const SCENE: Scene = APARTMENT;
+// Older names, kept so nothing else has to change.
+export const BEDROOM = SCENE;
+export const ZONES = SCENE.zones;

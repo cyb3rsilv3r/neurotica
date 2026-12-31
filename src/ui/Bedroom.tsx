@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { act, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
-import { ZONES, BEDROOM } from '../scene/bedroom';
+import { ZONES, BEDROOM, type Hotspot } from '../scene/bedroom';
 import { catMeta, TRACKERS } from '../features/catalog';
 import { usePersonal, TRACKER_MODULE } from '../personal';
 import { agendaFor } from '../core/agenda';
@@ -13,7 +13,6 @@ import { startFresh } from '../store/fresh';
 import { NowNextCard } from './NowNext';
 import { SettleCard } from './Settle';
 import { WeeklyNudge } from '../features/weekly';
-import { WindowGarden } from '../features/garden';
 import { Settings } from 'lucide-react';
 import { usePhoto } from '../services/photos';
 
@@ -23,11 +22,15 @@ export function Bedroom() {
   const s = useApp();
   const now = useNow(30_000);
   const scroller = useRef<HTMLDivElement>(null);
+  const artRef = useRef<HTMLDivElement>(null);
+  /** Art x (pixels) ↔ scroll position, allowing for the margins either side. */
+  const artToScroll = (el: HTMLElement, x: number) => (artRef.current?.offsetLeft ?? 0) + (x / BEDROOM.width) * (artRef.current?.offsetWidth ?? el.scrollWidth);
   const today = dateKey(now);
   useEffect(() => {
     const el = scroller.current; if (!el) return;
     const saved = Number(sessionStorageGet('neurotica.roomScroll'));
-    el.scrollLeft = Number.isFinite(saved) && saved > 0 ? saved : (el.scrollWidth - el.clientWidth) * BEDROOM.initialScroll;
+    const z0 = ZONES.find((z) => z.id === BEDROOM.startZone) ?? ZONES[0];
+    el.scrollLeft = Number.isFinite(saved) && saved > 0 ? saved : Math.max(0, artToScroll(el, (z0.x0 + z0.x1) / 2) - el.clientWidth / 2);
   }, []);
   const open = agendaFor(s, today, today).filter((e) => !e.done).length;
   const badges: Record<string, number> = {
@@ -39,16 +42,18 @@ export function Bedroom() {
   };
   const P = usePersonal();
   const wall = usePhoto(s.settings.wallpaper?.photoId);
-  const zoneAt = (el: HTMLElement) => { const art = (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth * BEDROOM.width; return (ZONES.find((z) => art >= z.x0 && art < z.x1) ?? ZONES[ZONES.length - 1]).id; };
-  const [zone, setZone] = useState('desk');
+  const zoneAt = (el: HTMLElement) => {
+    // At either end the end area is the one you're looking at, even if its middle can't reach the centre.
+    if (el.scrollLeft <= 2) return ZONES[0].id;
+    if (el.scrollLeft >= el.scrollWidth - el.clientWidth - 2) return ZONES[ZONES.length - 1].id;
+    const w = artRef.current?.offsetWidth ?? el.scrollWidth; const x0 = artRef.current?.offsetLeft ?? 0;
+    const art = ((el.scrollLeft + el.clientWidth / 2 - x0) / w) * BEDROOM.width;
+    return (ZONES.find((z) => art >= z.x0 && art < z.x1) ?? (art < 0 ? ZONES[0] : ZONES[ZONES.length - 1])).id;
+  };
+  const [zone, setZone] = useState(BEDROOM.startZone);
   useEffect(() => { const el = scroller.current; if (el) setZone(zoneAt(el)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const goZone = (z: (typeof ZONES)[number]) => { const el = scroller.current; if (!el) return; const mid = ((z.x0 + z.x1) / 2 / BEDROOM.width) * el.scrollWidth; el.scrollTo({ left: Math.max(0, mid - el.clientWidth / 2), behavior: 'smooth' }); setZone(z.id); };
+  const goZone = (z: (typeof ZONES)[number]) => { const el = scroller.current; if (!el) return; const mid = artToScroll(el, (z.x0 + z.x1) / 2); el.scrollTo({ left: Math.max(0, Math.min(el.scrollWidth - el.clientWidth, mid - el.clientWidth / 2)), behavior: 'smooth' }); setZone(z.id); };
   const [hideDemo, setHideDemo] = useState(() => sessionStorageGet('neurotica.hideDemo') === '1');
-  const hour = new Date(now).getHours();
-  const sky = hour >= 5 && hour < 8 ? 'linear-gradient(#6f7fbf, #e9a98f)'
-    : hour >= 8 && hour < 16 ? 'linear-gradient(#7fb4e6, #cfe6f5)'
-    : hour >= 16 && hour < 20 ? null
-    : 'linear-gradient(rgb(8 10 36 / .75), rgb(20 18 50 / .55))';
   const roomOn = (cat: string) => TRACKERS.some((t) => t.cat === cat && (t.required || TRACKER_MODULE[t.id] == null || P.enabled(TRACKER_MODULE[t.id]!)));
   const greet = new Date(now).getHours() < 12 ? 'Good morning' : new Date(now).getHours() < 18 ? 'Good afternoon' : 'Good evening';
   return (
@@ -71,30 +76,23 @@ export function Bedroom() {
           <button type="button" aria-label="Hide for now" onClick={() => { setHideDemo(true); sessionStorageSet('neurotica.hideDemo', '1'); }} className="h-8 w-8 grid place-items-center rounded-full text-muted">✕</button>
         </div>
       )}
-      <div ref={scroller} onScroll={(e) => { sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft)); setZone(zoneAt(e.currentTarget)); }} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Bedroom. Scroll sideways to see the whole room.">
-        <div className="relative h-full mx-auto" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
-          {wall && <div aria-hidden className="absolute inset-x-0 pointer-events-none overflow-hidden" style={{ top: `${(BEDROOM.wall.y0 / BEDROOM.height) * 100}%`, height: `${((BEDROOM.wall.y1 - BEDROOM.wall.y0) / BEDROOM.height) * 100}%`, background: '#3a2226' }}>
+      <div ref={scroller} onScroll={(e) => { sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft)); setZone(zoneAt(e.currentTarget)); }} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Apartment. Scroll sideways to see the whole room.">
+        {/* a little floor either side, so things at the ends can be scrolled out from under the round buttons */}
+        <div className="h-full flex w-max mx-auto" style={{ background: '#1d1214' }}>
+        <div className="h-full w-16 shrink-0" aria-hidden style={{ background: 'linear-gradient(90deg, #1d1214, #2e1b1f)' }} />
+        <div ref={artRef} className="relative h-full shrink-0" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
+          {/* 1. your wallpaper photo (optional)  2. the artwork  3. objects, labels and badges, drawn separately from the art */}
+          {wall && BEDROOM.objectsImage && <div aria-hidden className="absolute inset-x-0 pointer-events-none overflow-hidden" style={{ top: `${(BEDROOM.wall.y0 / BEDROOM.height) * 100}%`, height: `${((BEDROOM.wall.y1 - BEDROOM.wall.y0) / BEDROOM.height) * 100}%`, background: '#3a2226' }}>
             <img src={wall} alt="" className="h-full w-full object-cover select-none" style={{ objectPosition: `50% ${s.settings.wallpaper?.focusY ?? 50}%` }} draggable={false} />
-            {/* a soft wash so the room's objects and labels still read on any photo */}
             <div className="absolute inset-0" style={{ background: `rgba(30, 12, 16, ${(s.settings.wallpaper?.dim ?? 25) / 100})` }} />
           </div>}
-          <img src={wall ? BEDROOM.objectsImage : BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
-          {/* The window follows your real time of day (the painted sky is dusk). */}
-          {sky && <div aria-hidden className="absolute pointer-events-none transition-[background] duration-[2000ms]" style={{ left: `${((698 + 650) / BEDROOM.width) * 100}%`, top: `${(156 / BEDROOM.height) * 100}%`, width: `${(324 / BEDROOM.width) * 100}%`, height: `${(290 / BEDROOM.height) * 100}%`, background: sky, borderRadius: '0.4%' }} />}
-          {/* Fruits of your labour: habit plants growing in the window box */}
-          <div aria-hidden className="absolute pointer-events-none" style={{ left: `${((706 + 650) / BEDROOM.width) * 100}%`, top: `${(300 / BEDROOM.height) * 100}%`, width: `${(308 / BEDROOM.width) * 100}%`, height: `${(248 / BEDROOM.height) * 100}%` }}><WindowGarden s={s} /></div>
+          <img src={wall && BEDROOM.objectsImage ? BEDROOM.objectsImage : BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" style={{ imageRendering: BEDROOM.rendering === 'pixelated' ? 'pixelated' : undefined }} draggable={false} />
           {BEDROOM.hotspots.map((h) => {
-            const meta = catMeta(h.cat);
-            const n = roomOn(h.cat) ? badges[h.cat] ?? 0 : 0;
-            return (
-              <button key={h.label} onClick={() => (h.tracker ? act(A.go, { view: 'tracker', cat: h.cat, tracker: h.tracker }) : act(A.openCategory, h.cat))} aria-label={`${h.label}: ${meta.title}${n ? `, ${n} waiting` : ''}`}
-                className={cx('room-obj absolute rounded-3xl', s.settings.showHotspots && 'outline outline-2 outline-dashed outline-[#e8836b] bg-[#e8836b]/10')}
-                style={{ left: `${(h.x / BEDROOM.width) * 100}%`, top: `${(h.y / BEDROOM.height) * 100}%`, width: `${(h.w / BEDROOM.width) * 100}%`, height: `${(h.h / BEDROOM.height) * 100}%` }}>
-                {n > 0 && <span className="badge-wiggle absolute -top-1 -right-1 min-w-6 h-6 px-1.5 rounded-full text-white text-xs font-bold grid place-items-center shadow" style={{ background: h.cat === 'routines' ? 'rgb(var(--bad))' : meta.color }}>{n}</span>}
-                {s.settings.showLabels && <span className={cx('room-label absolute whitespace-nowrap select-none', h.labelAt === 'right' ? 'left-full ml-1.5 top-[35%]' : cx('left-1/2 -translate-x-1/2', h.labelAt === 'top' ? '-top-6' : '-bottom-6'))}>{h.label}</span>}
-              </button>
-            );
+            const n = h.badge && roomOn(h.cat) ? badges[h.badge] ?? 0 : 0;
+            return <RoomObject key={h.id} h={h} n={n} labels={s.settings.showLabels} outline={s.settings.showHotspots} />;
           })}
+        </div>
+        <div className="h-full w-16 shrink-0" aria-hidden style={{ background: 'linear-gradient(270deg, #1d1214, #2e1b1f)' }} />
         </div>
       </div>
       <button type="button" data-tour="settings" onClick={() => act(A.go, { view: 'tracker', cat: 'phone', tracker: 'settings' })} aria-label="Settings"
@@ -108,6 +106,36 @@ export function Bedroom() {
       </nav>
     </div>
   );
+}
+
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+function openObject(h: Hotspot) { if (h.tracker) act(A.go, { view: 'tracker', cat: h.cat, tracker: h.tracker }); else act(A.openCategory, h.cat); }
+
+/** One tappable object: a transparent box over the art (at least 44×44), its label and badge. */
+function RoomObject({ h, n, labels, outline }: { h: Hotspot; n: number; labels: boolean; outline: boolean }) {
+  const meta = catMeta(h.cat);
+  const cx0 = h.x + h.w / 2, cy0 = h.y + h.h / 2;
+  const name = `${h.label}: ${meta.title}${n ? `, ${n} waiting` : ''}`;
+  return (
+    <>
+      <button type="button" onClick={() => openObject(h)} aria-label={name}
+        className={cx('room-obj absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl', outline && 'outline outline-2 outline-dashed outline-[#e8836b] bg-[#e8836b]/10')}
+        style={{ left: pct(cx0, BEDROOM.width), top: pct(cy0, BEDROOM.height), width: `max(44px, ${pct(h.w, BEDROOM.width)})`, height: `max(44px, ${pct(h.h, BEDROOM.height)})` }}>
+        {n > 0 && !h.label_at && <Badge n={n} cat={h.cat} />}
+      </button>
+      {h.label_at && (
+        <button type="button" tabIndex={-1} aria-hidden onClick={() => openObject(h)}
+          className={cx('room-tag absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap select-none', !labels && 'room-tag-hidden')}
+          style={{ left: pct(h.label_at.x, BEDROOM.width), top: pct(h.label_at.y, BEDROOM.height) }}>
+          {labels && <span className="room-label">{h.label}</span>}
+          {n > 0 && <Badge n={n} cat={h.cat} />}
+        </button>
+      )}
+    </>
+  );
+}
+function Badge({ n, cat }: { n: number; cat: Hotspot['cat'] }) {
+  return <span className="badge-wiggle absolute -top-3 -right-3 min-w-5 h-5 px-1 rounded-full text-white text-[11px] font-bold grid place-items-center shadow pointer-events-none" style={{ background: cat === 'routines' ? 'rgb(var(--bad))' : catMeta(cat).color }}>{n}</span>;
 }
 
 function sessionStorageGet(k: string) { try { return sessionStorage.getItem(k); } catch { return null; } }

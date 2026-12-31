@@ -29,13 +29,13 @@ const today = () => dateKey(Date.now());
 
 const STEPS: Step[] = [
   { text: 'Welcome home. This bedroom is your whole planner: every object opens one part of your life. Swipe sideways to see the rest of the room.', before: () => act(A.home) },
-  { text: 'Let’s plan something. Tap the calendar.', target: q('button[aria-label^="Calendar:"]'), until: (s) => s.route.view === 'category' && s.route.cat === 'planning' },
+  { text: 'Let’s plan something. Tap the notebook on the desk.', target: q('button[aria-label^="Planner:"]'), until: (s) => s.route.view === 'category' && s.route.cat === 'planning' },
   { text: 'This is your Inbox. Tap the box and I’ll fill in an example task. Dates, times and how long it takes are all understood.', target: q('[data-tour="quick-input"]'), fill: 'Water the plants tomorrow 6pm ~10m', tap: true },
   { text: 'Now tap Add.', target: q('[data-tour="quick-add"]'), until: (s, st) => s.tasks.length > st.tasks.length },
   { text: 'Tap Timeline to see your day hour by hour.', target: byText('nav button, [role="tablist"] button, button', 'Timeline'), tap: true },
   { text: 'Things you plan sit on this line as bubbles, as tall as they take. Drag one from the Inbox drawer onto the line to schedule it. When you finish something it gets a soft silver glow, so your day lights up as you go.' },
   { text: 'The little house always takes you back to your room. Tap it.', target: q('button[aria-label="Home: bedroom"]'), until: (s) => s.route.view === 'home' },
-  { text: 'Tap the water bottle.', target: q('button[aria-label^="Water bottle:"]'), until: (s) => s.route.view !== 'home' },
+  { text: 'Tap the water bottle.', target: q('button[aria-label^="Water:"]'), until: (s) => s.route.view !== 'home' },
   { text: 'Log a glass of water. One tap, done.', target: q('[data-tour="water-add"]'), until: (s, st) => (s.water[today()] ?? 0) > (st.water[today()] ?? 0) },
   { text: 'Every area has its own icons along the top. Tap the house again.', target: q('button[aria-label="Home: bedroom"]'), until: (s) => s.route.view === 'home' },
   { text: 'This is your assistant. Tell it what you did (“took my meds”, “fed Luna”) or ask “how do I…”. It works offline and nothing leaves your phone.', target: q('.asst-btn') },
