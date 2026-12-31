@@ -307,8 +307,8 @@ function AskInner({ ask }: { ask: E.Ask }) {
           return <button key={o.value} type="button" aria-pressed={on} onClick={() => setSel(on ? sel.filter((x) => x !== o.value) : [...sel, o.value])} className={cx(chip, on ? 'bg-accent text-accentInk border-accent' : 'bg-surface border-line')}>{on && '✓ '}{o.label}{o.hint && <span className="opacity-70 font-normal"> · {o.hint}</span>}</button>;
         })}
       </div>
-      <div className="flex gap-2 mt-2">
-        <button type="button" onClick={() => E.answer(sel)} className="rounded-full bg-accent text-accentInk px-4 min-h-10 text-sm font-bold">{ask.doneLabel ?? 'Done'}{sel.length ? ` (${sel.length})` : ''}</button>
+      <div className="flex gap-2 mt-3 pt-2.5 border-t border-dashed border-line items-center">
+        <button type="button" onClick={() => E.answer(sel)} className="rounded-full bg-good text-surface px-4 min-h-10 text-sm font-extrabold flex items-center gap-1.5 shadow-[0_3px_0_rgb(var(--ink)/.25)] active:translate-y-0.5 active:shadow-none ring-2 ring-good/30 ring-offset-2 ring-offset-bg"><Check size={16} strokeWidth={3} aria-hidden />{ask.doneLabel ?? 'Done'}{sel.length ? ` (${sel.length})` : ''}</button>
         <button type="button" onClick={() => E.answer([], 'None of these')} className={cx(chip, 'border-line text-muted')}>None</button>
       </div>
     </div>

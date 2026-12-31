@@ -20,7 +20,8 @@ const MONTH_SECTIONS: [string, string, string][] = [
   ['experiences', 'Experiences to have', 'One per line'], ['challenge', 'Monthly challenge', ''], ['reward', 'Reward for the month', ''],
 ];
 const YEAR_SECTIONS: [string, string, string][] = [
-  ['theme', 'Theme of the year', ''], ['word', 'Word of the year', ''], ['resolutions', 'Resolutions', 'One per line'], ['goals', 'Big goals', 'One per line (can become real goals)'],
+  ['theme', 'Theme of the year', ''], ['word', 'Slogan or motto of the year', 'e.g. Done is better than perfect'], ['resolutions', 'Resolutions', 'One per line'], ['goals', 'Big goals', 'One per line (can become real goals)'],
+  ['start', 'Things to start', 'One per line'], ['finish', 'Things to finish', 'One per line'], ['strive', 'What I’m striving for', 'One per line'],
   ['try', 'Things to try', ''], ['places', 'Places to visit', ''], ['skills', 'Skills to learn', ''], ['money', 'Money aspirations', ''], ['school', 'School / career aspirations', ''],
   ['growth', 'Personal growth', ''], ['experiences', 'Experiences to have', ''], ['leave', 'Things to leave behind', ''], ['bucket', 'Bucket list', 'One per line'],
 ];
@@ -123,7 +124,7 @@ function PeriodPage({ kind }: { kind: 'month' | 'year' }) {
         {sections.map(([k, label, hint]) => (
           <div key={k} className="mt-3">
             <label className="text-sm font-bold">{label}<textarea rows={['word', 'affirmation', 'theme', 'reward', 'challenge'].includes(k) ? 1 : 2} value={p.sections[k] ?? ''} onChange={(e) => setSec(k, e.target.value)} placeholder={hint} className="w-full mt-1 font-normal" /></label>
-            {(k === 'goals' || k === 'priorities' || k === 'resolutions') && <Lines text={p.sections[k] ?? ''} onGoal={goalFrom} />}
+            {(k === 'goals' || k === 'priorities' || k === 'resolutions' || k === 'start' || k === 'finish' || k === 'strive') && <Lines text={p.sections[k] ?? ''} onGoal={goalFrom} />}
             {k === 'habitsNew' && <Lines text={p.sections[k] ?? ''} onHabit={(t) => { C.createHabit({ name: t }); toast(`🌱 “${t}” planted`, 'good'); }} />}
             {(k === 'experiences' || k === 'bucket') && <Lines text={p.sections[k] ?? ''} onTodo={(t) => { C.createTask({ title: t }); toast('Added to your to-dos', 'good'); }} onGoal={goalFrom} />}
           </div>

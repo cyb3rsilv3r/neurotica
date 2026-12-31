@@ -103,6 +103,7 @@ export const MENU: Group[] = [
     { id: 'actual', label: 'Review my day', icon: '📒', run: { open: ['planning', 'actual'] } },
     { id: 'mrecap', label: 'Monthly recap', icon: '🗓️', run: { say: 'monthly recap' } },
     { id: 'yrecap', label: 'Yearly recap', icon: '🎆', run: { say: 'yearly recap' } },
+    { id: 'ycheck', label: 'New year check-in', icon: '✨', run: { say: 'new year check-in' } },
     { id: 'archive', label: 'Life archive', icon: '🗃️', run: { say: 'archive' } },
   ] },
   { id: 'goals', label: 'Goals', icon: '🎯', actions: [

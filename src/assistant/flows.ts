@@ -8,6 +8,7 @@
 import type { AppState, AssistLevel, DateKey, HHMM, Task } from '../core/types';
 import { act, getState, now as clock } from '../store/store';
 import * as A from '../core/actions';
+import { YEAR_CHECKIN, yearCheckIn } from './yearChat';
 import * as C from '../core/commands';
 import { addDays, dateKey, fmtTime, fromMin, hhmm, toMin } from '../core/time';
 import { agendaFor } from '../core/agenda';
@@ -58,6 +59,7 @@ export async function routeCommand(body: string): Promise<boolean> {
   if (/^(?:monthly reset|plan (?:my|this|next|the) month|month plan)$/i.test(b)) { go('planning', 'month'); io.say('Here’s your monthly reset. I’ve pulled in what’s already planned.'); return true; }
   if (/^(?:monthly (?:recap|reflection|review)|month in review|end of (?:the )?month)$/i.test(b)) { await recapChat('month'); return true; }
   if (/^(?:year(?:ly)? (?:recap|reflection|review)|year in review|end of (?:the )?year)$/i.test(b)) { await recapChat('year'); return true; }
+  if (YEAR_CHECKIN.test(b)) { await yearCheckIn(); return true; }
   if (/^(?:new year(?:'s)? plan|plan (?:my|next|this|the) year|year plan|new year planning)$/i.test(b)) { go('planning', 'year'); io.say('Your year plan. Fill in what helps, skip the rest.'); return true; }
   if (/^(?:bingo|my bingo(?: card)?|make a bingo card)$/i.test(b)) { go('planning', 'bingo'); return true; }
   if (/^(?:archive|my archive|memories|life archive|scrapbook)$/i.test(b)) { go('bookshelf', 'archive'); return true; }
