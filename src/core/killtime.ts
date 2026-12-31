@@ -2,8 +2,10 @@
 // (no copies). Suggestions are a few local rules you can read in plain
 // words. Nothing here adds deadlines, strikes, overdue warnings or garden
 // damage; declining is always fine and rest is a valid choice.
+import { choreStatus, completeChore } from './chores';
 import type { AppState, DateKey, KillTime, KtDevice, KtLevel, KtWhere, Task, Transport } from './types';
 import { uid } from './ids';
+import { dateKey } from './time';
 import { isPassenger } from './prep';
 
 export interface KtContext {
@@ -65,7 +67,16 @@ export const KT_PRESETS: { label: string; kt: Partial<KillTime> }[] = [
 ];
 
 export const isDone = (s: AppState, t: Task) => !!s.completions[`task:${t.id}@once`];
-export const ktTasks = (s: AppState) => s.tasks.filter((t) => t.kt?.on && !t.kt.removed && !isDone(s, t));
+export const ktTasks = (s: AppState) => {
+  const today = dateKey(Date.now() + (s.clockOffsetMs || 0));
+  // Chores show up when they're due, overdue, within 3 days, or as-needed; never when paused or waiting on supplies.
+  return s.tasks.filter((t) => t.kt?.on && !t.kt.removed && !isDone(s, t) && (!t.chore || (!t.chore.paused && !t.chore.blocked && (t.chore.mode === 'asneeded' || ['overdue', 'today', 'soon'].includes(choreStatus(t, today))))));
+};
+/** Finish a Kill Time task. A chore is logged and rescheduled rather than finished for good. */
+export function finishKt(s: AppState, id: string, now: number) {
+  if (s.tasks.find((t) => t.id === id)?.chore) completeChore(s, id, now, { via: 'killtime' });
+  else s.completions[`task:${id}@once`] = { at: now };
+}
 
 /** Make an existing task eligible (the same task, no copy). */
 export function setKillTime(s: AppState, taskId: string, on: boolean, kt: Partial<KillTime> = {}) {

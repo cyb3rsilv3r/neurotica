@@ -11,7 +11,7 @@ import * as E from './engine';
 type Run =
   | { say: string }
   | { fn: () => unknown }
-  | { open: [string, string] }
+  | { open: [string, string] | [string, string, string] }
   | { prompt: string; placeholder?: string; to: (answer: string) => string | void };
 export interface Action { id: string; label: string; icon: string; run: Run }
 export interface Group { id: string; label: string; icon: string; actions: Action[] }
@@ -62,6 +62,13 @@ export const MENU: Group[] = [
     { id: 'alarms', label: 'Accountability alarms', icon: '⏰', run: { open: ['routines', 'alarms'] } },
     { id: 'micro', label: 'Check on me more', icon: '📣', run: { say: 'check on me more' } },
     { id: 'backoff', label: 'Back off a bit', icon: '🤫', run: { say: 'back off' } },
+  ] },
+  { id: 'chores', label: 'Chores', icon: '🧹', actions: [
+    { id: 'chores', label: 'What needs cleaning?', icon: '🧹', run: { say: 'what needs cleaning today' } },
+    { id: 'chore-log', label: 'I cleaned something', icon: '✨', run: { prompt: 'What did you clean?', placeholder: 'e.g. the litter box, sheets 3 days ago', to: (x) => `I cleaned ${x}` } },
+    { id: 'chore-session', label: 'Start a cleaning session', icon: '🧽', run: { open: ['chores', 'chores', 'session'] } },
+    { id: 'chore-pick', label: 'Pick one thing to clean', icon: '🎲', run: { say: 'pick one thing for me to clean' } },
+    { id: 'chore-add', label: 'Add chores', icon: '➕', run: { open: ['chores', 'chores', 'ideas'] } },
   ] },
   { id: 'lists', label: 'Lists', icon: '🛍️', actions: [
     { id: 'shop', label: 'Add to shopping list', icon: '🛒', run: { prompt: 'What do you need? Separate with commas.', placeholder: 'e.g. milk, eggs, bin bags', to: (x) => { const r = C.addShoppingItem(x.split(/,|\band\b/).map((y) => y.trim()).filter(Boolean)); if (r.ok) E.io.receipt([E.io.line(r.summary, r.undo)]); } } },
@@ -151,7 +158,7 @@ export async function runAction(a: Action, close: () => void) {
   const r = a.run;
   const was = E.snapshot().mode;
   if (was !== 'idle' && !('open' in r)) { E.cancel(); if (was === 'setup' || was === 'morning') E.io.say(`${was === 'setup' ? 'Setup' : 'Your check-in'} is saved. Pick it back up any time.`); }
-  if ('open' in r) { act(A.go, { view: 'tracker', cat: r.open[0] as never, tracker: r.open[1] }); close(); return; }
+  if ('open' in r) { act(A.go, { view: 'tracker', cat: r.open[0] as never, tracker: r.open[1], ...(r.open[2] ? { param: r.open[2] } : {}) }); close(); return; }
   if ('say' in r) { await E.send(r.say); return; }
   if ('fn' in r) { await r.fn(); return; }
   E.io.setMode('wizard');

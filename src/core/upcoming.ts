@@ -65,6 +65,8 @@ export function upcomingNotes(s: AppState, now: number, days = 2): PlannedNote[]
   for (const rt of Object.values(s.alarms)) if (rt.key.startsWith('checkin') && !out.some((n) => n.key === rt.key) && rt.nextRingAt > now)
     add({ key: rt.key, at: rt.nextRingAt, title: rt.key.includes('morning') ? 'Morning check-in' : 'Nightly check-in', body: 'Ready when you are.', alarm: true });
 
+  // Washer/dryer and other waiting timers from chores: a nudge to come back (works with the app closed on Android).
+  for (const t of s.choreTimers ?? []) if (!t.done && t.endsAt > now) out.push({ key: `choretimer:${t.id}`, at: t.endsAt, title: '⏰ Time to come back', body: t.label, alarm: true });
   return out.sort((a, b) => a.at - b.at).slice(0, 60); // Android caps pending alarms per app
 }
 

@@ -10,6 +10,7 @@
 // Conversation text is kept in memory only; preferences live in the
 // structured settings tables, not in chat history.
 // ─────────────────────────────────────────────────────────────
+import { choreChat } from './choreChat';
 import { petCountToday } from '../core/petcount';
 import { isHowQuestion, searchManual, type Topic } from './manual';
 import { act, getState, now as clock } from '../store/store';
@@ -216,6 +217,7 @@ export async function send(text: string, echo = true) {
     return;
   }
   const plain = body.replace(/[’‘]/g, "'"); // phone keyboards type curly apostrophes
+  if (await choreChat(plain)) return;
   if (KT_SAVE.test(plain.replace(/[.!]+$/, ''))) { saveForLater(plain); return; }
   if (KT_ASK.test(plain)) { killTimeChat(plain); return; }
   if (/^(i'?m |im |i am )?(running late|late)\b|^help,? i'?m late|^running behind/i.test(plain)) return runningLateChat();
@@ -714,7 +716,9 @@ async function briefing(): Promise<boolean> {
   const appts = all.filter((x) => (x.src === 'event' || x.src === 'petvisit') && !x.done && !blocks.includes(x));
   const outside = outsideEventsOn(t);
   const missed = appts.filter((x) => isMissed(x, nowMin));
-  const tasks = all.filter((x) => x.src === 'task' && !x.done);
+  const isChore = (x: Entry) => x.src === 'task' && !!st.tasks.find((y) => y.id === x.id)?.chore;
+  const tasks = all.filter((x) => x.src === 'task' && !x.done && !isChore(x));
+  const choresDue = all.filter((x) => isChore(x) && !x.done);
   const overdue = tasks.filter((x) => x.overdue).length;
   const bills = [...all, ...agendaFor(st, addDays(t, 1), t)].filter((x) => (x.src === 'bill' || x.src === 'sub') && !x.done);
   const bits: string[] = [];
@@ -730,6 +734,14 @@ async function briefing(): Promise<boolean> {
   const care = all.filter((x) => (x.src === 'plant' || x.src === 'petcare') && !x.done).map((x) => x.title);
   const remind = [meds ? `${plural(meds, 'dose')} of meds` : '', ...care.slice(0, 3)].filter(Boolean);
   if (remind.length) say(`Also on your radar: ${listJoin(remind)}.`);
+  if (choresDue.length) {
+    const ids = choresDue.map((x) => x.id); const mins = ids.reduce((a, id) => a + (st.tasks.find((y) => y.id === id)?.estMin ?? 10), 0);
+    show({ kind: 'suggest', text: `🧹 ${plural(ids.length, 'chore')} due today, about ${mins} minutes altogether. Want to fit ${ids.length > 1 ? 'them' : 'it'} in?`, options: [{ label: 'Put on today', value: 'plan' }, { label: 'Show chores', value: 'show' }, { label: 'Pick one', value: 'pick' }, { label: 'Start cleaning', value: 'start' }, { label: 'Decide later', value: '__later' }], onPick: (v) => {
+      if (v === 'show' || v === 'start') { act(A.go, { view: 'tracker', cat: 'chores' as never, tracker: 'chores', ...(v === 'start' ? { param: 'session' } : {}) }); return; }
+      if (v === 'pick') { const one = [...ids].map((id) => S().tasks.find((y) => y.id === id)!).sort((a, b) => (a.estMin ?? 10) - (b.estMin ?? 10))[0]; say(`Start with “${one.title}”. Tell me when it’s done.`); return; }
+      act((s2: AppState) => { for (const id of ids) { const x = s2.tasks.find((y) => y.id === id); if (x && !x.plan) x.plan = { date: t }; } }); say('On today’s agenda.');
+    } });
+  }
   if (missed.length) say(`${missed.map((x) => `“${x.title}”`).join(', ')} ${missed.length > 1 ? 'were' : 'was'} earlier. We’ll sort ${missed.length > 1 ? 'those' : 'that'} out when we plan. No stress.`);
   // Where you need to be, when to leave and start getting ready, free time before then.
   briefingEvents();

@@ -1,5 +1,6 @@
 // User actions. Signature: (draft, now, fx, ...args). The store runs
 // reconcile() after each one.
+import { completeChore, undoChoreLog } from './chores';
 import type { AppState, CategoryId, DateKey, MorningPlan, NightReview, Route, Settings, ShoppingItem } from './types';
 import { setEntryDone, snoozeAlarm as snooze, dismissAlarmToday as dismissToday, answerAlarm as answer, payBill as pay, startOverride as override, pushInbox, type Fx } from './engine';
 import { findEntry, type Entry } from './agenda';
@@ -35,6 +36,14 @@ export const toggleEntry: A<[Entry, boolean?, { note?: string; minutes?: number 
   setEntryDone(s, fx, now, e, done ?? !e.done, meta);
 };
 export const toggleKey: A<[string, boolean]> = (s, now, fx, key, done) => {
+  // A chore: log it in its history and move its due date, wherever it was ticked.
+  const cm = key.match(/^task:(.+)@once$/); const ct = cm && s.tasks.find((t) => t.id === cm[1] && t.chore);
+  if (ct) {
+    if (done) completeChore(s, ct.id, now, { via: 'planner' });
+    else { const l = [...ct.chore!.log].reverse().find((x) => (x.kind ?? 'done') === 'done' && x.date === dateKey(now)); if (l) undoChoreLog(s, ct.id, l.id); }
+    delete s.alarms[key];
+    return;
+  }
   const e = findEntry(s, key, dateKey(now));
   if (e) setEntryDone(s, fx, now, e, done);
   else if (done) s.completions[key] = { at: now }; // e.g. undated to-dos
@@ -67,6 +76,7 @@ export const toggleStep: A<[string, string]> = (s, now, fx, entryKey, stepId) =>
   list.push(stepId);
   ((s.stepTimes ??= {})[entryKey] ??= {})[stepId] = now;
   const st = r?.steps.find((x) => x.id === stepId);
+  if (st?.choreId) completeChore(s, st.choreId, now, { via: 'routine' }); // one tick counts for the routine and the chore
   if (st?.medId) {
     // Ticking a medication step logs the dose in the Medication tracker too.
     const m = s.meds.find((x) => x.id === st.medId);

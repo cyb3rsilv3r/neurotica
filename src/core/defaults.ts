@@ -43,6 +43,7 @@ export const DEFAULT_SECTIONS: PlannerSection[] = [
   { id: 'bills', name: 'Bills', color: '#d9574a', icon: '🧾', builtin: 'bills' },
   { id: 'shopping', name: 'Shopping', color: '#25a99c', icon: '🛒', builtin: 'shopping' },
   { id: 'wishlist', name: 'Wishlist', color: '#a07ad8', icon: '✨', builtin: 'wishlist' },
+  { id: 'chores', name: 'Chores', color: '#6aa6b8', icon: '🧹', builtin: 'chores' },
 ];
 
 // New people start with an empty planner. Example data is opt-in (setup or Settings → General).

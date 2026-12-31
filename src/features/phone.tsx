@@ -101,6 +101,14 @@ export function AlarmSettingsTracker() {
 }
 
 // ── Appearance ──────────────────────────────────────────────
+/** Choose the apartment art. Personal rooms only show for the account they were made for. */
+function RoomPicker() {
+  const s = useApp(); const owner = useIsDeveloper();
+  if (!owner) return null;
+  const cur = s.settings.sceneId ?? 'silver';
+  return <Field group label="Your room"><div className="flex gap-1.5">{[['silver', '🪩 Silver’s room'], ['starter', '🏠 Starter apartment']].map(([v, l]) => <button key={v} type="button" aria-pressed={cur === v} onClick={() => set({ sceneId: v })} className={cx('rounded-full border-2 px-3 min-h-10 text-sm font-semibold', cur === v ? 'bg-accent text-accentInk border-accent' : 'border-line')}>{l}</button>)}</div></Field>;
+}
+
 /** Your own photo (a panorama works best) as the bedroom wallpaper. Stays on this device. */
 function Wallpaper() {
   const s = useApp(); const wp = s.settings.wallpaper;
@@ -138,6 +146,8 @@ export function AppearanceTracker() {
       <Field label="Theme"><Segmented value={st.theme} onChange={(theme) => set({ theme })} options={[{ value: 'academia', label: '📜 Academia' }, { value: 'noir', label: '🍷 Dark academia' }, { value: 'cozy', label: '☀️ Cozy day' }, { value: 'night', label: '🌙 Cozy night' }]} /></Field>
       <Toggle checked={st.showLabels} onChange={(v) => set({ showLabels: v })} label="Show object labels" hint="Little name tags on the calendar, bookshelf, fridge… Objects still work with them off." />
       <Toggle checked={st.showHotspots} onChange={(v) => set({ showHotspots: v })} label="Show hotspot outlines" hint="For lining up new artwork. Edit src/scene/bedroom.ts." />
+      <RoomPicker />
+      <Toggle checked={!!st.choresCalm} onChange={(v) => set({ choresCalm: v })} label="Calm chores" hint="The bin never fills up, and overdue chores aren’t shown in red. Everything is still tracked." />
       <Wallpaper />
       <p className="text-xs text-muted mt-2">The bedroom art is a placeholder. Custom artwork and more themes come later.</p>
     </Card>

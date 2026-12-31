@@ -273,3 +273,13 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
 .room-obj, .room-tag { -webkit-tap-highlight-color: transparent; transition: background-color .15s ease, box-shadow .15s ease; border-radius: 16px; }
 .room-tag:active .room-label { background: #fff6e4; transform: scale(.96); }
 .room-obj:focus-visible, .room-tag:focus-visible { outline: 3px solid rgb(var(--accent)); outline-offset: 2px; }
+
+/* Chores bin: a short sparkle after a cleaning session */
+.bin-sparkle::before, .bin-sparkle::after {
+  content: '✦'; position: absolute; color: #fff6c8; text-shadow: 0 0 6px #ffe98a; font-size: 14px;
+  animation: bin-twinkle 1.6s ease-in-out infinite;
+}
+.bin-sparkle::before { left: -10%; top: 5%; }
+.bin-sparkle::after { right: -12%; top: 30%; animation-delay: -.8s; font-size: 11px; }
+@keyframes bin-twinkle { 0%, 100% { opacity: 0; transform: scale(.6) rotate(0deg); } 50% { opacity: 1; transform: scale(1.1) rotate(20deg); } }
+@media (prefers-reduced-motion: reduce) { .bin-sparkle::before, .bin-sparkle::after { animation: none; opacity: .8; } }

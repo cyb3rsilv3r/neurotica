@@ -7,7 +7,7 @@ import { dateKey, MIN } from '../core/time';
 import { Button, Card, Empty, Field, NumberInput, Section, Sheet, Toggle, cx } from '../ui/kit';
 import { AREA_ICON, SETUP_JOBS, areaStatus, setSetupState, setupFirst, setupJobs, setupScore, setupShowCount, statusOf, withLevel, type SetupJob } from '../core/setup';
 import { readPrefs } from '../personal';
-import { KT_PRESETS, KT_STARTERS, addKillTimeTask, dismiss, ktTasks, logProgress, markSuggested, progressText, recommend, setKillTime, type KtContext } from '../core/killtime';
+import { KT_PRESETS, KT_STARTERS, addKillTimeTask, dismiss, finishKt, ktTasks, logProgress, markSuggested, progressText, recommend, setKillTime, type KtContext } from '../core/killtime';
 
 const chip = (on: boolean) => cx('rounded-full border-2 px-3 min-h-9 text-sm font-semibold whitespace-nowrap', on ? 'border-accent bg-accent text-accentInk' : 'border-line bg-surface');
 const TIMES: [string, number | undefined][] = [['2 min', 2], ['5 min', 5], ['10 min', 10], ['15 min', 15], ['30 min', 30], ['An hour', 60]];
@@ -124,7 +124,7 @@ function WorkSheet({ t, onClose }: { t: Task; onClose: () => void }) {
   const mm = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   const log = (finish: boolean) => {
     const minutes = start ? Math.max(1, Math.round(elapsed / 60)) : undefined;
-    act((st) => { logProgress(st, t.id, { units, minutes }, clock()); if (finish) st.completions[`task:${t.id}@once`] = { at: clock() }; });
+    act((st) => { logProgress(st, t.id, { units, minutes }, clock()); if (finish) finishKt(st, t.id, clock()); });
     toast(finish ? 'Finished! ✨' : 'Progress saved. Pick it up any time.', 'good'); onClose();
   };
   return (

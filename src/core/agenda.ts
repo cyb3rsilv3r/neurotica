@@ -49,12 +49,13 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
 
   // Tasks & homework
   for (const t of s.tasks) {
-    const tracker = t.kind === 'homework' ? 'homework' : 'todos';
+    const tracker = t.chore ? 'chores' : t.kind === 'homework' ? 'homework' : 'todos';
     if (!trackerOn(s, tracker)) continue;
+    if (t.chore && (t.chore.paused || (t.chore.snoozedUntil && t.chore.snoozedUntil > today))) continue;
     const course = t.courseId ? s.courses.find((c) => c.id === t.courseId) : undefined;
     const base = {
-      src: 'task' as const, id: t.id, title: t.title, cat: 'planning' as const, tracker, icon: t.kind === 'homework' ? '📚' : '✅',
-      color: course?.color, blocksTime: false, priority: t.priority, alarm: t.alarm, route: route('planning', tracker, t.id),
+      src: 'task' as const, id: t.id, title: t.title, cat: (t.chore ? 'chores' : 'planning') as 'planning', tracker, icon: t.chore ? '🧹' : t.kind === 'homework' ? '📚' : '✅',
+      color: course?.color, blocksTime: false, priority: t.priority, alarm: t.alarm, route: t.chore ? route('chores', 'chores', t.id) : route('planning', tracker, t.id),
       detail: [course?.name, t.assignmentType].filter(Boolean).join(' · ') || undefined,
     };
     if (t.repeat && t.repeat.kind !== 'none') {

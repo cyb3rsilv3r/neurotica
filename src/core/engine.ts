@@ -5,6 +5,7 @@
 // day, gives the same result (alarms ring once per cycle, one-shot
 // reminders are de-duplicated by key).
 // ─────────────────────────────────────────────────────────────
+import { completeChore } from './chores';
 import type { AppState, DateKey, Effect, InboxItem, Lock } from './types';
 import { isPassenger, plansTouching, stageNotes } from './prep';
 import { lastDayStartActivity, latestHours, latestStartAt, morningInProgress, morningRingAt, morningRoutineDone, STILL_THERE_MIN } from './dayStart';
@@ -61,7 +62,7 @@ export function setEntryDone(s: AppState, fx: Fx, now: number, e: Entry, done: b
     }
     case 'routine': {
       const r = s.routines.find((x) => x.id === e.id);
-      if (done) { s.completions[e.key] = { at: now }; if (r) s.stepProgress[e.key] = r.steps.map((x) => x.id); markLinkedMeds(s, now, r?.steps ?? [], e.date); }
+      if (done) { const had = new Set(s.stepProgress[e.key] ?? []); s.completions[e.key] = { at: now }; if (r) s.stepProgress[e.key] = r.steps.map((x) => x.id); markLinkedMeds(s, now, r?.steps ?? [], e.date); for (const st of r?.steps ?? []) if (st.choreId && !had.has(st.id)) completeChore(s, st.choreId, now, { via: 'routine' }); }
       else delete s.completions[e.key];
       break;
     }

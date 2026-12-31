@@ -2,7 +2,7 @@
 import { act, getState as S, now as clock } from '../store/store';
 import { dateKey } from '../core/time';
 import type { AppState, KillTime } from '../core/types';
-import { KT_STARTERS, addKillTimeTask, dismiss, ktTasks, logProgress, markSuggested, readContext, recommend, type KtContext } from '../core/killtime';
+import { KT_STARTERS, addKillTimeTask, dismiss, finishKt, ktTasks, logProgress, markSuggested, readContext, recommend, type KtContext } from '../core/killtime';
 import { io } from './engine';
 import { SETUP_JOBS, setSetupState, setupFirst, setupJobs, setupShowCount, withLevel, type SetupJob } from '../core/setup';
 import { readPrefs } from '../personal';
@@ -69,7 +69,7 @@ function offerTask(id: string, why: string[]) {
   ], onPick: (v) => {
     const today = dateKey(clock());
     if (v === 'bit') { act((s: AppState) => logProgress(s, id, {}, clock())); io.say('Nice, progress saved. It’ll be here when you want to pick it up again.'); }
-    if (v === 'done') { act((s: AppState) => { s.completions[`task:${id}@once`] = { at: clock() }; }); io.say('Done ✨ Look at you.'); }
+    if (v === 'done') { act((s: AppState) => { finishKt(s, id, clock()); }); io.say('Done ✨ Look at you.'); }
     if (v === 'timer') { act((s: AppState) => { s.route = { view: 'tracker', cat: 'planning', tracker: 'killtime' } as never; }); window.dispatchEvent(new Event('neurotica:close-assistant')); }
     if (v === 'today' || v === 'less') { act((s: AppState) => dismiss(s, id, v === 'today' ? 'today' : 'less', today, clock())); io.say('Got it. No penalty, just tuning what I suggest.'); }
   } });

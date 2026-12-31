@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { act, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
-import { ZONES, BEDROOM, type Hotspot } from '../scene/bedroom';
+import { ZONES, sceneFor, type Hotspot, type Scene } from '../scene/bedroom';
+import { useIsDeveloper } from '../foundation/auth';
+import { binState } from '../core/chores';
 import { catMeta, TRACKERS } from '../features/catalog';
 import { usePersonal, TRACKER_MODULE } from '../personal';
 import { agendaFor } from '../core/agenda';
@@ -20,6 +22,8 @@ const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHo
 
 export function Bedroom() {
   const s = useApp();
+  const owner = useIsDeveloper();
+  const BEDROOM = sceneFor(s.settings.sceneId, owner);
   const now = useNow(30_000);
   const scroller = useRef<HTMLDivElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
@@ -87,7 +91,7 @@ export function Bedroom() {
           <img src={wall && BEDROOM.objectsImage ? BEDROOM.objectsImage : BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" style={{ imageRendering: BEDROOM.rendering === 'pixelated' ? 'pixelated' : undefined }} draggable={false} />
           {BEDROOM.hotspots.map((h) => {
             const n = h.badge && roomOn(h.cat) ? badges[h.badge] ?? 0 : 0;
-            return <RoomObject key={h.id} h={h} n={n} labels={s.settings.showLabels} outline={s.settings.showHotspots} />;
+            return <RoomObject key={h.id} sc={BEDROOM} h={h} n={n} labels={s.settings.showLabels} outline={s.settings.showHotspots} bin={h.sprite === 'bin' ? (s.settings.choresCalm ? 'empty' : binState(s, today)) : undefined} sparkle={h.sprite === 'bin' && !s.settings.choresCalm && !!s.choreSparkleAt && now - s.choreSparkleAt < 60_000} />;
           })}
         </div>
         </div>
@@ -109,12 +113,15 @@ const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 function openObject(h: Hotspot) { if (h.tracker) act(A.go, { view: 'tracker', cat: h.cat, tracker: h.tracker }); else act(A.openCategory, h.cat); }
 
 /** One tappable object: a transparent box over the art (at least 44×44), its label and badge. */
-function RoomObject({ h, n, labels, outline }: { h: Hotspot; n: number; labels: boolean; outline: boolean }) {
+function RoomObject({ sc: BEDROOM, h, n, labels, outline, bin, sparkle }: { sc: Scene; h: Hotspot; n: number; labels: boolean; outline: boolean; bin?: 'empty' | 'part' | 'full' | 'over'; sparkle?: boolean }) {
   const meta = catMeta(h.cat);
   const cx0 = h.x + h.w / 2, cy0 = h.y + h.h / 2;
   const name = `${h.label}: ${meta.title}${n ? `, ${n} waiting` : ''}`;
   return (
     <>
+      {bin && <div aria-hidden className={cx('absolute pointer-events-none', sparkle && 'bin-sparkle')} style={{ left: pct(h.x, BEDROOM.width), top: pct(h.y, BEDROOM.height), width: pct(h.w, BEDROOM.width), height: pct(h.h, BEDROOM.height) }}>
+        <img src={`./art/props/bin-${bin}.png`} alt="" className="h-full w-full select-none" style={{ imageRendering: 'pixelated' }} draggable={false} />
+      </div>}
       <button type="button" onClick={() => openObject(h)} aria-label={name}
         className={cx('room-obj absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl', outline && 'outline outline-2 outline-dashed outline-[#e8836b] bg-[#e8836b]/10')}
         style={{ left: pct(cx0, BEDROOM.width), top: pct(cy0, BEDROOM.height), width: `max(44px, ${pct(h.w, BEDROOM.width)})`, height: `max(44px, ${pct(h.h, BEDROOM.height)})` }}>

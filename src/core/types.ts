@@ -35,11 +35,80 @@ export interface AlarmConfig {
   retryMin: number; // "No, I didn't" → ring again after this many minutes
 }
 
-export type CategoryId = 'planning' | 'laptop' | 'routines' | 'wallet' | 'shopping' | 'mirror' | 'wardrobe' | 'pillbox' | 'water' | 'fitness' | 'bookshelf' | 'plant' | 'pets' | 'phone';
+export type CategoryId = 'planning' | 'laptop' | 'routines' | 'wallet' | 'shopping' | 'mirror' | 'wardrobe' | 'pillbox' | 'water' | 'fitness' | 'bookshelf' | 'plant' | 'pets' | 'phone' | 'chores';
 
 // ── Planning ────────────────────────────────────────────────
 export type Priority = 'low' | 'medium' | 'high';
 export interface Subtask { id: ID; title: string; done: boolean }
+
+// ── Chores ──────────────────────────────────────────────────
+/** How the next due date is worked out. */
+export type ChoreMode = 'fixed' | 'after' | 'uses' | 'asneeded' | 'once';
+/** A fixed schedule's pattern, counted from the chore's start date. */
+export type ChoreRule =
+  | { kind: 'days'; every: number }                         // daily / every X days
+  | { kind: 'weekdays'; days: number[]; everyWeeks: number } // specific days, every X weeks
+  | { kind: 'monthday'; day: number; everyMonths: number }   // monthly / every X months
+  | { kind: 'dates'; dates: string[] }                      // specific dates: 'YYYY-MM-DD' or yearly 'MM-DD'
+  | { kind: 'yearly'; month: number; day: number };
+export interface ChoreStep {
+  id: ID; title: string;
+  /** Active minutes (you're doing it). */
+  minutes?: number;
+  /** Passive minutes after this step (the machine is running): you're free meanwhile. */
+  waitMin?: number;
+}
+export interface ChoreSupply { id: ID; name: string; level: 'plenty' | 'low' | 'out' }
+export interface ChoreLog {
+  id: ID; date: DateKey; at: number;
+  /** Actual minutes, when known. */
+  minutes?: number; note?: string;
+  via?: 'chores' | 'planner' | 'killtime' | 'routine' | 'session' | 'neura';
+  kind?: 'done' | 'skip' | 'use';
+  /** The due date before this entry, so undo can put it back. */
+  prevDue?: DateKey; prevUses?: number;
+}
+export type ChoreTrack = 'history' | 'gentle' | 'standard' | 'persistent' | 'accountable';
+export interface ChoreInfo {
+  rooms: ID[];
+  mode: ChoreMode;
+  /** 'after' mode: every N units from when you last did it. */
+  every?: number; unit?: 'day' | 'week' | 'month';
+  /** 'fixed' mode pattern, anchored at `start`. */
+  rule?: ChoreRule; start?: DateKey;
+  /** Times a day (fixed daily). */
+  timesPerDay?: number;
+  /** Only in these months (1–12), e.g. seasonal gutters. */
+  months?: number[];
+  /** 'uses' mode. */
+  usesEvery?: number; uses?: number;
+  window?: 'morning' | 'afternoon' | 'evening' | 'any';
+  energy?: 1 | 2 | 3; effort?: 'sitting' | 'light' | 'active' | 'heavy';
+  supplies?: ChoreSupply[];
+  /** Waiting on supplies: kept out of cleaning sessions until restocked. */
+  blocked?: boolean;
+  steps?: ChoreStep[];
+  track?: ChoreTrack;
+  paused?: boolean;
+  snoozedUntil?: DateKey;
+  log: ChoreLog[];
+  /** Past schedule descriptions, newest last. */
+  freqHistory?: { at: number; desc: string }[];
+  description?: string;
+}
+export interface ChoreRoom { id: ID; name: string; icon: string; hidden?: boolean; order: number; kind?: string }
+/** A cleaning session in progress (or paused, saved for later). */
+export interface ChoreSession {
+  id: ID; startedAt: number; minutes: number; energy?: 1 | 2 | 3; room?: ID;
+  items: { choreId: ID; state: 'todo' | 'done' | 'skipped'; minutes?: number }[];
+  /** Index of the task in focus. */
+  cur: number;
+  /** Timer: when the current run started (null = paused) and time banked before. */
+  runningSince: number | null; bankedMs: number;
+  oneAtATime?: boolean; endedAt?: number;
+}
+/** A passive wait (washer, dryer…) with a reminder to come back. */
+export interface ChoreTimer { id: ID; choreId?: ID; stepId?: ID; label: string; endsAt: number; startedAt: number; done?: boolean }
 
 export interface Task {
   id: ID;
@@ -62,6 +131,8 @@ export interface Task {
   color?: string;
   /** When you plan to DO it (separate from the `due` deadline). date only = on the Agenda; with start = a Timeline block. */
   plan?: { date: DateKey; start?: HHMM; dur?: number };
+  /** Set when this to-do is a household chore (single source of truth: the chore IS this task). */
+  chore?: ChoreInfo;
   /** How many times it has been pushed to another day (for “you keep moving this” nudges). */
   postponed?: number;
   /** Demo item from first launch; never uploaded. */
@@ -106,7 +177,7 @@ export interface PlannerSection {
   name: string;
   color: string;
   icon: string;
-  builtin?: 'inbox' | 'appointments' | 'outings' | 'bills' | 'shopping' | 'wishlist';
+  builtin?: 'inbox' | 'appointments' | 'outings' | 'bills' | 'shopping' | 'wishlist' | 'chores';
   hidden?: boolean;
 }
 
@@ -171,7 +242,7 @@ export interface Checklist { id: ID; name: string; items: string[] }
 export interface Journey { id: ID; fromId: ID; toId: ID; transport: Transport; minutes: number; note?: string }
 
 // ── Routines & accountability ───────────────────────────────
-export interface RoutineStep { id: ID; title: string; minutes?: number; medId?: ID; productId?: ID; optional?: boolean; notes?: string }
+export interface RoutineStep { id: ID; title: string; minutes?: number; medId?: ID; productId?: ID; /** Doing this step counts as doing the chore. */ choreId?: ID; optional?: boolean; notes?: string }
 export interface Routine {
   id: ID;
   name: string;
@@ -443,6 +514,10 @@ export interface Settings {
   showLabels: boolean;
   /** Your own photo as the bedroom wallpaper (kept on this device only). focusY 0–100 = which part of the photo shows; dim 0–60 %. */
   wallpaper?: { photoId: string; focusY: number; dim: number };
+  /** Which apartment art to show ('starter' or a personal room). Missing = the default for this account. */
+  sceneId?: string;
+  /** Calm chores: no filling-up bin, no overdue colours (tracking still works). */
+  choresCalm?: boolean;
   showHotspots: boolean; // outline hotspots to help line up new artwork
   enabledTrackers: Record<string, boolean>; // missing = enabled
   morningTime: HHMM;
@@ -495,6 +570,12 @@ export interface AppState {
   settings: Settings;
   // planning
   tasks: Task[];
+  /** Chores: rooms you've set up, cleaning sessions, and running washer/dryer timers. */
+  choreRooms?: ChoreRoom[];
+  choreSessions?: ChoreSession[];
+  choreTimers?: ChoreTimer[];
+  /** When the last cleaning session finished (the bin sparkles briefly). */
+  choreSparkleAt?: number;
   plannerSections: PlannerSection[];
   courses: Course[];
   events: CalEvent[];

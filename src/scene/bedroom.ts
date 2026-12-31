@@ -29,6 +29,8 @@ export interface Hotspot {
   /** Where the label's centre sits, in art pixels. Omit for an object that shares another's label. */
   label_at?: { x: number; y: number };
   badge?: BadgeKey;
+  /** A drawn prop layered over the art (changes with your data), e.g. the chores bin. */
+  sprite?: 'bin';
 }
 
 export interface Zone { id: string; label: string; icon: string; x0: number; x1: number }
@@ -87,6 +89,7 @@ export const APARTMENT: Scene = {
     { id: 'wardrobe', label: 'Closet', cat: 'wardrobe', x: 1306, y: 230, w: 272, h: 406, label_at: { x: 1442, y: 216 } },
     { id: 'freezer', label: 'Harvest', cat: 'plant', tracker: 'fridge', x: 1584, y: 300, w: 150, h: 126, label_at: { x: 1659, y: 364 } },
     { id: 'fridge', label: 'Food', cat: 'water', tracker: 'food', x: 1584, y: 428, w: 150, h: 206, label_at: { x: 1659, y: 530 } },
+    { id: 'bin', label: 'Chores', cat: 'chores', tracker: 'chores', x: 1556, y: 576, w: 50, h: 66, label_at: { x: 1581, y: 562 }, sprite: 'bin' },
     { id: 'mirror', label: 'Self-care', cat: 'mirror', x: 1746, y: 290, w: 134, h: 346, label_at: { x: 1813, y: 462 } },
     // ── Fitness ──
     { id: 'bands', label: 'Stretching', cat: 'fitness', tracker: 'workouts', x: 1920, y: 300, w: 194, h: 122, label_at: { x: 2017, y: 286 } },
@@ -103,8 +106,22 @@ export const APARTMENT: Scene = {
   ],
 };
 
-/** The scene in use. Later this comes from the person's chosen apartment. */
+/** Silver's own decorated room (same furniture layout, her decorations). Owner account only. */
+export const SILVER: Scene = {
+  ...APARTMENT,
+  image: './art/silver.webp',
+  objectsImage: undefined, // no cut-out wall for this art yet, so the wallpaper photo is off here
+  hotspots: APARTMENT.hotspots.map((h) =>
+    h.id === 'window' ? { ...h, y: 104, h: 186, label_at: { x: 1000, y: 132 } }
+    : h.id === 'plant' ? { ...h, label: 'Habits', x: 752, y: 290, w: 518, h: 116, label_at: { x: 1012, y: 300 } }
+    : h),
+};
+export const SCENES: Record<string, Scene> = { starter: APARTMENT, silver: SILVER };
+/** Which room someone sees: their chosen one, else Silver's room for the owner account, else the starter. */
+export function sceneFor(sceneId: string | undefined, owner: boolean): Scene {
+  return (sceneId && SCENES[sceneId]) || (owner ? SILVER : APARTMENT);
+}
+// Older names, kept so nothing else has to change (starter layout: same boxes and zones in every scene).
 export const SCENE: Scene = APARTMENT;
-// Older names, kept so nothing else has to change.
 export const BEDROOM = SCENE;
 export const ZONES = SCENE.zones;
