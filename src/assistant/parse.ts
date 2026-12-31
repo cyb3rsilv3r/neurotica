@@ -236,6 +236,8 @@ export function isChat(text: string) {
 const TASK_PREFIX = /^(?:(?:please |pls |can you |could you )?(?:add|put|create|make)(?: a)?(?: (?:task|todo|to-do|reminder))?(?: to)?|todo:?|to-?do:?|task:?|remind me to|remind me|i need to|i have to|i've got to|need to|have to|gotta|got to|must|i should|should|don'?t forget to|dont forget to|don'?t let me forget to)\s+/i;
 const DONE_PREFIX = /^(?:i\s+)?(?:just\s+)?(?:finished|completed|did|done with|done|knocked out|got through|crossed off|cleaned|went to|went)\s+/i;
 const SHOP_PREFIX = /^(?:(?:i |we )?(?:need to )?(?:buy|get|grab|pick up|order)|(?:we'?re |i'?m )?(?:out of|running low on|low on)|add\s+(.+?)\s+to (?:the |my )?(?:shopping|grocery|groceries) list)\s+/i;
+const SOCIAL_WORDS = /\b(hang(?:ing)? ?out|meet(?:ing)? up|catch(?:ing)? up with|see(?:ing)? (?!the\b|a\b|my doctor|the doctor)[A-Z]\w+|sleepover|game night|movie night|bbq|cookout|brunch|picnic|dinner at|lunch at|visit(?:ing)? (?:my |grandma|grandpa|mom|dad|[A-Z]))/;
+const ERRAND_WORDS = /\b(errands?|run(?:ning)? to|pop(?:ping)? (?:to|into)|go(?:ing)? to the (?:pharmacy|store|shop|bank|post office|supermarket|grocery store|mall|laundromat|dry cleaners?)|pick(?:ing)? up (?:my |the )?(?:prescription|package|parcel|order|dry cleaning|kids?)|drop(?:ping)? off|grocery run|post office|pharmacy)\b/i;
 const EVENT_WORDS = /\b(appointment|appt|dentist|doctor|dr\.?|therapy|therapist|meeting|interview|class|lecture|party|birthday|wedding|date with|dinner with|lunch with|coffee with|drinks with|concert|flight|shift|exam|haircut|nails|lashes|work|practice|rehearsal|game|appointment)\b/i;
 
 export interface ParseContext { today: DateKey }
@@ -302,7 +304,13 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   if ((m = text.match(SHOP_PREFIX))) {
     const body = m[1] ?? text.slice(m[0].length);
     const items = body.split(/\s*,\s*|\s+and\s+|\s*&\s*/i).map((x) => cap(tidy(x.replace(/^(some|a|an|more)\s+/i, '').replace(/\s+(from|at) .+$/i, '')))).filter(Boolean);
-    if (items.length && !takeDate(body, ctx.today).date) return { k: 'shop', items, text };
+    const when = takeDate(body, ctx.today); const tm = takeTime(when.rest);
+    if (items.length && !when.date && tm.time) {
+      // "pick up milk at 3pm": that's a trip out, not just a list item.
+      const title = cap(tidy(`${m[0].trim().replace(/^(?:i |we )?(?:need to )?/i, '')} ${tm.rest}`.replace(/\s+(at|on|by)$/i, '')));
+      return { k: 'event', title, date: ctx.today, time: tm.time, kind: /\bwith\b/i.test(body) ? 'social' : 'errand', text };
+    }
+    if (items.length && !when.date) return { k: 'shop', items, text };
   }
 
   // Done: "finished the essay", "did laundry", "essay done"
@@ -322,9 +330,10 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   const title = cap(tidy(t.rest.replace(/^(to|that i need to|that i have to)\s+/i, '').replace(/\s+(at|on|by|for)$/i, '')));
 
   const haveIt = /^(?:i have|i've got|ive got|i got|there'?s|i'?m going to|going to)\s+(?:a |an |my |the )?/i.test(text);
-  if (EVENT_WORDS.test(low) && (d.date || time || haveIt) && !/^(?:email|call|text|reply|book|schedule|make|cancel|reschedule|confirm|find)\b/i.test(title)) {
+  const outing = SOCIAL_WORDS.test(text) || ERRAND_WORDS.test(low);
+  if ((EVENT_WORDS.test(low) || outing) && (d.date || time || haveIt) && !/^(?:email|call|text|reply|book|schedule|make|cancel|reschedule|confirm|find)\b/i.test(title)) {
     if (/\bwork\b/i.test(low) && !/\b(work on|homework)\b/i.test(low) && title.replace(/^(i have |i've got |ive got )/i, '').trim().toLowerCase() !== 'work' && !haveIt && !rg.time) { /* "work on x" etc: fall through */ } else {
-    const kind = /\b(dentist|doctor|dr\.?|therapy|therapist|appointment|appt|haircut|nails|lashes)\b/i.test(low) ? 'appointment' : /\b(class|lecture|exam)\b/i.test(low) ? 'class' : /\b(meeting|interview|shift)\b/i.test(low) ? 'work' : /\b(with|party|birthday|wedding|drinks|hang ?out|friends?|dinner with|brunch)\b/i.test(low) ? 'social' : /\b(errand|pick up|grab|get milk|groceries|grocery|pharmacy|post office|drop off|run to|bank|dry cleaning)\b/i.test(low) ? 'errand' : 'event';
+    const kind = /\b(dentist|doctor|dr\.?|therapy|therapist|appointment|appt|haircut|nails|lashes)\b/i.test(low) ? 'appointment' : /\b(class|lecture|exam)\b/i.test(low) ? 'class' : /\b(meeting|interview|shift)\b/i.test(low) ? 'work' : ERRAND_WORDS.test(low) ? 'errand' : SOCIAL_WORDS.test(text) || /\b(with|party|birthday|wedding|drinks|friends?)\b/i.test(low) ? 'social' : 'event';
     return { k: 'event', title: title.replace(/^(i have |i've got |ive got |i got |there'?s |i'?m going to |going to )(an? |my |the )?/i, '').replace(/^./, (c) => c.toUpperCase()), date: d.date ?? (haveIt && !time ? undefined : ctx.today), time, endTime: rg.endTime, ambiguous: rg.ambiguous, kind: /\b(work|shift)\b/i.test(low) && kind === 'event' ? 'work' : kind, text };
     }
   }

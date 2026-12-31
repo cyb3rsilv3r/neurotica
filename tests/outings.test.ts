@@ -36,3 +36,19 @@ describe('habit time slots', () => {
     expect(b.end).toBe('19:15');
   });
 });
+
+describe('telling Neura about outings', () => {
+  const k = (t: string) => (parseMessage(t, { today: '2027-01-02' } as any) as any[])[0];
+  it('plans with people, errands and appointments become the right kind', () => {
+    expect(k('hang out with Sam saturday at 2pm')).toMatchObject({ k: 'event', kind: 'social', title: 'Hang out with Sam' });
+    expect(k('see Ada friday at 7pm')).toMatchObject({ k: 'event', kind: 'social' });
+    expect(k('grab coffee with Jo at 10am')).toMatchObject({ k: 'event', kind: 'social', title: 'Grab coffee with Jo' });
+    expect(k('run to the pharmacy tomorrow at 3pm')).toMatchObject({ k: 'event', kind: 'errand' });
+    expect(k('pick up milk at 3pm')).toMatchObject({ k: 'event', kind: 'errand', title: 'Pick up milk' });
+    expect(k('dentist tomorrow at 3pm')).toMatchObject({ k: 'event', kind: 'appointment' });
+  });
+  it('leaves to-dos and shopping alone', () => {
+    expect(k('call mom at 3pm').k).toBe('task');
+    expect(k('buy milk').k).toBe('shop');
+  });
+});

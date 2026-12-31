@@ -73,10 +73,13 @@ export function createEvent(i: EventInput): Outcome {
   const title = i.title?.trim(); if (!title) return { ok: false, error: 'An event needs a name.' };
   if (!DATE.test(i.date)) return { ok: false, error: 'That date doesn’t look right.' };
   const st = S(); const id = uid('ev');
-  const endTime = i.endTime ?? (i.time ? fromMin(Math.min(toMin(i.time) + 60, 23 * 60 + 59)) : undefined);
+  // Errands are quick trips; plans with people run longer; appointments are about an hour.
+  const len = i.kind === 'errand' ? 20 : i.kind === 'social' ? 120 : 60;
+  const endTime = i.endTime ?? (i.time ? fromMin(Math.min(toMin(i.time) + len, 23 * 60 + 59)) : undefined);
   const remind = i.remindMin === undefined ? 30 : i.remindMin;
   const ev: CalEvent = {
-    id, title, kind: i.kind ?? 'event', schedule: { start: i.date, time: i.time, endTime, rec: { kind: 'none' } }, blocksTime: !!i.time, travelMin: i.travelMin,
+    id, title, kind: i.kind ?? 'event', schedule: { start: i.date, time: i.time, endTime, rec: { kind: 'none' } }, blocksTime: !!i.time && i.kind !== 'errand', travelMin: i.travelMin,
+    ...(i.kind === 'errand' ? { arriveEarlyMin: 0, returnTrip: true } : i.kind === 'appointment' ? { arriveEarlyMin: 10 } : i.kind === 'social' ? { arriveEarlyMin: 0, ...(/birthday|party|bday|shower|wedding/i.test(title) ? { bring: ['🎁 Gift'] } : {}) } : {}),
     ...(i.time && remind != null ? { alarm: { enabled: true, retryMin: st.settings.defaultRetryMin, time: fromMin(Math.max(0, toMin(i.time) - remind)) } } : {}),
   };
   act(A.upsert, 'events', ev);
