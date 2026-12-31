@@ -15,7 +15,7 @@ export type Intent =
   | { k: 'expense'; amount?: number; note: string; category: string; date: DateKey; text: string }
   | { k: 'income'; amount?: number; note: string; date: DateKey; text: string }
   | { k: 'task'; title: string; due?: DateKey; time?: HHMM; remind: boolean; homework: boolean; text: string }
-  | { k: 'event'; title: string; date?: DateKey; time?: HHMM; endTime?: HHMM; ambiguous?: boolean; kind: 'appointment' | 'event' | 'work' | 'social' | 'class'; text: string }
+  | { k: 'event'; title: string; date?: DateKey; time?: HHMM; endTime?: HHMM; ambiguous?: boolean; kind: 'appointment' | 'event' | 'work' | 'social' | 'class' | 'errand'; text: string }
   | { k: 'done'; query: string; text: string }
   | { k: 'meds'; query?: string; text: string }
   | { k: 'shop'; items: string[]; text: string }
@@ -324,7 +324,7 @@ export function parseClause(raw: string, ctx: ParseContext): Intent {
   const haveIt = /^(?:i have|i've got|ive got|i got|there'?s|i'?m going to|going to)\s+(?:a |an |my |the )?/i.test(text);
   if (EVENT_WORDS.test(low) && (d.date || time || haveIt) && !/^(?:email|call|text|reply|book|schedule|make|cancel|reschedule|confirm|find)\b/i.test(title)) {
     if (/\bwork\b/i.test(low) && !/\b(work on|homework)\b/i.test(low) && title.replace(/^(i have |i've got |ive got )/i, '').trim().toLowerCase() !== 'work' && !haveIt && !rg.time) { /* "work on x" etc: fall through */ } else {
-    const kind = /\b(dentist|doctor|dr\.?|therapy|therapist|appointment|appt|haircut|nails|lashes)\b/i.test(low) ? 'appointment' : /\b(class|lecture|exam)\b/i.test(low) ? 'class' : /\b(meeting|interview|shift)\b/i.test(low) ? 'work' : /\b(with|party|birthday|wedding|drinks)\b/i.test(low) ? 'social' : 'event';
+    const kind = /\b(dentist|doctor|dr\.?|therapy|therapist|appointment|appt|haircut|nails|lashes)\b/i.test(low) ? 'appointment' : /\b(class|lecture|exam)\b/i.test(low) ? 'class' : /\b(meeting|interview|shift)\b/i.test(low) ? 'work' : /\b(with|party|birthday|wedding|drinks|hang ?out|friends?|dinner with|brunch)\b/i.test(low) ? 'social' : /\b(errand|pick up|grab|get milk|groceries|grocery|pharmacy|post office|drop off|run to|bank|dry cleaning)\b/i.test(low) ? 'errand' : 'event';
     return { k: 'event', title: title.replace(/^(i have |i've got |ive got |i got |there'?s |i'?m going to |going to )(an? |my |the )?/i, '').replace(/^./, (c) => c.toUpperCase()), date: d.date ?? (haveIt && !time ? undefined : ctx.today), time, endTime: rg.endTime, ambiguous: rg.ambiguous, kind: /\b(work|shift)\b/i.test(low) && kind === 'event' ? 'work' : kind, text };
     }
   }

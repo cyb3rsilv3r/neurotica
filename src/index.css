@@ -259,3 +259,16 @@ input[type='date'], input[type='time'], input[type='datetime-local'], input[type
   .cdl-flame, .cdl-drip { animation: none; }
   .cdl-layer { transition: none; }
 }
+
+/* Room labels: lettered into the scene (like gold leaf on the wallpaper), not stuck-on tags */
+.room-label {
+  font-family: theme('fontFamily.display');
+  font-style: italic; font-weight: 600; font-size: 14px; letter-spacing: .01em;
+  color: #f8ecd6;
+  text-shadow: 0 1px 0 rgba(60, 25, 25, .9), 0 0 8px rgba(40, 15, 15, .75), 0 0 2px rgba(40, 15, 15, .9);
+  pointer-events: none;
+}
+.room-label::after {
+  content: ''; display: block; height: 1px; margin: 1px auto 0; width: 70%;
+  background: linear-gradient(90deg, transparent, rgba(248, 236, 214, .7), transparent);
+}

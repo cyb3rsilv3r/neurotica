@@ -6,6 +6,7 @@ import type { AppState, DayColor, Habit, MorningPlan, Routine, RoutineStep } fro
 import { act, toast, useApp, useNow } from '../store/store';
 import * as A from '../core/actions';
 import { agendaFor, findEntry, type Entry } from '../core/agenda';
+import type { HHMM } from '../core/types';
 import { addDays, dateKey, daysInMonth, fmtDate, fmtDuration, fmtTime, MIN } from '../core/time';
 import { describeRec, occursOn } from '../core/schedule';
 import { habitStreak, stepDone } from '../core/derive';
@@ -280,6 +281,14 @@ export function RoutineRunner({ param }: { param?: string }) {
 }
 
 // ── Habits ──────────────────────────────────────────────────
+/** Everyday time slots people often want on their timeline. */
+const MEALS: { name: string; icon: string; color: string; time: HHMM; end: HHMM; days?: number[] }[] = [
+  { name: 'Breakfast', icon: '🍳', color: '#e0a458', time: '08:00', end: '08:30' },
+  { name: 'Lunch', icon: '🥪', color: '#8ab17d', time: '12:30', end: '13:00' },
+  { name: 'Dinner', icon: '🍝', color: '#c96f7b', time: '18:30', end: '19:15' },
+  { name: 'Meal prep', icon: '🥗', color: '#5f9ea6', time: '16:00', end: '17:00', days: [0] },
+];
+
 export function HabitsTracker() {
   const s = useApp();
   const today = useToday();
@@ -291,7 +300,7 @@ export function HabitsTracker() {
         {s.habits.filter((h) => !h.archived).map((h) => (
           <Card key={h.id}>
             <div className="flex items-center justify-between gap-2">
-              <button onClick={() => setEdit(h)} className="text-left min-w-0"><div className="font-bold truncate">{h.icon} {h.name}</div><div className="text-xs text-muted">{describeRec(h.schedule.rec)} · 🔥 {habitStreak(s, h, today)} streak</div></button>
+              <button onClick={() => setEdit(h)} className="text-left min-w-0"><div className="font-bold truncate">{h.icon} {h.name}</div><div className="text-xs text-muted">{describeRec(h.schedule.rec)}{h.schedule.time ? ` · ${fmtTime(h.schedule.time, s.settings.timeFormat)}${h.schedule.endTime ? `–${fmtTime(h.schedule.endTime, s.settings.timeFormat)}` : ''}` : ''} · 🔥 {habitStreak(s, h, today)} streak</div></button>
             </div>
             <div className="grid grid-cols-7 gap-1.5 mt-3">
               {days.map((d) => {
@@ -310,10 +319,18 @@ export function HabitsTracker() {
         ))}
         {!s.habits.length && <Empty icon="🌱" title="No habits yet" />}
       </div>
+      <div className="mt-4">
+        <div className="text-xs font-bold uppercase tracking-wide text-muted mb-1.5">Quick add (with a time slot on your timeline)</div>
+        <div className="flex flex-wrap gap-1.5">
+          {MEALS.filter((m) => !s.habits.some((h) => !h.archived && h.name === m.name)).map((m) => (
+            <button key={m.name} type="button" onClick={() => setEdit({ id: uid('hb'), name: m.name, icon: m.icon, color: m.color, schedule: { start: today, time: m.time, endTime: m.end, rec: m.days ? { kind: 'weekly', days: m.days } : { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] } } })} className="rounded-full border-2 border-line bg-surface px-3 min-h-10 text-sm font-semibold">{m.icon} {m.name} <span className="font-normal text-muted">{fmtTime(m.time, s.settings.timeFormat)}</span></button>
+          ))}
+        </div>
+      </div>
       <AddButton onClick={() => setEdit({ id: uid('hb'), name: '', icon: '✨', color: '#8ab17d', schedule: { start: today, rec: { kind: 'weekly', days: [0, 1, 2, 3, 4, 5, 6] } } })}>Add habit</AddButton>
       {edit && <FormSheet title="Habit" value={edit} fields={[
         { key: 'name', label: 'Habit', type: 'text', required: true }, { key: 'icon', label: 'Icon', type: 'emoji' }, { key: 'color', label: 'Colour', type: 'color' },
-        { key: 'schedule', label: 'When', type: 'schedule' }, { key: 'alarm', label: 'Alarm', type: 'alarm' }, { key: 'archived', label: 'Archived', type: 'toggle' },
+        { key: 'schedule', label: 'When', type: 'schedule', withEnd: true }, { key: 'alarm', label: 'Alarm', type: 'alarm' }, { key: 'archived', label: 'Archived', type: 'toggle' },
       ]} onClose={() => setEdit(null)} onSave={(h) => act(A.upsert, 'habits', h)} onDelete={s.habits.some((h) => h.id === edit.id) ? () => act(A.remove, 'habits', edit.id) : undefined} />}
     </div>
   );

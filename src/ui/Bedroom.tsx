@@ -84,7 +84,7 @@ export function Bedroom() {
                 className={cx('room-obj absolute rounded-3xl', s.settings.showHotspots && 'outline outline-2 outline-dashed outline-[#e8836b] bg-[#e8836b]/10')}
                 style={{ left: `${(h.x / BEDROOM.width) * 100}%`, top: `${(h.y / BEDROOM.height) * 100}%`, width: `${(h.w / BEDROOM.width) * 100}%`, height: `${(h.h / BEDROOM.height) * 100}%` }}>
                 {n > 0 && <span className="badge-wiggle absolute -top-1 -right-1 min-w-6 h-6 px-1.5 rounded-full text-white text-xs font-bold grid place-items-center shadow" style={{ background: h.cat === 'routines' ? 'rgb(var(--bad))' : meta.color }}>{n}</span>}
-                {s.settings.showLabels && <span className={cx('absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-surface/90 border-2 border-line px-2.5 py-0.5 text-xs font-bold text-ink shadow-sm', h.labelAt === 'top' ? '-top-7' : '-bottom-7')}>{h.label}</span>}
+                {s.settings.showLabels && <span className={cx('room-label absolute whitespace-nowrap select-none', h.labelAt === 'right' ? 'left-full ml-1.5 top-[35%]' : cx('left-1/2 -translate-x-1/2', h.labelAt === 'top' ? '-top-6' : '-bottom-6'))}>{h.label}</span>}
               </button>
             );
           })}

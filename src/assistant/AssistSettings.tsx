@@ -11,7 +11,7 @@ import { configOf, setCheckins, KINDS, INTERVALS } from './checkins';
 import type { AppState } from '../core/types';
 
 const setA = (f: (a: NonNullable<AppState['assist']>) => void) => act((st: AppState) => { f((st.assist ??= { level: 2, byArea: {}, muted: [], shown: {} })); });
-const REFLECT_KINDS: [string, string][] = [['social', 'Social plans'], ['appointment', 'Appointments'], ['work', 'Work shifts'], ['class', 'Classes'], ['event', 'Other events']];
+const REFLECT_KINDS: [string, string][] = [['social', 'Social plans'], ['appointment', 'Appointments'], ['work', 'Work shifts'], ['class', 'Classes'], ['errand', 'Errands'], ['event', 'Other events']];
 const every = (n: number) => (n === 0 ? 'Off' : n < 60 ? `Every ${n} min` : `Every ${n / 60} h`);
 
 export function AssistantSettingsTracker() {

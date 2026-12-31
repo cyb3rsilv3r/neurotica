@@ -57,7 +57,7 @@ export function taskSection(s: AppState, t: Task): PlannerSection {
 }
 export function eventSection(s: AppState, e: CalEvent): PlannerSection {
   if (e.sectionId && sections(s).some((x) => x.id === e.sectionId)) return sectionById(s, e.sectionId);
-  const b = e.kind === 'event' || e.kind === 'social' ? 'outings' : e.kind === 'appointment' ? 'appointments' : 'school';
+  const b = e.kind === 'event' || e.kind === 'social' || e.kind === 'errand' ? 'outings' : e.kind === 'appointment' ? 'appointments' : 'school';
   return sections(s).find((x) => x.id === b) ?? sectionById(s, 'appointments');
 }
 const taskColor = (s: AppState, t: Task) => t.color ?? taskSection(s, t).color;
@@ -130,7 +130,7 @@ export function timelineFor(s: AppState, date: DateKey, today: DateKey) {
     if (h.archived || !h.schedule.time || !occursOn(h.schedule, date)) continue;
     if (!h.area && !trackerOn(s, 'habits')) continue;
     const key = `habit:${h.id}@${date}`;
-    blocks.push({ key, kind: 'habit', id: h.id, title: h.name, icon: h.icon, color: h.color, sectionId: 'routine', date, start: h.schedule.time, end: fromMin(Math.min(toMin(h.schedule.time) + (h.area === 'hygiene' ? 10 : 15), 1439)), done: !!s.completions[key], recurring: true, locked: true });
+    blocks.push({ key, kind: 'habit', id: h.id, title: h.name, icon: h.icon, color: h.color, sectionId: 'routine', date, start: h.schedule.time, end: h.schedule.endTime && h.schedule.endTime > h.schedule.time ? h.schedule.endTime : fromMin(Math.min(toMin(h.schedule.time) + (h.area === 'hygiene' ? 10 : 15), 1439)), done: !!s.completions[key], recurring: true, locked: true });
   }
   // Getting ready, travel and arrive-early blocks for planned events (worked out fresh, never stored).
   const d0 = at(date), d1 = at(addDays(date, 1));

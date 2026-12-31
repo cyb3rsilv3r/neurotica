@@ -176,7 +176,7 @@ export function agendaFor(s: AppState, date: DateKey, today: DateKey): Entry[] {
   return out.sort((a, b) => (a.time ?? '99') .localeCompare(b.time ?? '99') || Number(a.done) - Number(b.done));
 }
 
-export const EVENT_ICONS: Record<string, string> = { appointment: '🩺', event: '🎟️', class: '🏫', work: '💼', study: '📖', social: '🥂' };
+export const EVENT_ICONS: Record<string, string> = { appointment: '🩺', event: '🎟️', class: '🏫', work: '💼', study: '📖', social: '🥂', errand: '🏃' };
 
 export function subSchedule(sub: { nextRenewal: DateKey; cycle: 'weekly' | 'monthly' | 'yearly' }) {
   const day = Number(sub.nextRenewal.slice(8));

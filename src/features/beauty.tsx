@@ -96,7 +96,7 @@ const PRESETS: { name: string; icon: string; time?: string; days?: number[] }[] 
 ];
 const habitFields: FieldSpec<Habit>[] = [
   { key: 'name', label: 'Activity', type: 'text', required: true }, { key: 'icon', label: 'Icon', type: 'emoji' }, { key: 'color', label: 'Colour', type: 'color' },
-  { key: 'schedule', label: 'How often', type: 'schedule' }, { key: 'alarm', label: 'Reminder', type: 'alarm' }, { key: 'archived', label: 'Paused', type: 'toggle' },
+  { key: 'schedule', label: 'How often', type: 'schedule', withEnd: true }, { key: 'alarm', label: 'Reminder', type: 'alarm' }, { key: 'archived', label: 'Paused', type: 'toggle' },
 ];
 
 export function HygieneTracker() {

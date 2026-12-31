@@ -217,13 +217,46 @@ function CourseManager({ onClose }: { onClose: () => void }) {
 }
 
 // ── Events & study sessions ─────────────────────────────────
-const KIND_OPTS = (['appointment', 'event', 'class', 'work', 'social', 'study'] as const).map((k) => ({ value: k, label: `${EVENT_ICONS[k]} ${k[0].toUpperCase()}${k.slice(1)}` }));
+/** The kinds of outing, and what each one changes. */
+export const KIND_INFO: { value: CalEvent['kind']; label: string; eg: string; does: string }[] = [
+  { value: 'appointment', label: '🩺 Appointment', eg: 'doctor, dentist, interview, haircut', does: 'Fixed time. Arrive 10 min early, getting-ready time, reminders to leave.' },
+  { value: 'social', label: '🥂 Plans with people', eg: 'hanging out, birthday party, dinner with friends', does: 'You’re busy. No need to be early. Things to bring (a gift for a party).' },
+  { value: 'errand', label: '🏃 Quick errand', eg: 'getting milk, pharmacy, post office', does: 'Short (20 min) and flexible. Just the trip there and back, no getting ready.' },
+  { value: 'event', label: '🎟️ Event', eg: 'concert, show, game, workshop', does: 'Fixed start. Arrive 15 min early for doors or tickets.' },
+  { value: 'class', label: '🏫 Class', eg: 'lecture, lesson', does: 'Fixed time, usually repeats.' },
+  { value: 'work', label: '💼 Work', eg: 'shift, meeting', does: 'Fixed time, you’re busy.' },
+];
+/** Sensible defaults when you pick a kind (only where you haven't set your own). */
+export function kindDefaults(e: CalEvent, kind: CalEvent['kind']): Partial<CalEvent> {
+  const p: Partial<CalEvent> = { kind };
+  const t = e.schedule.time;
+  const len = (m: number) => (t ? { schedule: { ...e.schedule, endTime: fromMin(Math.min(toMin(t) + m, 1439)) } } : {});
+  if (kind === 'errand') Object.assign(p, { blocksTime: false, arriveEarlyMin: 0, prepRoutineIds: [], returnTrip: true }, len(20));
+  else if (kind === 'appointment') Object.assign(p, { blocksTime: true, arriveEarlyMin: e.arriveEarlyMin || 10 }, e.kind === 'errand' ? len(60) : {});
+  else if (kind === 'event') Object.assign(p, { blocksTime: true, arriveEarlyMin: e.arriveEarlyMin || 15 }, e.kind === 'errand' ? len(120) : {});
+  else if (kind === 'social') {
+    Object.assign(p, { blocksTime: true, arriveEarlyMin: 0 }, e.kind === 'errand' ? len(180) : {});
+    if (/birthday|party|bday|shower|wedding/i.test(e.title) && !(e.bring ?? []).some((b) => /gift|present/i.test(b))) p.bring = [...(e.bring ?? []), '🎁 Gift'];
+  } else Object.assign(p, { blocksTime: true });
+  return p;
+}
+function KindPicker({ d, set }: { d: CalEvent; set: (p: Partial<CalEvent>) => void }) {
+  const cur = KIND_INFO.find((k) => k.value === d.kind);
+  return (
+    <Field group label="What kind of thing is it?">
+      <div className="flex flex-wrap gap-1.5">
+        {KIND_INFO.map((k) => <button key={k.value} type="button" aria-pressed={d.kind === k.value} onClick={() => set(kindDefaults(d, k.value))} className={cx('rounded-full border-2 px-3 min-h-10 text-sm font-semibold', d.kind === k.value ? 'bg-accent text-accentInk border-accent' : 'border-line bg-surface')}>{k.label}</button>)}
+      </div>
+      {cur && <p className="text-xs text-muted mt-1.5"><b className="text-ink">{cur.eg[0].toUpperCase() + cur.eg.slice(1)}.</b> {cur.does}</p>}
+    </Field>
+  );
+}
 const newEvent = (kind: CalEvent['kind'], date: string): CalEvent => ({ id: uid('ev'), title: '', kind, schedule: { start: date, time: '12:00', endTime: '13:00', rec: { kind: 'none' } }, blocksTime: true });
 
 function eventFields(courses: Course[], study: boolean): FieldSpec<CalEvent>[] {
   return [
     { key: 'title', label: study ? 'What are you studying?' : 'Title', type: 'text', required: true },
-    ...(study ? [] : [{ key: 'kind', label: 'Type', type: 'chips', options: KIND_OPTS.filter((k) => k.value !== 'study') } as FieldSpec<CalEvent>]),
+    ...(study ? [] : [{ key: 'kind', label: '', type: 'custom', render: (d, set) => <KindPicker d={d} set={set} /> } as FieldSpec<CalEvent>]),
     { key: 'schedule', label: 'When', type: 'schedule', withEnd: true, startLabel: 'Date' },
     ...(study || courses.length ? [{ key: 'courseId', label: 'Class', type: 'select', options: [{ value: '', label: 'None' }, ...courses.map((c) => ({ value: c.id, label: c.name }))] } as FieldSpec<CalEvent>] : []),
     { key: 'location', label: 'Where', type: 'text' },
@@ -241,7 +274,7 @@ export function StudyTracker({ param }: { param?: string }) { return <EventList 
 function EventList({ study, param }: { study: boolean; param?: string }) {
   const s = useApp();
   const today = useToday();
-  const [edit, setEdit] = useState<CalEvent | null>(() => { if (param?.startsWith('new:')) { const [d, title, kind, tm] = param.slice(4).split('|'); const ev = newEvent(study ? 'study' : ((kind as CalEvent['kind']) || 'appointment'), d || today); if (tm) ev.schedule = { ...ev.schedule, time: tm as never, endTime: fromMin(Math.min(toMin(tm) + 60, 1439)) as never }; return { ...ev, title: decodeURIComponent(title ?? '') }; } return (param && s.events.find((e) => e.id === param)) || null; });
+  const [edit, setEdit] = useState<CalEvent | null>(() => { if (param?.startsWith('new:')) { const [d, title, kind, tm] = param.slice(4).split('|'); const ev = newEvent(study ? 'study' : ((kind as CalEvent['kind']) || 'appointment'), d || today); if (tm) ev.schedule = { ...ev.schedule, time: tm as never, endTime: fromMin(Math.min(toMin(tm) + 60, 1439)) as never }; const e0 = { ...ev, title: decodeURIComponent(title ?? '') }; return { ...e0, ...kindDefaults({ ...e0, kind: 'appointment' }, e0.kind) }; } return (param && s.events.find((e) => e.id === param)) || null; });
   const mine = s.events.filter((e) => (e.kind === 'study') === study);
   const upcoming = useMemo(() => {
     const out: Entry[] = [];
@@ -267,7 +300,7 @@ function EventList({ study, param }: { study: boolean; param?: string }) {
         </Section>
       )}
       <Section title="All">
-        <ListCard>{mine.map((e) => <Row key={e.id} onClick={() => setEdit(e)} leading={<span className="text-xl">{EVENT_ICONS[e.kind]}</span>} title={e.title} sub={`${fmtDate(e.schedule.start)} · ${describeRec(e.schedule.rec)}`} />)}</ListCard>
+        <ListCard>{mine.map((e) => <Row key={e.id} onClick={() => setEdit(e)} leading={<span className="text-xl">{EVENT_ICONS[e.kind]}</span>} title={e.title} sub={`${KIND_INFO.find((k) => k.value === e.kind)?.label.slice(3) ?? ''} · ${fmtDate(e.schedule.start)} · ${describeRec(e.schedule.rec)}`} />)}</ListCard>
       </Section>
       <AddButton onClick={() => setEdit(newEvent(study ? 'study' : 'appointment', today))}>{study ? 'Plan a study session' : 'Add appointment or event'}</AddButton>
       {edit && <FormSheet title={study ? 'Study session' : 'Event'} value={edit} fields={eventFields(s.courses, study)} validate={validateEvent} onClose={() => setEdit(null)} onSave={(e) => { act(A.upsert, 'events', e); act((st) => syncPrepTasks(st, e, nextOccurrence(e.schedule, today) ?? undefined)); }} onDelete={s.events.some((e) => e.id === edit.id) ? () => { act(A.remove, 'events', edit.id); act((st) => syncPrepTasks(st, { ...edit, prepTasks: [] }, undefined)); } : undefined} />}

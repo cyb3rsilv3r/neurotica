@@ -129,7 +129,7 @@ export function parseQuick(text: string, today: DateKey, defaultSection: string)
 }
 
 const TYPES = [
-  { id: 'todo', label: '✅ To-do' }, { id: 'appointment', label: '🩺 Appointment' }, { id: 'event', label: '🎉 Event / plans' },
+  { id: 'todo', label: '✅ To-do' }, { id: 'appointment', label: '🩺 Appointment' }, { id: 'event', label: '🥂 Plans with people' }, { id: 'errand', label: '🏃 Quick errand' },
   { id: 'homework', label: '📚 Homework' }, { id: 'bill', label: '🧾 Bill' }, { id: 'shopping', label: '🛒 Shopping' },
   { id: 'killtime', label: '⏳ Whenever I’m free' }, { id: 'goal', label: '🎯 Goal' },
 ];
@@ -154,6 +154,7 @@ export function QuickAdd({ sectionId, onSection, accent }: { sectionId: string; 
     if (id === 'todo') go('planning', 'todos', `new:${q.due ?? ''}|${title}`);
     if (id === 'appointment') go('planning', 'events', `new:${d}|${title}|appointment|${q.dueTime ?? ''}`);
     if (id === 'event') go('planning', 'events', `new:${d}|${title}|social|${q.dueTime ?? ''}`);
+    if (id === 'errand') go('planning', 'events', `new:${d}|${title}|errand|${q.dueTime ?? ''}`);
     if (id === 'homework') go('laptop', 'homework', `new:${q.due ?? ''}|${title}`);
     if (id === 'bill') go('wallet', 'bills', `new:${title}`);
     if (id === 'killtime') go('planning', 'killtime', `add:${title}`);

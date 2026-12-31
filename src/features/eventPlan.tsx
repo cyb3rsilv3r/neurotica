@@ -56,7 +56,7 @@ export function PlanBreakdown({ plan, tf }: { plan: EventPlan; tf: '12h' | '24h'
 
 export function EventPlanning({ d, set }: { d: CalEvent; set: (p: Partial<CalEvent>) => void }) {
   const s = useApp();
-  const [open, setOpen] = useState(isPlanned(d));
+  const [open, setOpen] = useState(isPlanned(d) || ['appointment', 'social', 'errand', 'event'].includes(d.kind));
   const [newPlace, setNewPlace] = useState('');
   const [item, setItem] = useState('');
   const [customise, setCustomise] = useState<string | null>(null);

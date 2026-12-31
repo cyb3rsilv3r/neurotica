@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 import type { CategoryId } from '../core/types';
 
-export interface Hotspot { cat: CategoryId; label: string; /** Open this page directly instead of the object's first page. */ tracker?: string; x: number; y: number; w: number; h: number; /** Where the name tag sits when labels are on. */ labelAt?: 'top' | 'bottom' }
+export interface Hotspot { cat: CategoryId; label: string; /** Open this page directly instead of the object's first page. */ tracker?: string; x: number; y: number; w: number; h: number; /** Where the name tag sits when labels are on. */ labelAt?: 'top' | 'bottom' | 'right' }
 
 export const BEDROOM = {
   image: './art/bedroom.svg',
@@ -20,7 +20,7 @@ export const BEDROOM = {
   // Left to right, roughly in the order you'd reach for them.
   hotspots: [
     { cat: 'planning', label: 'Calendar', x: 325, y: 190, w: 255, h: 370, labelAt: 'top' },
-    { cat: 'laptop', label: 'Laptop', x: 336, y: 570, w: 214, h: 140 },
+    { cat: 'laptop', label: 'Laptop', x: 336, y: 570, w: 214, h: 140, labelAt: 'right' },
     { cat: 'wallet', label: 'Safe', x: 802, y: 836, w: 172, h: 150 },
     { cat: 'shopping', label: 'Shopping bag', x: 1112, y: 760, w: 160, h: 235 },
     { cat: 'plant', label: 'Window garden', tracker: 'garden', x: 1326, y: 134, w: 368, h: 486, labelAt: 'top' },

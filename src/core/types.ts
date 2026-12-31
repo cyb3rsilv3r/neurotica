@@ -112,7 +112,7 @@ export interface PlannerSection {
 
 export interface Course { id: ID; name: string; color: string }
 
-export type EventKind = 'appointment' | 'event' | 'class' | 'work' | 'study' | 'social';
+export type EventKind = 'appointment' | 'event' | 'class' | 'work' | 'study' | 'social' | 'errand';
 export interface CalEvent {
   id: ID;
   title: string;
