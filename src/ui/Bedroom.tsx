@@ -15,6 +15,7 @@ import { SettleCard } from './Settle';
 import { WeeklyNudge } from '../features/weekly';
 import { WindowGarden } from '../features/garden';
 import { Settings } from 'lucide-react';
+import { usePhoto } from '../services/photos';
 
 const fmtHHMM = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -37,6 +38,7 @@ export function Bedroom() {
     pets: agendaFor(s, today, today).filter((e) => e.src === 'petcare' && !e.done && (!e.time || e.time <= fmtHHMM(now))).length,
   };
   const P = usePersonal();
+  const wall = usePhoto(s.settings.wallpaper?.photoId);
   const zoneAt = (el: HTMLElement) => { const art = (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth * BEDROOM.width; return (ZONES.find((z) => art >= z.x0 && art < z.x1) ?? ZONES[ZONES.length - 1]).id; };
   const [zone, setZone] = useState('desk');
   useEffect(() => { const el = scroller.current; if (el) setZone(zoneAt(el)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -71,7 +73,12 @@ export function Bedroom() {
       )}
       <div ref={scroller} onScroll={(e) => { sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft)); setZone(zoneAt(e.currentTarget)); }} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Bedroom. Scroll sideways to see the whole room.">
         <div className="relative h-full mx-auto" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
-          <img src={BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
+          {wall && <div aria-hidden className="absolute inset-x-0 pointer-events-none overflow-hidden" style={{ top: `${(BEDROOM.wall.y0 / BEDROOM.height) * 100}%`, height: `${((BEDROOM.wall.y1 - BEDROOM.wall.y0) / BEDROOM.height) * 100}%`, background: '#3a2226' }}>
+            <img src={wall} alt="" className="h-full w-full object-cover select-none" style={{ objectPosition: `50% ${s.settings.wallpaper?.focusY ?? 50}%` }} draggable={false} />
+            {/* a soft wash so the room's objects and labels still read on any photo */}
+            <div className="absolute inset-0" style={{ background: `rgba(30, 12, 16, ${(s.settings.wallpaper?.dim ?? 25) / 100})` }} />
+          </div>}
+          <img src={wall ? BEDROOM.objectsImage : BEDROOM.image} alt="" className="absolute inset-0 h-full w-full select-none pointer-events-none" draggable={false} />
           {/* The window follows your real time of day (the painted sky is dusk). */}
           {sky && <div aria-hidden className="absolute pointer-events-none transition-[background] duration-[2000ms]" style={{ left: `${((698 + 650) / BEDROOM.width) * 100}%`, top: `${(156 / BEDROOM.height) * 100}%`, width: `${(324 / BEDROOM.width) * 100}%`, height: `${(290 / BEDROOM.height) * 100}%`, background: sky, borderRadius: '0.4%' }} />}
           {/* Fruits of your labour: habit plants growing in the window box */}

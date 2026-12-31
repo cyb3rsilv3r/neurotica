@@ -35,6 +35,8 @@ export const MANUAL: Topic[] = [
     go: { label: 'Open feature settings', route: T('tracker', 'phone', 'personalize') } },
   { id: 'labels', section: 'Getting around', title: 'Showing names on objects', words: 'labels names tags objects what is appearance',
     body: 'Phone → Settings → Appearance → show room labels puts a little name under every object.', go: { label: 'Open Appearance', route: T('tracker', 'phone', 'appearance') } },
+  { id: 'wallpaper', section: 'Getting around', title: 'Your own room wallpaper', words: 'wallpaper background photo picture panorama panoramic wall change room',
+    body: 'Phone → Settings → Appearance → Room wallpaper. Pick a photo from your device (a panorama fits best), slide it up or down, and soften it so things stand out. It stays on this device.', go: { label: 'Open Appearance', route: T('tracker', 'phone', 'appearance') } },
 
   // Planner
   { id: 'add-task', section: 'Planner', title: 'Adding a task', words: 'add task todo new create quick type date time priority',

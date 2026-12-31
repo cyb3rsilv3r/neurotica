@@ -12,7 +12,7 @@ import * as A from '../core/actions';
 import { activeLocks, activeOverride } from '../core/engine';
 import { fmtDuration, relDay, dateKey, fmtTime } from '../core/time';
 import { services } from '../services';
-import { loadPhoto } from '../services/photos';
+import { deletePhoto, loadPhoto, savePhoto, usePhoto } from '../services/photos';
 import { initialState } from '../core/defaults';
 import { Badge, Button, Card, Chips, Empty, Field, NativeTag, NumberInput, Section, Segmented, SimTag, Toggle, askConfirm, cx } from '../ui/kit';
 import { CATEGORIES, TRACKERS } from './catalog';
@@ -101,6 +101,36 @@ export function AlarmSettingsTracker() {
 }
 
 // ── Appearance ──────────────────────────────────────────────
+/** Your own photo (a panorama works best) as the bedroom wallpaper. Stays on this device. */
+function Wallpaper() {
+  const s = useApp(); const wp = s.settings.wallpaper;
+  const img = usePhoto(wp?.photoId);
+  const [busy, setBusy] = useState(false);
+  const pick = async (f?: File) => {
+    if (!f) return; setBusy(true);
+    try { const id = await savePhoto(f, 3600); const old = wp?.photoId; set({ wallpaper: { photoId: id, focusY: 50, dim: 25 } }); if (old) void deletePhoto(old); toast('Wallpaper up ✨ Head back to the room to see it.', 'good'); }
+    catch { toast('Couldn’t read that picture. Try a JPEG or PNG.', 'warn'); }
+    finally { setBusy(false); }
+  };
+  const tune = (p: Partial<NonNullable<typeof wp>>) => wp && set({ wallpaper: { ...wp, ...p } });
+  return (
+    <div className="rounded-2xl border-2 border-line p-3 mt-3">
+      <div className="font-bold">🖼️ Room wallpaper</div>
+      <p className="text-xs text-muted mt-0.5">Use a photo from your device. A wide panorama fits the room best. It stays on this device and isn’t uploaded.</p>
+      {img && <div className="mt-2 rounded-xl overflow-hidden border border-line h-20 relative"><img src={img} alt="Your wallpaper" className="h-full w-full object-cover" style={{ objectPosition: `50% ${wp?.focusY ?? 50}%` }} /><div className="absolute inset-0" style={{ background: `rgba(30,12,16,${(wp?.dim ?? 25) / 100})` }} /></div>}
+      <label className={cx('mt-2 flex items-center justify-center rounded-full border-2 border-accent min-h-11 font-bold text-sm cursor-pointer', busy && 'opacity-60')}>
+        {busy ? 'Saving…' : img ? 'Choose a different photo' : 'Choose a photo'}
+        <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+      </label>
+      {wp && <>
+        <Field label="Which part shows"><input type="range" min={0} max={100} value={wp.focusY} onChange={(e) => tune({ focusY: Number(e.target.value) })} aria-label="Move the photo up or down" className="w-full accent-accent" /></Field>
+        <Field label="Soften it so things stand out"><input type="range" min={0} max={60} value={wp.dim} onChange={(e) => tune({ dim: Number(e.target.value) })} aria-label="How much to soften the photo" className="w-full accent-accent" /></Field>
+        <button type="button" onClick={() => { const old = wp.photoId; set({ wallpaper: undefined }); void deletePhoto(old); }} className="text-sm underline text-muted mt-1">Back to the original wallpaper</button>
+      </>}
+    </div>
+  );
+}
+
 export function AppearanceTracker() {
   const s = useApp(); const st = s.settings;
   return (
@@ -108,6 +138,7 @@ export function AppearanceTracker() {
       <Field label="Theme"><Segmented value={st.theme} onChange={(theme) => set({ theme })} options={[{ value: 'academia', label: '📜 Academia' }, { value: 'noir', label: '🍷 Dark academia' }, { value: 'cozy', label: '☀️ Cozy day' }, { value: 'night', label: '🌙 Cozy night' }]} /></Field>
       <Toggle checked={st.showLabels} onChange={(v) => set({ showLabels: v })} label="Label objects in the bedroom" hint="Small name tags under the calendar, wallet, plant…" />
       <Toggle checked={st.showHotspots} onChange={(v) => set({ showHotspots: v })} label="Show hotspot outlines" hint="For lining up new artwork. Edit src/scene/bedroom.ts." />
+      <Wallpaper />
       <p className="text-xs text-muted mt-2">The bedroom art is a placeholder. Custom artwork and more themes come later.</p>
     </Card>
   );

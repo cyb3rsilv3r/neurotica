@@ -107,7 +107,7 @@ export const TRACKERS: TrackerMeta[] = [
   { id: 'inbox', cat: 'phone', title: 'Notification inbox', icon: '📥', blurb: 'Everything I’ve nudged you about', required: true, summary: (s) => { const u = s.inbox.filter((i) => !i.read).length; return u ? `${u} unread` : 'All read'; } },
   { id: 'reminders', cat: 'phone', title: 'Reminder preferences', icon: '🔔', blurb: 'Notifications, quiet hours', required: true },
   { id: 'alarmsettings', cat: 'phone', title: 'Alarm settings', icon: '⏰', blurb: 'Sound, retries, strict mode', required: true },
-  { id: 'appearance', cat: 'phone', title: 'Appearance', icon: '🎨', blurb: 'Theme and room labels', required: true },
+  { id: 'appearance', cat: 'phone', title: 'Appearance', icon: '🎨', blurb: 'Theme, room labels and wallpaper', required: true },
   { id: 'trackers', cat: 'phone', title: 'Tracker customisation', icon: '🧩', blurb: 'Turn trackers on or off', required: true },
   { id: 'general', cat: 'phone', title: 'General', icon: '⚙️', blurb: 'Name, times, data', required: true },
 ];

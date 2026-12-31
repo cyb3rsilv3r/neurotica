@@ -125,6 +125,7 @@ export const MENU: Group[] = [
   { id: 'settings', label: 'Settings', icon: '⚙️', actions: [
     { id: 'meter', label: 'Change Neurometer', icon: '♡', run: { fn: meterAsk } },
     { id: 'involve', label: 'Neura’s involvement', icon: '🤝', run: { say: 'how involved' } },
+    { id: 'wallpaper', label: 'Change room wallpaper', icon: '🖼️', run: { open: ['phone', 'appearance'] } },
     { id: 'style', label: 'Communication style', icon: '💬', run: { open: ['phone', 'assistant'] } },
     { id: 'reminders', label: 'Reminder preferences', icon: '🔔', run: { open: ['phone', 'reminders'] } },
     { id: 'accountability', label: 'Accountability settings', icon: '⚖️', run: { open: ['phone', 'alarmsettings'] } },

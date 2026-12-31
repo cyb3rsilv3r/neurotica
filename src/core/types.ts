@@ -441,6 +441,8 @@ export interface Settings {
   timeFormat: '12h' | '24h';
   weekStart: 0 | 1;
   showLabels: boolean;
+  /** Your own photo as the bedroom wallpaper (kept on this device only). focusY 0–100 = which part of the photo shows; dim 0–60 %. */
+  wallpaper?: { photoId: string; focusY: number; dim: number };
   showHotspots: boolean; // outline hotspots to help line up new artwork
   enabledTrackers: Record<string, boolean>; // missing = enabled
   morningTime: HHMM;

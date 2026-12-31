@@ -13,6 +13,10 @@ export interface Hotspot { cat: CategoryId; label: string; /** Open this page di
 
 export const BEDROOM = {
   image: './art/bedroom.svg',
+  /** Same room with the wall left empty, drawn over a wallpaper photo. */
+  objectsImage: './art/bedroom-objects.svg',
+  /** The wallpapered part of the wall, in art units (below the crown, above the wainscot). */
+  wall: { y0: 34, y1: 740 },
   width: 4780,
   height: 1300,
   /** Where the room starts scrolled to on a phone (0–1 of the scrollable width). */
