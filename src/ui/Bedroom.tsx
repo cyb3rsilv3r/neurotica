@@ -77,9 +77,7 @@ export function Bedroom() {
         </div>
       )}
       <div ref={scroller} onScroll={(e) => { sessionStorageSet('neurotica.roomScroll', String(e.currentTarget.scrollLeft)); setZone(zoneAt(e.currentTarget)); }} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden no-scrollbar snap-x" aria-label="Apartment. Scroll sideways to see the whole room.">
-        {/* a little floor either side, so things at the ends can be scrolled out from under the round buttons */}
-        <div className="h-full flex w-max mx-auto" style={{ background: '#1d1214' }}>
-        <div className="h-full w-16 shrink-0" aria-hidden style={{ background: 'linear-gradient(90deg, #1d1214, #2e1b1f)' }} />
+        <div className="h-full flex w-max mx-auto">
         <div ref={artRef} className="relative h-full shrink-0" style={{ aspectRatio: `${BEDROOM.width} / ${BEDROOM.height}` }}>
           {/* 1. your wallpaper photo (optional)  2. the artwork  3. objects, labels and badges, drawn separately from the art */}
           {wall && BEDROOM.objectsImage && <div aria-hidden className="absolute inset-x-0 pointer-events-none overflow-hidden" style={{ top: `${(BEDROOM.wall.y0 / BEDROOM.height) * 100}%`, height: `${((BEDROOM.wall.y1 - BEDROOM.wall.y0) / BEDROOM.height) * 100}%`, background: '#3a2226' }}>
@@ -92,7 +90,6 @@ export function Bedroom() {
             return <RoomObject key={h.id} h={h} n={n} labels={s.settings.showLabels} outline={s.settings.showHotspots} />;
           })}
         </div>
-        <div className="h-full w-16 shrink-0" aria-hidden style={{ background: 'linear-gradient(270deg, #1d1214, #2e1b1f)' }} />
         </div>
       </div>
       <button type="button" data-tour="settings" onClick={() => act(A.go, { view: 'tracker', cat: 'phone', tracker: 'settings' })} aria-label="Settings"
