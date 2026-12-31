@@ -14,6 +14,16 @@ import { FormSheet, type FieldSpec } from '../ui/forms';
 import { AddButton, ListCard, Row } from './shared';
 import { useToday } from './planning';
 import { toast } from '../store/store';
+import { petCountToday } from '../core/petcount';
+
+/** “Fed 3× · last 11:40am · walked 1×” for today. */
+function TodayTally({ pet, day, tf, className }: { pet: Pet; day: string; tf: '12h' | '24h'; className?: string }) {
+  const s = useApp();
+  const kinds: [PetCareKind, string][] = [['feed', 'Fed'], ['walk', 'Walked'], ['meds', 'Meds'], ['litter', 'Litter'], ['play', 'Played'], ['groom', 'Groomed']];
+  const parts = kinds.map(([k, l]) => ({ l, ...petCountToday(s, pet.id, k, day) })).filter((x) => x.count > 0);
+  if (!parts.length) return null;
+  return <div className={cx('text-xs text-muted', className)}>{parts.map((x, i) => <span key={x.l}>{i ? ' · ' : ''}<b className="text-ink">{x.l} {x.count}×</b>{x.last && i === 0 ? ` (last ${fmtTime(x.last, tf)})` : ''}</span>)}</div>;
+}
 
 const SPECIES: { value: PetSpecies; label: string; emoji: string }[] = [
   { value: 'dog', label: 'Dog', emoji: '🐶' }, { value: 'cat', label: 'Cat', emoji: '🐱' }, { value: 'bird', label: 'Bird', emoji: '🐦' },
@@ -78,6 +88,7 @@ export function PetsTracker({ param }: { param?: string }) {
               <div className="font-bold mt-2 truncate">{p.name}</div>
               <div className="text-xs text-muted truncate">{[p.breed || SPECIES.find((x) => x.value === p.species)?.label, age(p.birthday, today)].filter(Boolean).join(' · ')}</div>
               <div className="mt-1.5">{jobs.length ? <Badge tone={done === jobs.length ? 'good' : 'accent'}>{done}/{jobs.length} done today</Badge> : <Badge>No jobs today</Badge>}</div>
+              <TodayTally pet={p} day={today} tf={s.settings.timeFormat} className="mt-1" />
             </Card>
           );
         })}
@@ -132,6 +143,7 @@ function PetDetail({ pet, onEdit }: { pet: Pet; onEdit: () => void }) {
     <div>
       {pet.photoId && <Photo id={pet.photoId} className="w-full h-48 rounded-2xl mb-3" />}
       <div className="text-sm text-muted">{[SPECIES.find((x) => x.value === pet.species)?.label, pet.breed, age(pet.birthday, today)].filter(Boolean).join(' · ')}</div>
+      <TodayTally pet={pet} day={today} tf={tf} className="mt-2 text-sm" />
       {pet.allergies && <div className="mt-2 rounded-2xl border-2 border-bad/40 bg-bad/5 p-2.5 text-sm"><b>⚠️ Allergies:</b> {pet.allergies}</div>}
 
       <div className="grid grid-cols-4 gap-2 mt-3">

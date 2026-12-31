@@ -4,6 +4,9 @@ const local = new LocalStore(new MemoryDB());
 vi.mock('../src/foundation', () => ({ local, useLocal: () => local }));
 (globalThis as any).window ??= globalThis;
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+vi.useFakeTimers({ toFake: ['Date'] });
+const at = (hm: string) => vi.setSystemTime(new Date(`2027-01-04T${hm}:00`));
+at('12:00');
 const store = await import('../src/store/store');
 const A = await import('../src/core/actions');
 const E = await import('../src/assistant/engine');
@@ -28,6 +31,7 @@ describe('pet care', () => {
     expect(e.map((x) => x.title).sort()).toEqual(['Dinner · Miso', 'Evening walk · Luna', 'Vaccines · Luna']);
   });
   it('"walked Luna" ticks off her walk; "fed the cat" ticks off Miso’s dinner', async () => {
+    at('18:30');
     await E.send('walked Luna');
     await E.send('fed the cat');
     expect(S().completions[`petcare:c-walk@${t}`]).toBeTruthy();
@@ -36,6 +40,22 @@ describe('pet care', () => {
   it('an unscheduled extra is logged on the pet, not lost', async () => {
     await E.send('fed Luna');
     expect(S().pets.find((p) => p.id === 'p-luna')!.log.some((l) => l.kind === 'feed')).toBe(true);
+  });
+  it('a morning feed never ticks off tonight’s dinner; it is logged as an extra', async () => {
+    store.act(A.toggleKey, `petcare:c-feed@${t}`, false);
+    at('09:00');
+    await E.send('fed the cat');
+    expect(S().completions[`petcare:c-feed@${t}`]).toBeFalsy();
+    expect(S().pets.find((p) => p.id === 'p-miso')!.log.filter((l) => l.kind === 'feed' && l.date === t).length).toBe(1);
+  });
+  it('"fed Miso 3 times" counts three feeds, and today’s tally shows them', async () => {
+    const { petCountToday } = await import('../src/core/petcount');
+    at('10:00');
+    const before = petCountToday(S(), 'p-miso', 'feed', t).count;
+    await E.send('fed Miso 3 times');
+    expect(petCountToday(S(), 'p-miso', 'feed', t).count).toBe(before + 3);
+    expect(E.petTimes('fed the cat twice')).toBe(2);
+    expect(E.petTimes('fed the cat')).toBe(1);
   });
   it('"finished the essay" is not mistaken for pet care', async () => {
     const before = S().pets.find((p) => p.id === 'p-luna')!.log.length;

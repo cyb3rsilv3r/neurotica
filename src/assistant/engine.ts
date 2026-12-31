@@ -10,6 +10,7 @@
 // Conversation text is kept in memory only; preferences live in the
 // structured settings tables, not in chat history.
 // ─────────────────────────────────────────────────────────────
+import { petCountToday } from '../core/petcount';
 import { isHowQuestion, searchManual, type Topic } from './manual';
 import { act, getState, now as clock } from '../store/store';
 import * as A from '../core/actions';
@@ -524,6 +525,16 @@ const PET_KIND: [RegExp, PetCareKind][] = [
   [/\b(cleaned|changed)\b.*\b(tank|cage|bowl|hutch|enclosure)\b/i, 'clean'],
 ];
 const SPECIES_WORDS: [RegExp, string][] = [[/\b(dogs?|puppy|pup|doggo)\b/i, 'dog'], [/\b(cats?|kitty|kitten)\b/i, 'cat'], [/\b(fish)\b/i, 'fish'], [/\b(birds?)\b/i, 'bird'], [/\b(rabbits?|bunny|bunnies)\b/i, 'rabbit']];
+const PET_WINDOW_MIN = 120;
+const PET_VERB: Partial<Record<PetCareKind, string>> = { feed: 'fed', walk: 'walked', meds: 'meds', litter: 'litter scooped', groom: 'groomed', play: 'played', clean: 'cleaned' };
+/** "fed the cat 3 times", "twice", "three times" → 3. Capped at 10 so a typo can't flood the log. */
+export function petTimes(text: string): number {
+  const W: Record<string, number> = { once: 1, twice: 2, thrice: 3, two: 2, three: 3, four: 4, five: 5, six: 6 };
+  const m = text.match(/\b(\d+|two|three|four|five|six)\s*(?:x|times)\b|\b(once|twice|thrice)\b/i);
+  if (!m) return 1;
+  const v = m[1] ? (W[m[1].toLowerCase()] ?? Number(m[1])) : W[m[2].toLowerCase()];
+  return Math.max(1, Math.min(10, v || 1));
+}
 function petAction(text: string): ReceiptLine[] | null {
   const st = S(); const pets = (st.pets ?? []).filter((p) => !p.archived);
   if (!pets.length || !trackerEnabled('pets')) return null;
@@ -535,15 +546,21 @@ function petAction(text: string): ReceiptLine[] | null {
   if (!targets.length && /\b(the pets|the animals|everyone|all of them)\b/i.test(text)) targets = pets;
   if (!targets.length) return null;
   const t = today(); const nowMin = toMin(hhmm(clock()));
+  const times = petTimes(text);
   const lines: ReceiptLine[] = [];
   for (const pet of targets) {
-    const careIds = new Set((st.petCare ?? []).filter((c) => c.petId === pet.id && c.kind === kind).map((c) => c.id));
-    const open = agendaFor(S(), t, t).filter((e) => e.src === 'petcare' && careIds.has(e.id) && !e.done)
-      .sort((a, b) => Math.abs(toMin(a.time ?? '12:00') - nowMin) - Math.abs(toMin(b.time ?? '12:00') - nowMin));
-    if (open[0]) { lines.push(complete(open[0].key, open[0].title)); continue; }
-    const logId = uid('pl');
-    act((s: AppState) => { const p = s.pets.find((x) => x.id === pet.id); if (p) p.log.push({ id: logId, date: t, time: hhmm(clock()), kind }); });
-    lines.push(line(`🐾 Logged ${kind === 'feed' ? 'a feed' : kind === 'meds' ? 'meds' : `a ${kind}`} for ${pet.name}`, () => act((s: AppState) => { const p = s.pets.find((x) => x.id === pet.id); if (p) p.log = p.log.filter((l) => l.id !== logId); })));
+    for (let n = 0; n < times; n++) {
+      const careIds = new Set((S().petCare ?? []).filter((c) => c.petId === pet.id && c.kind === kind).map((c) => c.id));
+      // Only tick off a scheduled job that's due around now (within 2 hours), so a 9am feed never ticks off dinner.
+      const open = agendaFor(S(), t, t).filter((e) => e.src === 'petcare' && careIds.has(e.id) && !e.done && (!e.time || Math.abs(toMin(e.time) - nowMin) <= PET_WINDOW_MIN))
+        .sort((a, b) => Math.abs(toMin(a.time ?? '12:00') - nowMin) - Math.abs(toMin(b.time ?? '12:00') - nowMin));
+      if (open[0]) { lines.push(complete(open[0].key, open[0].title)); continue; }
+      const logId = uid('pl');
+      act((s: AppState) => { const p = s.pets.find((x) => x.id === pet.id); if (p) p.log.push({ id: logId, date: t, time: hhmm(clock()), kind }); });
+      lines.push(line(`🐾 Logged ${kind === 'feed' ? 'a feed' : kind === 'meds' ? 'meds' : `a ${kind}`} for ${pet.name}`, () => act((s: AppState) => { const p = s.pets.find((x) => x.id === pet.id); if (p) p.log = p.log.filter((l) => l.id !== logId); })));
+    }
+    const c = petCountToday(S(), pet.id, kind, t);
+    if (times > 1 || c.count > 1) lines.push(line(`${pet.emoji ?? '🐾'} ${pet.name}: ${PET_VERB[kind] ?? kind} ${c.count}× today`));
   }
   return lines;
 }
