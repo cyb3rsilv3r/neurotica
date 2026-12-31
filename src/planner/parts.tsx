@@ -1,6 +1,6 @@
 // Shared StrucDoist pieces: item rows, the editor sheet, quick add.
-import { useEffect, useState } from 'react';
-import { Flag, Lock, Repeat, Clock, Trash2, CalendarClock } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Flag, Lock, Repeat, Clock, Trash2, CalendarClock, Pencil } from 'lucide-react';
 import { act, getState, now as clock, toast, useApp } from '../store/store';
 import * as A from '../core/actions';
 import * as C from '../core/commands';
@@ -23,7 +23,57 @@ export function toggleDone(i: Item) {
   if (!was) undoToast(`Done: ${i.title}`, () => act(A.toggleKey, i.key, false));
 }
 
-export function ItemRow({ item, from, onOpen, dim, compact, showDate }: { item: Item; from: Payload['from']; onOpen?: (i: Item) => void; dim?: boolean; compact?: boolean; showDate?: boolean }) {
+/** Delete a task with an undo. Other kinds of item are deleted from their own page. */
+export function deleteTask(item: Item) {
+  const t = getState().tasks.find((x) => x.id === item.id); if (!t || item.kind !== 'task') return;
+  const before = structuredClone(t);
+  act(A.remove, 'tasks', t.id);
+  undoToast(`Deleted “${t.title}”`, () => act(A.upsert, 'tasks', before));
+}
+
+/** Swipe a row left to show Edit / Delete behind it (touch). Desktop: tap opens the editor. */
+function Swipeable({ item, onOpen, children }: { item: Item; onOpen?: (i: Item) => void; children: React.ReactNode }) {
+  const canDelete = item.kind === 'task';
+  const W = canDelete ? 124 : 64;                 // width of the hidden buttons
+  const [x, setX] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {                                // tap anywhere else closes it
+    if (!x) return;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setX(0); };
+    window.addEventListener('pointerdown', off); return () => window.removeEventListener('pointerdown', off);
+  }, [x]);
+  const down = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('[data-swipebtn]')) return;
+    const sx = e.clientX, sy = e.clientY, x0 = x; let mode: 'none' | 'h' | 'v' = 'none'; let cur = x0;
+    const mv = (ev: PointerEvent) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (mode === 'none') { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) { mode = 'h'; setMoving(true); } else if (Math.abs(dy) > 10) mode = 'v'; }
+      if (mode === 'h') { cur = Math.max(-W - 30, Math.min(0, x0 + dx)); setX(cur); }
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      if (mode === 'h') { setMoving(false); setX(cur < -W / 2 ? -W : 0); }
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  };
+  const btn = 'h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold text-white';
+  return (
+    <div ref={box} data-noswipe className="relative overflow-hidden rounded-xl" onPointerDownCapture={down}>
+      <div className="absolute inset-y-0 right-0 flex" style={{ width: W }} aria-hidden={!x}>
+        <button data-swipebtn type="button" tabIndex={x ? 0 : -1} onClick={() => { setX(0); onOpen?.(item); }} className={cx(btn, 'flex-1 bg-accent')}><Pencil size={15} />Edit</button>
+        {canDelete && <button data-swipebtn type="button" tabIndex={x ? 0 : -1} onClick={() => { setX(0); deleteTask(item); }} className={cx(btn, 'flex-1 bg-bad')}><Trash2 size={15} />Delete</button>}
+      </div>
+      <div style={{ transform: `translateX(${x}px)`, transition: moving ? 'none' : 'transform .2s ease' }}>{children}</div>
+    </div>
+  );
+}
+
+export function ItemRow(props: { item: Item; from: Payload['from']; onOpen?: (i: Item) => void; dim?: boolean; compact?: boolean; showDate?: boolean; swipe?: boolean }) {
+  return props.swipe ? <Swipeable item={props.item} onOpen={props.onOpen}><Row {...props} /></Swipeable> : <Row {...props} />;
+}
+
+function Row({ item, from, onOpen, dim, compact, showDate }: { item: Item; from: Payload['from']; onOpen?: (i: Item) => void; dim?: boolean; compact?: boolean; showDate?: boolean }) {
   const s = useApp(); const today = dateKey(clock()); const tf = s.settings.timeFormat;
   const est = item.kind === 'task' ? (s.tasks.find((t) => t.id === item.id)?.estMin) : undefined;
   const dur = item.start && item.end ? toMin(item.end) - toMin(item.start) : est ?? 30;
@@ -174,7 +224,7 @@ export function ItemEditor({ item, onClose }: { item: Item | null; onClose: () =
     onClose();
     undoToast('Saved', () => act(A.upsert, 'tasks', before));
   };
-  const del = () => askConfirm(`Delete “${d.title}”?`, () => { const before = structuredClone(task!); act(A.remove, 'tasks', d.id); onClose(); undoToast('Deleted', () => act(A.upsert, 'tasks', before)); });
+  const del = () => askConfirm(`Delete “${d.title}”?`, () => { onClose(); deleteTask(item!); });
   const sec = taskSection(s, d);
 
   return (

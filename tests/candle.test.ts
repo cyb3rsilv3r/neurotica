@@ -16,3 +16,12 @@ describe('candle clock', () => {
     expect(surfaceColor(blocks, 500)).toBe(IVORY);
   });
 });
+
+describe('wax colours', () => {
+  it('gives every block its own colour, neighbours never matching', async () => {
+    const { waxColors } = await import('../src/planner/Timeline');
+    const items = ['09:00', '10:00', '11:00', '12:00'].map((start, i) => ({ key: `k${i}`, id: `i${i}`, start, color: '#888' })) as never[];
+    const c = waxColors(items);
+    expect(new Set(Object.values(c)).size).toBe(4);
+  });
+});

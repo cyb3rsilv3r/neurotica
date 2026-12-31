@@ -100,14 +100,21 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
     e.preventDefault(); e.stopPropagation();
     const total = row.current?.getBoundingClientRect().width ?? window.innerWidth;
     const sx = e.clientX, sw = width;
-    const mv = (ev: PointerEvent) => { const w = Math.max(150, Math.min(total * 0.65, sw + ev.clientX - sx)); setWidth(w); };
-    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); setWidth((w) => { save('sd.drawerW', String(Math.round(w))); return w; }); };
+    let last = sw;
+    const mv = (ev: PointerEvent) => { last = Math.max(40, Math.min(total - 120, sw + ev.clientX - sx)); setWidth(last); };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      // Dragged almost all the way left: tuck the drawer away and give the timeline the whole width.
+      if (last < 110) { setDrawer(false); save('sd.drawer', '0'); setWidth(sw >= 150 ? sw : 220); return; }
+      save('sd.drawerW', String(Math.round(last)));
+    };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   };
 
   // ── layout: lanes for overlapping blocks, free gaps ───────
   const laid = useMemo(() => layout(tl.blocks), [tl.blocks]);
-  const wax: WaxBlock[] = useMemo(() => laid.map(({ item, lane, lanes }) => ({ key: item.key, start: toMin(item.start!), end: Math.max(toMin(item.start!) + 10, toMin(item.end!)), color: item.color, lane, lanes })), [laid]);
+  const colors = useMemo(() => waxColors(laid.map((l) => l.item)), [laid]);
+  const wax: WaxBlock[] = useMemo(() => laid.map(({ item, lane, lanes }) => ({ key: item.key, start: toMin(item.start!), end: Math.max(toMin(item.start!) + 10, toMin(item.end!)), color: colors[item.key], lane, lanes })), [laid, colors]);
   const gaps = useMemo(() => freeGaps(tl.blocks), [tl.blocks]);
   const nowMin = toMin(hhmm(clock()));
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day, s.settings.weekStart), i));
@@ -212,7 +219,7 @@ export function TimelinePanel({ accent, day, setDay, onOpen }: { accent: string;
               <div className="absolute z-20 pointer-events-none h-px" style={{ top: nowMin * PPM, left: CANDLE_X + CW / 2 + 2, right: 8, background: 'linear-gradient(90deg, rgb(var(--bad) / .5), rgb(var(--bad) / .15))' }} />
             )}
             {/* bubbles */}
-            {laid.map(({ item, lane, lanes }) => <Activity key={item.key} item={item} lane={lane} lanes={lanes} width={gridW} day={day} step={step} tf={tf} onOpen={onOpen} dragging={drag.payload?.item.id === item.id} />)}
+            {laid.map(({ item, lane, lanes }) => <Activity key={item.key} item={item} color={colors[item.key]} lane={lane} lanes={lanes} width={gridW} day={day} step={step} tf={tf} onOpen={onOpen} dragging={drag.payload?.item.id === item.id} />)}
             {/* drop preview */}
             {preview && drag.payload && (
               <>
@@ -248,7 +255,7 @@ function Chip({ item, onOpen }: { item: Item; onOpen: (i: Item) => void }) {
   return <button type="button" {...src} className="shrink-0 rounded-full px-2.5 min-h-8 text-xs font-bold text-white touch-pan-x select-none" style={{ ...src.style, background: item.color }}>{item.title}</button>;
 }
 
-function Activity({ item, lane, lanes, width, day, step, tf, onOpen, dragging }: { item: Item; lane: number; lanes: number; width: number; day: DateKey; step: number; tf: '12h' | '24h'; onOpen: (i: Item) => void; dragging: boolean }) {
+function Activity({ item, color: col, lane, lanes, width, day, step, tf, onOpen, dragging }: { item: Item; color: string; lane: number; lanes: number; width: number; day: DateKey; step: number; tf: '12h' | '24h'; onOpen: (i: Item) => void; dragging: boolean }) {
   const start = toMin(item.start!), end = Math.max(start + 10, toMin(item.end!));
   const [live, setLive] = useState<{ s: number; e: number } | null>(null);
   const grab = useRef(0);
@@ -291,26 +298,40 @@ function Activity({ item, lane, lanes, width, day, step, tf, onOpen, dragging }:
         role="button" tabIndex={0} aria-label={`${item.title}, ${times}${item.locked ? ', fixed' : ''}${item.done ? ', done' : ''}`}
         onKeyDown={(e) => e.key === 'Enter' && onOpen(item)}
         className={cx('absolute z-10 select-none touch-pan-y', item.locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing', dragging && 'opacity-40')}
-        style={{ ...src.style, top, height: h, left: CANDLE_X - CW / 2 + lane * w - 4, width: w + 8, outline: live ? `2px solid ${item.color}` : undefined, outlineOffset: 1 }}>
+        style={{ ...src.style, top, height: h, left: CANDLE_X - CW / 2 + lane * w - 4, width: w + 8, outline: live ? `2px solid ${col}` : undefined, outlineOffset: 1 }}>
         {!item.locked && <div data-nodrag onPointerDown={resize('top')} className="absolute -top-2 inset-x-0 h-4 cursor-ns-resize touch-none z-10" aria-hidden />}
         {!item.locked && <div data-nodrag onPointerDown={resize('bottom')} className="absolute -bottom-2 inset-x-0 h-4 cursor-ns-resize touch-none z-10" aria-hidden />}
-        {live && <div className="absolute inset-x-1 inset-y-0" style={{ background: item.color + '66' }} />}
+        {live && <div className="absolute inset-x-1 inset-y-0" style={{ background: col + '66' }} />}
       </div>
       {/* label: kept inside its own block's height so it can't run into the next one */}
       <div ref={lab} {...src} onPointerDown={grabAt(lab)}
         className={cx('absolute z-20 flex gap-1 overflow-hidden rounded-md select-none touch-pan-y', mid ? 'items-start pt-0.5' : 'items-center', dragging && 'opacity-40')}
-        style={{ ...src.style, top, height: h, left: LABEL_X + lane * colW, width: colW - 3, paddingLeft: 4, borderLeft: `2px solid ${item.color}`, background: item.done ? 'transparent' : item.color + '12' }}>
+        style={{ ...src.style, top, height: h, left: LABEL_X + lane * colW, width: colW - 3, paddingLeft: 4, borderLeft: `2px solid ${col}`, background: item.done ? 'transparent' : col + '12' }}>
         {item.kind !== 'external' && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} className="shrink-0 relative">
-          <CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={item.color} size={mid ? 15 : 12} hit={26} />
+          <CheckCircle done={item.done} onClick={() => toggleDone(item)} label={`${item.done ? 'Undo' : 'Complete'} ${item.title}`} color={col} size={mid ? 15 : 12} hit={26} />
           {burst > 0 && <Burst key={burst} />}
         </span>}
         <button type="button" onClick={() => onOpen(item)} className="min-w-0 flex-1 text-left leading-tight">
           <span className={cx('block font-semibold text-ink break-words [overflow-wrap:anywhere]', mid ? 'text-[12px]' : 'text-[11px] truncate', item.done && 'line-through opacity-70')} style={mid ? { display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : undefined}>{item.icon} {item.title}{!roomy && mid ? <span className="font-normal text-muted"> · {fmtTime(fromMin(s0), tf)}</span> : null}</span>
           {roomy && <span className="block text-[10.5px] text-muted tabular-nums truncate">{times}{(e0 - s0) >= 45 ? ` · ${fmtDur(e0 - s0)}` : ''}{item.locked && <Lock size={9} className="inline ml-1 -mt-0.5" />}</span>}
         </button>
+        {!item.locked && <>
+          <div data-nodrag onPointerDown={resize('top')} className="absolute -top-1.5 inset-x-0 h-3 cursor-ns-resize touch-none" aria-hidden />
+          <div data-nodrag onPointerDown={resize('bottom')} className="absolute -bottom-1.5 inset-x-0 h-4 cursor-ns-resize touch-none flex items-end justify-center" aria-label="Drag to change how long it takes">
+            <span className="mb-1 h-1 w-7 rounded-full" style={{ background: col, opacity: 0.55 }} />
+          </div>
+        </>}
       </div>
     </>
   );
+}
+
+/** Wax colours: every block gets its own, in order down the day, so neighbours never look alike. */
+const WAX = ['#c96f7b', '#7fa37a', '#d9a441', '#6d84b8', '#d1805a', '#5f9ea6', '#a184c9', '#a9b35c', '#e39fb0', '#8a6a55'];
+export function waxColors(items: Item[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  [...items].sort((a, b) => (a.start ?? '').localeCompare(b.start ?? '') || a.key.localeCompare(b.key)).forEach((it, i) => { out[it.key] = WAX[i % WAX.length]; });
+  return out;
 }
 
 /** A short burst of silver sparkles around the bubble's edge. */

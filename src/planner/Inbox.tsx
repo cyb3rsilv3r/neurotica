@@ -32,7 +32,7 @@ export function InboxPanel({ accent, onOpen, compact, from = 'inbox' }: { accent
         if (compact && !items.length) return null;
         return (
           <SectionBlock key={sec.id} sec={sec} count={items.length} open={!collapsed[sec.id]} onToggle={() => toggle(sec.id)} dropId={`${from}-sec:${sec.id}`} droppable={!['bills'].includes(sec.builtin ?? '')} compact={compact}>
-            {items.length ? items.map((i) => <ItemRow key={i.key + (i.date ?? '')} item={i} from={from} onOpen={onOpen} compact={compact} showDate />) : <p className="text-sm text-muted px-2 py-1">{sec.builtin === 'inbox' ? 'Nothing here. Add something above.' : 'Empty. Drag tasks here to file them.'}</p>}
+            {items.length ? items.map((i) => <ItemRow key={i.key + (i.date ?? '')} item={i} from={from} onOpen={onOpen} compact={compact} showDate swipe />) : <p className="text-sm text-muted px-2 py-1">{sec.builtin === 'inbox' ? 'Nothing here. Add something above.' : 'Empty. Drag tasks here to file them.'}</p>}
           </SectionBlock>
         );
       })}
